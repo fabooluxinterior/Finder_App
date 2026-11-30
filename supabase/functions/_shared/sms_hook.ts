@@ -58,19 +58,38 @@ export type SendResult = "sent" | "not_configured" | "refused" | "failed";
 
 export type Env = (name: string) => string | undefined;
 
-/** Sends the code Supabase generated through MSG91's OTP API (template with the
- *  DLT-approved text). MSG91 can answer HTTP 200 with {"type":"error"}, so the
- *  body is checked as well. */
-export async function sendMsg91Otp(
+/** Plain-language reason for MSG91's answer (HTTP status plus the short text MSG91 returns). Never includes the key,
+ *  the code or the number. India's operators drop texts whose sender or template is not DLT-approved, so that is the
+ *  first thing to name when MSG91 refuses. */
+export function explainMsg91(status: number, message: string): string {
+  const m = message.toLowerCase();
+  if (status === 401 || m.includes("authentication") || m.includes("authkey")) return "MSG91 auth key is wrong or missing";
+  if (m.includes("dlt") || m.includes("template") && (m.includes("not") || m.includes("invalid") || m.includes("approv"))) {
+    return "DLT template is not approved or not linked to the MSG91 template";
+  }
+  if (m.includes("sender") || m.includes("header")) return "Sender header is not approved";
+  if (m.includes("balance") || m.includes("credit")) return "MSG91 balance is too low";
+  if (m.includes("ip") && m.includes("whitelist")) return "MSG91 blocks this server's address (IP whitelist)";
+  if (status === 429) return "Too many codes requested; MSG91 is limiting";
+  return `MSG91 refused (HTTP ${status})`;
+}
+
+export interface SendDetail {
+  result: SendResult;
+  reason?: string;
+}
+
+/** Same as sendMsg91Otp but also says why it failed, for the log and the dashboard's Test SMS. */
+export async function sendMsg91OtpDetailed(
   mobile: string,
   otp: string,
   env: Env,
   f: typeof fetch = fetch,
-): Promise<SendResult> {
+): Promise<SendDetail> {
   const key = (env("MSG91_AUTHKEY") ?? "").trim();
   const template = (env("MSG91_TEMPLATE_ID") ?? "").trim();
-  if (!key || !template) return "not_configured";
-  if (!/^\d{4,9}$/.test(otp)) return "refused";
+  if (!key || !template) return { result: "not_configured", reason: "MSG91 key or template id is not set" };
+  if (!/^\d{4,9}$/.test(otp)) return { result: "refused", reason: "Not a valid code" };
   const url = new URL("https://control.msg91.com/api/v5/otp");
   url.searchParams.set("template_id", template);
   url.searchParams.set("mobile", mobile);
@@ -85,13 +104,22 @@ export async function sendMsg91Otp(
       signal: AbortSignal.timeout(10_000),
     });
     const text = await res.text();
-    if (!res.ok) return "failed";
+    let msg = "";
+    let isError = !res.ok;
     try {
       const j = JSON.parse(text);
-      if (String(j?.type ?? "").toLowerCase() === "error") return "failed";
-    } catch (_) { /* non-JSON success body */ }
-    return "sent";
+      msg = String(j?.message ?? "");
+      if (String(j?.type ?? "").toLowerCase() === "error") isError = true;
+    } catch (_) { /* non-JSON body */ }
+    if (isError) return { result: "failed", reason: explainMsg91(res.status, msg) };
+    return { result: "sent" };
   } catch (_) {
-    return "failed";
+    return { result: "failed", reason: "Could not reach MSG91" };
   }
+}
+
+/** Sends the code Supabase generated through MSG91's OTP API (template with the DLT-approved text). MSG91 can answer
+ *  HTTP 200 with {"type":"error"}, so the body is checked as well. */
+export async function sendMsg91Otp(mobile: string, otp: string, env: Env, f: typeof fetch = fetch): Promise<SendResult> {
+  return (await sendMsg91OtpDetailed(mobile, otp, env, f)).result;
 }
