@@ -382,6 +382,7 @@ class SupabaseBackend implements FinderBackend {
     try {
       // Deletes the stored object immediately (storage hygiene).
       await _db.functions.invoke('photo-remove', body: {'media_id': mediaId});
+      await _forgetMedia([mediaId]);
     } on FunctionException {
       throw const AppException(AppErrorCode.unknown, 'That photo couldn’t be removed. Try again.');
     }
@@ -652,6 +653,7 @@ class SupabaseBackend implements FinderBackend {
         body: {'path': path, 'kind': kind, 'request_id': ?requestId, 'replaces': ?replaces},
       );
       final status = (res.data as Map)['status'];
+      if (replaces != null) unawaited(_forgetMedia([replaces])); // the replaced photo is deleted on the server
       return status == 'approved' ? ImageUploadStatus.approved : ImageUploadStatus.pending;
     } on FunctionException catch (e) {
       final details = e.details is Map ? (e.details as Map)['message'] as String? : null;
@@ -691,6 +693,26 @@ class SupabaseBackend implements FinderBackend {
     final s = await _db.rpc('my_verification_status') as String;
     return VerificationStatus.values.firstWhere((v) => v.name == s, orElse: () => VerificationStatus.none);
   });
+
+  /// Drops local copies of these photos (disk and decoded pictures) and refreshes the screens that show photos.
+  Future<void> _forgetMedia(Iterable<String> ids) async {
+    final gone = await MediaDiskCache.instance.evict(_db.auth.currentUser?.id, ids);
+    if (gone.isNotEmpty) {
+      dropDecodedImages();
+      _social.add(null);
+    }
+  }
+
+  @override
+  Future<void> syncMedia() async {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return;
+    final dropped = await MediaDiskCache.instance.reconcile(me, (ids) async {
+      final res = await _db.rpc('media_gone', params: {'p_ids': ids});
+      return [for (final x in (res as List? ?? const [])) '$x'];
+    });
+    if (dropped.isNotEmpty) _social.add(null);
+  }
 
   @override
   Future<VerificationNotice?> verificationNotice() async {
@@ -930,6 +952,16 @@ class SupabaseBackend implements FinderBackend {
       table: 'user_notifications',
       filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: me),
       callback: (_) => controller.add(null),
+    );
+    // A photo deleted anywhere (its owner, staff, account deletion, cleanup): drop the copy kept on this phone now.
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'media_tombstones',
+      callback: (p) {
+        final id = p.newRecord['media_id'];
+        if (id is String) unawaited(_forgetMedia([id]));
+      },
     );
     channel.subscribe();
     final sub = _social.stream.listen(controller.add);

@@ -77,6 +77,9 @@ abstract class FinderBackend {
   // Selfie verification
   Future<VerificationStatus> verificationStatus();
 
+  /// Drops the on-device copies of photos that no longer exist on the server (also done live while the app is open).
+  Future<void> syncMedia();
+
   /// The reviewer's decision and typed reason after a selfie was declined or re-verification was asked; null when none.
   Future<VerificationNotice?> verificationNotice();
   Future<VerificationStart> startVerification();

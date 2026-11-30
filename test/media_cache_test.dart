@@ -103,4 +103,48 @@ void main() {
     expect(other.imageProvider, isA<NetworkImage>());
     expect(const CachedMediaImage('$_base$_id1'), const CachedMediaImage('$_base$_id1'));
   });
+
+  test('evict drops the stored copies of deleted photos and tells the screens', () async {
+    final c = make();
+    await c.get('$_base$_id1', scope: 'u1', headers: null);
+    await c.get('$_base$_id2', scope: 'u1', headers: null);
+    expect(await c.cachedIds('u1'), unorderedEquals([_id1, _id2]));
+    final before = mediaDropped.value;
+    final dropped = await c.evict('u1', [_id1, '33333333-3333-4333-8333-333333333333', 'not-an-id']);
+    expect(dropped, [_id1], reason: 'only what was stored, and only real ids');
+    expect(await c.cachedIds('u1'), [_id2]);
+    expect(mediaDropped.value, before + 1);
+    await c.get('$_base$_id1', scope: 'u1', headers: null);
+    expect(calls, 3, reason: 'a dropped photo is fetched again (and the server says if it is gone)');
+  });
+
+  test('reconcile asks the server which stored photos are gone and drops exactly those', () async {
+    final c = make();
+    await c.get('$_base$_id1', scope: 'u1', headers: null);
+    await c.get('$_base$_id2', scope: 'u1', headers: null);
+    List<String>? asked;
+    final dropped = await c.reconcile('u1', (ids) async {
+      asked = ids;
+      return [_id2];
+    });
+    expect(asked, unorderedEquals([_id1, _id2]));
+    expect(dropped, [_id2]);
+    expect(await c.cachedIds('u1'), [_id1]);
+  });
+
+  test('reconcile does nothing when the server cannot be asked (offline or an older server)', () async {
+    final c = make();
+    await c.get('$_base$_id1', scope: 'u1', headers: null);
+    final dropped = await c.reconcile('u1', (ids) async => throw StateError('offline'));
+    expect(dropped, isEmpty);
+    expect(await c.cachedIds('u1'), [_id1]);
+  });
+
+  test('another account\'s photos and an empty scope are never touched', () async {
+    final c = make();
+    await c.get('$_base$_id1', scope: 'u1', headers: null);
+    expect(await c.evict('u2', [_id1]), isEmpty);
+    expect(await c.evict(null, [_id1]), isEmpty);
+    expect(await c.cachedIds('u1'), [_id1]);
+  });
 }

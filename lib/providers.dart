@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/media_cache.dart' show mediaDropped;
 import 'data/backend.dart';
 import 'data/media_service.dart';
 import 'data/local_notifier.dart';
@@ -26,7 +27,16 @@ final secureKvProvider = Provider<SecureKv>((ref) => MemorySecureKv());
 
 final authUserProvider = StreamProvider<String?>((ref) => ref.watch(backendProvider).authChanges());
 
+/// Moves on whenever photos are dropped from this phone because they were deleted on the server.
+final mediaDroppedProvider = Provider<int>((ref) {
+  void changed() => ref.invalidateSelf();
+  mediaDropped.addListener(changed);
+  ref.onDispose(() => mediaDropped.removeListener(changed));
+  return mediaDropped.value;
+});
+
 final myProfileProvider = FutureProvider<PublicProfile?>((ref) async {
+  ref.watch(mediaDroppedProvider);
   final uid = ref.watch(authUserProvider).value;
   if (uid == null) return null;
   return ref.watch(backendProvider).myProfile();

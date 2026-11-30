@@ -38,6 +38,13 @@ class _SocialRefresherState extends ConsumerState<SocialRefresher> with WidgetsB
     } catch (_) {}
   }
 
+  /// Drops photos kept on this phone that were deleted on the server (also happens live while the app is open).
+  void _syncMedia() {
+    try {
+      unawaited(ref.read(backendProvider).syncMedia());
+    } catch (_) {}
+  }
+
   void _refresh() {
     _syncInbox();
     ref.invalidate(incomingRequestsProvider);
@@ -48,6 +55,7 @@ class _SocialRefresherState extends ConsumerState<SocialRefresher> with WidgetsB
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _syncMedia();
     // One small call every few seconds: a safety net behind realtime so messages never wait long.
     _inboxTimer = Timer.periodic(const Duration(seconds: 6), (_) => _syncInbox());
     _timer = Timer.periodic(widget.interval, (_) {
@@ -69,7 +77,10 @@ class _SocialRefresherState extends ConsumerState<SocialRefresher> with WidgetsB
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _refresh();
+    if (state == AppLifecycleState.resumed) {
+      _refresh();
+      _syncMedia();
+    }
   }
 
   @override

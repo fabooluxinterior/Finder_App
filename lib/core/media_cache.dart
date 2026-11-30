@@ -99,6 +99,62 @@ class MediaDiskCache {
     } catch (_) {}
   }
 
+  /// Drops the stored copies of photos that no longer exist on the server (deleted by their owner, by staff, by account
+  /// deletion or by cleanup). Returns the ids that were stored here. The decoded pictures held in memory are dropped
+  /// too, so a deleted photo never stays on screen.
+  Future<List<String>> evict(String? scope, Iterable<String> ids) async {
+    final gone = <String>[];
+    if (scope == null || scope.isEmpty) return gone;
+    try {
+      final dir = await _dir(scope);
+      for (final raw in ids) {
+        final id = raw.toLowerCase();
+        if (!RegExp(r'^[0-9a-f-]{36}$').hasMatch(id)) continue;
+        for (final name in [id, '$id.part']) {
+          final f = File('${dir.path}/$name');
+          if (f.existsSync()) {
+            f.deleteSync();
+            if (name == id) gone.add(id);
+          }
+        }
+      }
+    } catch (_) {}
+    if (gone.isNotEmpty) {
+      dropDecodedImages();
+      mediaDropped.value++;
+    }
+    return gone;
+  }
+
+  /// The ids of the photos stored for [scope] on this device.
+  Future<List<String>> cachedIds(String? scope) async {
+    if (scope == null || scope.isEmpty) return const [];
+    try {
+      return [
+        for (final e in (await _dir(scope)).listSync())
+          if (e is File && !e.path.endsWith('.part')) e.uri.pathSegments.last,
+      ];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Asks which stored photos are gone (in batches of 500, [gone] answers for a batch) and drops those copies.
+  /// Safety net for deletions that happened while the app was closed or offline.
+  Future<List<String>> reconcile(String? scope, Future<List<String>> Function(List<String> ids) gone) async {
+    final stored = await cachedIds(scope);
+    final dropped = <String>[];
+    for (var i = 0; i < stored.length; i += 500) {
+      try {
+        final gone500 = await gone(stored.sublist(i, i + 500 > stored.length ? stored.length : i + 500));
+        dropped.addAll(await evict(scope, gone500));
+      } catch (_) {
+        break; // offline or an older server: nothing is dropped, nothing breaks
+      }
+    }
+    return dropped;
+  }
+
   /// Removes everything stored for one account (sign-out, account deletion).
   Future<void> clear(String? scope) async {
     try {
@@ -112,6 +168,19 @@ class MediaDiskCache {
       }
     } catch (_) {}
   }
+}
+
+/// Counts the times photos were dropped because they were deleted on the server; screens that show the owner's own
+/// photos listen so they reload at once.
+final ValueNotifier<int> mediaDropped = ValueNotifier<int>(0);
+
+/// Forgets every picture already decoded in memory, so the next paint asks the (cleaned) disk cache again.
+void dropDecodedImages() {
+  try {
+    PaintingBinding.instance.imageCache
+      ..clear()
+      ..clearLiveImages();
+  } catch (_) {}
 }
 
 /// Drop-in for NetworkImage on authorised media URLs: same request, same headers, same errors, but the bytes are
