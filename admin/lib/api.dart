@@ -44,8 +44,8 @@ abstract class AdminApi {
   Future<List<VerificationQueueItem>> verificationQueue();
 
   /// Automatic approval of the three-photo selfie check: on/off and the share still sent to a person.
-  Future<({bool auto, int spotCheckPercent})> verificationSettings();
-  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent});
+  Future<({bool auto, int spotCheckPercent, bool profilePhotosAuto})> verificationSettings();
+  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent, required bool profilePhotosAuto});
   Future<void> reviewVerification(String requestId, {required bool approve});
   Map<String, String> get mediaHeaders;
 
@@ -549,13 +549,22 @@ class SupabaseAdminApi extends AdminApi {
       _guard(() => _db.rpc('mod_review_verification', params: {'p_request': requestId, 'p_approve': approve}));
 
   @override
-  Future<({bool auto, int spotCheckPercent})> verificationSettings() => _guard(() async {
+  Future<({bool auto, int spotCheckPercent, bool profilePhotosAuto})> verificationSettings() => _guard(() async {
     final rows = (await _db.rpc('verification_settings_get') as List).cast<Map>();
-    if (rows.isEmpty) return (auto: true, spotCheckPercent: 25);
-    return (auto: rows.first['auto_approve'] as bool, spotCheckPercent: (rows.first['spot_check_percent'] as num).toInt());
+    if (rows.isEmpty) return (auto: false, spotCheckPercent: 25, profilePhotosAuto: true);
+    return (
+      auto: rows.first['auto_approve'] as bool,
+      spotCheckPercent: (rows.first['spot_check_percent'] as num).toInt(),
+      profilePhotosAuto: rows.first['profile_photos_auto'] as bool? ?? true,
+    );
   });
 
   @override
-  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent}) =>
-      _guard(() => _db.rpc('admin_set_verification_settings', params: {'p_auto': auto, 'p_percent': spotCheckPercent}));
+  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent, required bool profilePhotosAuto}) =>
+      _guard(
+        () => _db.rpc(
+          'admin_set_verification_settings',
+          params: {'p_auto': auto, 'p_percent': spotCheckPercent, 'p_profile_auto': profilePhotosAuto},
+        ),
+      );
 }

@@ -23,7 +23,11 @@ insert into public.verification_requests (id, user_id, pose) values
   ('20000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'x'),
   ('20000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'x');
 
--- automatic approval with no spot check
+-- defaults: selfies are manual, profile photos automatic
+select pg_temp.expect(not (select auto_approve from public.verification_settings where id = true), 'selfies are reviewed by staff by default');
+select pg_temp.expect((select profile_photos_auto from public.verification_settings where id = true), 'profile photos are approved automatically by default');
+select pg_temp.expect((select public.profile_photos_auto_approve()), 'upload function reads automatic');
+-- automatic selfie approval switched on with no spot check
 update public.verification_settings set auto_approve = true, spot_check_percent = 0 where id = true;
 select pg_temp.expect(public.attach_verification_photo('00000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'front', true) = 'waiting', 'first photo: waiting');
 select pg_temp.expect(public.attach_verification_photo('00000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'left', true) = 'waiting', 'second photo: waiting');
@@ -51,6 +55,8 @@ select pg_temp.expect_fail($$select * from public.verification_settings$$, 'sett
 select pg_temp.as_user('03', 'aal2');
 select pg_temp.expect((select count(*) = 1 from public.mod_verification_queue_v2() where left_media is not null and right_media is not null), 'staff see the pending request with three photos');
 select pg_temp.expect((select spot_check_percent = 0 from public.verification_settings_get()), 'settings readable by staff');
-select public.admin_set_verification_settings(false, 40);
-select pg_temp.expect((select not auto_approve and spot_check_percent = 40 from public.verification_settings_get()), 'admin can switch it off and set the spot check');
-select pg_temp.expect_fail($$select public.admin_set_verification_settings(true, 150)$$, 'percent is validated');
+select public.admin_set_verification_settings(false, 40, false);
+select pg_temp.expect((select not auto_approve and spot_check_percent = 40 and not profile_photos_auto from public.verification_settings_get()), 'admin sets selfie review, the spot check and profile photo review');
+select pg_temp.expect_fail($$select public.admin_set_verification_settings(true, 150, true)$$, 'percent is validated');
+select public.admin_set_verification_settings(false, 25, true);
+select pg_temp.expect((select profile_photos_auto from public.verification_settings_get()), 'profile photos can be switched back to automatic');

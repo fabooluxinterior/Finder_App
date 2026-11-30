@@ -250,10 +250,13 @@ void main() {
 
   test('verification: three photos are shown and automatic approval can be switched and tuned', () async {
     final api = DemoAdminApi();
-    expect(await api.verificationSettings(), (auto: true, spotCheckPercent: 25));
-    await api.setVerificationSettings(auto: false, spotCheckPercent: 40);
-    expect(await api.verificationSettings(), (auto: false, spotCheckPercent: 40));
-    await expectLater(api.setVerificationSettings(auto: true, spotCheckPercent: 150), throwsA(isA<AdminException>()));
+    expect(await api.verificationSettings(), (auto: false, spotCheckPercent: 25, profilePhotosAuto: true));
+    await api.setVerificationSettings(auto: true, spotCheckPercent: 40, profilePhotosAuto: false);
+    expect(await api.verificationSettings(), (auto: true, spotCheckPercent: 40, profilePhotosAuto: false));
+    await expectLater(
+      api.setVerificationSettings(auto: true, spotCheckPercent: 150, profilePhotosAuto: true),
+      throwsA(isA<AdminException>()),
+    );
     final q = await api.verificationQueue();
     expect(q, isNotEmpty);
   });

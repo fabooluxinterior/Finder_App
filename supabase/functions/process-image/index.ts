@@ -61,6 +61,18 @@ Deno.serve((req) =>
     ) {
       verdict = { status: "approved", labels: { provider: "beta_auto_approve" } };
     }
+    // Dashboard setting for profile photos: automatic (default) approves a photo the safety scan has no objection to,
+    // also when no scan provider is configured; manual sends every photo to the review queue. A flagged photo always
+    // waits for review and a rejected one is never published. Selfies are handled by their own setting below.
+    if (kind !== "selfie" && verdict.status !== "rejected") {
+      const { data: auto, error: autoErr } = await admin.rpc("profile_photos_auto_approve");
+      const automatic = autoErr ? true : auto !== false;
+      if (!automatic && verdict.status === "approved") {
+        verdict = { status: "pending", labels: { ...verdict.labels, review: "manual_setting" } };
+      } else if (automatic && verdict.status === "pending" && verdict.labels.provider === "none") {
+        verdict = { status: "approved", labels: { provider: "auto_approve_setting" } };
+      }
+    }
     if (verdict.status === "rejected") {
       await securityEvent(user.id, "upload_blocked_by_moderation", "warning", {});
       throw new HttpError(422, "rejected", "This photo isn't allowed on Vouby.");

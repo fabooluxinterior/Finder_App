@@ -1,15 +1,17 @@
 -- migration-id: 20261213000000_verification_three_photos
--- description: Guided selfie verification with three live photos (front, head turned left, head turned right) and
---   automatic approval. When all three photos arrive and the phone's own face check passed, the system approves the
---   badge at once; a configurable share of them (spot check, default 25%) and anything uncertain still go to the staff
---   queue. Staff can switch automatic approval off from the dashboard. The old single-selfie path keeps working for
---   older app versions. Nothing is deleted or rewritten.
+-- description: Guided selfie verification with three live photos (front, head turned left, head turned right) and the
+--   dashboard's photo review settings. Selfies are reviewed by staff by default; an admin can switch on automatic
+--   approval (when all three photos arrive and the phone's own face check passed, the badge is given at once, except
+--   for a spot-check share that still goes to staff). Profile photos are approved automatically by default (the
+--   safety scan decides; flagged ones go to staff) and an admin can switch that to manual. The old single-selfie
+--   path keeps working for older app versions. Nothing is deleted or rewritten.
 -- tables: public.verification_requests (columns added); public.verification_settings (new)
 -- columns-added: verification_requests.media_left_id, media_right_id, decision, pose_ok
 -- backward-compat: Additive. attach_verification_selfie and mod_verification_queue are unchanged.
 -- recovery: drop function public.attach_verification_photo(uuid, uuid, uuid, text, boolean);
 --   drop function public.mod_verification_queue_v2(); drop function public.verification_settings_get();
---   drop function public.admin_set_verification_settings(boolean, int); drop table public.verification_settings;
+--   drop function public.admin_set_verification_settings(boolean, int, boolean); drop function public.profile_photos_auto_approve();
+--   drop table public.verification_settings;
 --   alter table public.verification_requests drop column media_left_id, drop column media_right_id,
 --   drop column decision, drop column pose_ok;
 -- user-data: none changed. Existing requests keep their status and photo.
@@ -23,8 +25,9 @@ alter table public.verification_requests
 
 create table if not exists public.verification_settings (
   id                 boolean primary key default true check (id),
-  auto_approve       boolean not null default true,
+  auto_approve       boolean not null default false,  -- selfies: manual review by default
   spot_check_percent int not null default 25 check (spot_check_percent between 0 and 100),
+  profile_photos_auto boolean not null default true,  -- profile photos: automatic approval by default
   updated_at         timestamptz not null default now()
 );
 insert into public.verification_settings (id) values (true) on conflict do nothing;
@@ -83,24 +86,37 @@ begin
 end $$;
 
 create or replace function public.verification_settings_get()
-returns table (auto_approve boolean, spot_check_percent int) language plpgsql stable security definer set search_path = public as $$
+returns table (auto_approve boolean, spot_check_percent int, profile_photos_auto boolean) language plpgsql stable security definer set search_path = public as $$
 begin
   if not public.is_staff('moderator') then raise exception 'Forbidden' using errcode = '42501'; end if;
-  return query select s.auto_approve, s.spot_check_percent from public.verification_settings s where s.id = true;
+  return query select s.auto_approve, s.spot_check_percent, s.profile_photos_auto from public.verification_settings s where s.id = true;
 end $$;
 
-create or replace function public.admin_set_verification_settings(p_auto boolean, p_percent int)
+-- Selfie automatic approval, the spot-check share, and automatic approval of profile photos.
+create or replace function public.admin_set_verification_settings(p_auto boolean, p_percent int, p_profile_auto boolean)
 returns void language plpgsql security definer set search_path = public as $$
 begin
   if not public.is_staff('admin') then raise exception 'Forbidden' using errcode = '42501'; end if;
   if p_percent is null or p_percent < 0 or p_percent > 100 then raise exception 'Percent must be 0 to 100' using errcode = '22023'; end if;
-  update public.verification_settings set auto_approve = coalesce(p_auto, true), spot_check_percent = p_percent, updated_at = now() where id = true;
+  update public.verification_settings
+     set auto_approve = coalesce(p_auto, false), spot_check_percent = p_percent,
+         profile_photos_auto = coalesce(p_profile_auto, true), updated_at = now()
+   where id = true;
   insert into public.access_audit_log (actor_id, action, target_type, target_id, reason)
-  values (auth.uid(), 'verification_settings', 'verification_settings', 'settings', 'auto=' || coalesce(p_auto, true)::text || ' spot=' || p_percent::text);
+  values (auth.uid(), 'verification_settings', 'verification_settings', 'settings',
+          'selfie_auto=' || coalesce(p_auto, false)::text || ' spot=' || p_percent::text || ' profile_auto=' || coalesce(p_profile_auto, true)::text);
 end $$;
 
-revoke all on function public.mod_verification_queue_v2(), public.verification_settings_get(), public.admin_set_verification_settings(boolean, int) from public, anon;
-grant execute on function public.mod_verification_queue_v2(), public.verification_settings_get(), public.admin_set_verification_settings(boolean, int) to authenticated;
+-- Read by the upload function (service role) to decide whether a profile photo is approved automatically.
+create or replace function public.profile_photos_auto_approve()
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select profile_photos_auto from public.verification_settings where id = true), true);
+$$;
+revoke all on function public.profile_photos_auto_approve() from public, anon, authenticated;
+grant execute on function public.profile_photos_auto_approve() to service_role;
+
+revoke all on function public.mod_verification_queue_v2(), public.verification_settings_get(), public.admin_set_verification_settings(boolean, int, boolean) from public, anon;
+grant execute on function public.mod_verification_queue_v2(), public.verification_settings_get(), public.admin_set_verification_settings(boolean, int, boolean) to authenticated;
 
 insert into public.schema_change_log (migration_id, description, tables, columns_added)
 values ('20261213000000_verification_three_photos', 'Three-photo selfie verification with automatic approval and staff spot checks',

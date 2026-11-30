@@ -274,13 +274,14 @@ class VerificationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageFrame(
     title: 'Verification',
-    subtitle: 'Three live photos (front, left, right) against the profile photo. Most are approved automatically.',
+    subtitle: 'Profile photos can be approved automatically; selfie verification (front, left, right) is checked by a person unless you switch it on.',
     children: [
       SectionCard(
-        title: 'Automatic approval',
-        child: Loader<({bool auto, int spotCheckPercent})>(
+        title: 'Photo review',
+        child: Loader<({bool auto, int spotCheckPercent, bool profilePhotosAuto})>(
           load: api.verificationSettings,
-          builder: (context, s, reload) => _AutoApproval(api: api, auto: s.auto, percent: s.spotCheckPercent),
+          builder: (context, s, reload) =>
+              _AutoApproval(api: api, auto: s.auto, percent: s.spotCheckPercent, profileAuto: s.profilePhotosAuto),
         ),
       ),
       Loader<List<VerificationQueueItem>>(
@@ -340,10 +341,11 @@ class VerificationPage extends StatelessWidget {
 }
 
 class _AutoApproval extends StatefulWidget {
-  const _AutoApproval({required this.api, required this.auto, required this.percent});
+  const _AutoApproval({required this.api, required this.auto, required this.percent, required this.profileAuto});
   final AdminApi api;
   final bool auto;
   final int percent;
+  final bool profileAuto;
 
   @override
   State<_AutoApproval> createState() => _AutoApprovalState();
@@ -351,6 +353,7 @@ class _AutoApproval extends StatefulWidget {
 
 class _AutoApprovalState extends State<_AutoApproval> {
   late bool _auto = widget.auto;
+  late bool _profileAuto = widget.profileAuto;
   late final _pct = TextEditingController(text: '${widget.percent}');
   String? _msg;
 
@@ -367,7 +370,7 @@ class _AutoApprovalState extends State<_AutoApproval> {
       return;
     }
     try {
-      await widget.api.setVerificationSettings(auto: _auto, spotCheckPercent: p);
+      await widget.api.setVerificationSettings(auto: _auto, spotCheckPercent: p, profilePhotosAuto: _profileAuto);
       setState(() => _msg = 'Saved.');
     } on AdminException catch (e) {
       setState(() => _msg = e.message);
@@ -378,31 +381,50 @@ class _AutoApprovalState extends State<_AutoApproval> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      const Text('Profile photos', style: TextStyle(fontWeight: FontWeight.w700)),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Approve automatically'),
-        subtitle: const Text('When all three photos pass the phone\'s face check, the badge is given at once.'),
+        title: Text(_profileAuto ? 'Automatic' : 'Manual'),
+        subtitle: const Text(
+          'Automatic: a photo goes live when the safety scan has no objection. Manual: every photo waits for a person. '
+          'Flagged photos always wait for review.',
+        ),
+        value: _profileAuto,
+        onChanged: (v) => setState(() => _profileAuto = v),
+      ),
+      const Divider(),
+      const Text('Selfie verification', style: TextStyle(fontWeight: FontWeight.w700)),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(_auto ? 'Automatic' : 'Manual'),
+        subtitle: const Text(
+          'Manual (recommended): a person compares the three selfies with the profile photo. '
+          'Automatic: the badge is given when all three photos pass the phone\'s face check.',
+        ),
         value: _auto,
         onChanged: (v) => setState(() => _auto = v),
       ),
+      if (_auto)
+        SizedBox(
+          width: 160,
+          child: TextField(
+            controller: _pct,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Spot check (%)', isDense: true),
+          ),
+        ),
+      const SizedBox(height: 8),
       Row(
         children: [
-          SizedBox(
-            width: 160,
-            child: TextField(
-              controller: _pct,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Spot check (%)', isDense: true),
+          FilledButton(onPressed: _save, child: const Text('Save')),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              _msg ?? 'The spot check sends this share of automatic selfie approvals to the queue for a person to confirm.',
+              style: const TextStyle(color: muted, fontSize: 13),
             ),
           ),
-          const SizedBox(width: 12),
-          FilledButton(onPressed: _save, child: const Text('Save')),
         ],
-      ),
-      const SizedBox(height: 8),
-      Text(
-        _msg ?? 'The spot check sends this share of automatic approvals to the queue below for a person to confirm.',
-        style: const TextStyle(color: muted, fontSize: 13),
       ),
     ],
   );
