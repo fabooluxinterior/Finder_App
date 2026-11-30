@@ -206,6 +206,9 @@ export function inspectUpload(bytes: Uint8Array, opts: { ext: string; mime?: str
   const kind = sniffKind(bytes);
   if (!kind) {
     const head = bytes.subarray(0, 2048);
+    if (has(head, 0, enc("%PDF-")) || has(head, 0, enc("GIF8"))) {
+      throw new UploadRejected("unsupported_format", "Only JPG and PNG images are supported.");
+    }
     const why = findDangerous(head);
     if (why) throw threat(why);
     throw new UploadRejected("unsupported_format", "Only JPG and PNG images are supported.");

@@ -24,11 +24,15 @@ export function decide(s: Record<string, string>): Verdict["status"] {
  * clearly explicit/graphic images are rejected outright. Ordinary swimwear and
  * shirtless photos score low on "sexual" and pass.
  */
-export function decideOpenAI(scores: Record<string, number>, flagged: Record<string, boolean> = {}): Verdict["status"] {
+export function decideOpenAI(
+  scores: Record<string, number>,
+  flagged: Record<string, boolean> = {},
+  t: { reject: number; review: number } = { reject: 0.8, review: 0.3 },
+): Verdict["status"] {
   const s = (k: string) => scores[k] ?? 0;
-  if (s("sexual/minors") >= 0.4 || s("sexual") >= 0.8 || s("violence/graphic") >= 0.8) return "rejected";
+  if (s("sexual/minors") >= 0.4 || s("sexual") >= t.reject || s("violence/graphic") >= 0.8) return "rejected";
   if (
-    s("sexual/minors") >= 0.05 || s("sexual") >= 0.3 || s("violence/graphic") >= 0.3 || s("violence") >= 0.6 ||
+    s("sexual/minors") >= 0.05 || s("sexual") >= t.review || s("violence/graphic") >= 0.3 || s("violence") >= 0.6 ||
     s("self-harm") >= 0.5 || s("hate") >= 0.7 ||
     flagged["sexual"] || flagged["sexual/minors"] || flagged["violence/graphic"] || flagged["violence"] || flagged["self-harm"]
   ) return "pending";
@@ -37,13 +41,24 @@ export function decideOpenAI(scores: Record<string, number>, flagged: Record<str
 
 export type Env = (name: string) => string | undefined;
 
+/** Sexual-content thresholds, adjustable without a deploy: MODERATION_REJECT_SEXUAL (default 0.8) and
+ *  MODERATION_REVIEW_SEXUAL (default 0.3). Out-of-range or inconsistent values fall back to the defaults. */
+export function sexualThresholds(env: Env): { reject: number; review: number } {
+  const n = (k: string, d: number) => {
+    const v = Number((env(k) ?? "").trim());
+    return Number.isFinite(v) && v > 0 && v < 1 ? v : d;
+  };
+  const reject = n("MODERATION_REJECT_SEXUAL", 0.8), review = n("MODERATION_REVIEW_SEXUAL", 0.3);
+  return review < reject ? { reject, review } : { reject: 0.8, review: 0.3 };
+}
+
 function base64(image: Uint8Array): string {
   let content = "";
   for (let i = 0; i < image.length; i += 0x8000) content += String.fromCharCode(...image.subarray(i, i + 0x8000));
   return btoa(content);
 }
 
-async function openAI(image: Uint8Array, key: string, f: typeof fetch): Promise<Verdict> {
+async function openAI(image: Uint8Array, key: string, f: typeof fetch, env: Env): Promise<Verdict> {
   const res = await f("https://api.openai.com/v1/moderations", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
@@ -62,7 +77,7 @@ async function openAI(image: Uint8Array, key: string, f: typeof fetch): Promise<
     return { status: "pending", labels: { provider: "openai", provider_error: "bad_response" } };
   }
   const scores = r.category_scores as Record<string, number>;
-  const status = decideOpenAI(scores, (r.categories ?? {}) as Record<string, boolean>);
+  const status = decideOpenAI(scores, (r.categories ?? {}) as Record<string, boolean>, sexualThresholds(env));
   const labels: Record<string, string> = { provider: "openai" };
   for (const k of ["sexual", "sexual/minors", "violence", "violence/graphic", "self-harm", "hate"]) {
     if (typeof scores[k] === "number") labels[k] = scores[k].toFixed(3);
@@ -118,7 +133,7 @@ export async function moderate(
     : "none";
   if (provider === "none") return { status: "pending", labels: { provider: "none" } };
   try {
-    return provider === "openai" ? await openAI(image, openaiKey, f) : await googleVision(image, googleKey, f);
+    return provider === "openai" ? await openAI(image, openaiKey, f, env) : await googleVision(image, googleKey, f);
   } catch (_) {
     // Network error or timeout: a person reviews it instead of the upload failing.
     return { status: "pending", labels: { provider, provider_error: "unreachable" } };
