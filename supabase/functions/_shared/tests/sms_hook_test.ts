@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { indianMobile, maskNumber, sendMsg91Otp, verifyHookSignature } from "../sms_hook.ts";
+import { indianMobile, maskNumber, sendMsg91Otp, sendStartMessagingOtp, smsProvider, verifyHookSignature } from "../sms_hook.ts";
 
 const raw = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(24)));
 const secret = "v1,whsec_" + btoa(String.fromCharCode(...raw));
@@ -76,4 +76,70 @@ Deno.test("sms hook: the MSG91 request, and failures never leak the key or the c
     "failed",
   );
   assertEquals(await sendMsg91Otp("919188774739", "12", env, ok), "refused", "not a valid code");
+});
+
+Deno.test("sms hook: the StartMessaging request, retries, and no leaks", async () => {
+  const env = (k: string) => ({ STARTMESSAGING_API_KEY: "sm_live_secret" } as Record<string, string>)[k];
+  assertEquals(await sendStartMessagingOtp("919188774739", "123456", () => undefined), "not_configured");
+
+  let url = "";
+  let sent: Record<string, unknown> = {};
+  let hdr = new Headers();
+  const ok = async (u: string | URL | Request, init?: RequestInit) => {
+    url = String(u);
+    hdr = new Headers(init?.headers);
+    sent = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ success: true, statusCode: 201, data: { status: "queued" } }), { status: 201 });
+  };
+  assertEquals(await sendStartMessagingOtp("919188774739", "123456", env, ok), "sent");
+  assertEquals(url, "https://api.startmessaging.com/otp/send");
+  assertEquals(hdr.get("X-API-Key"), "sm_live_secret");
+  assertEquals(sent, { phoneNumber: "+919188774739", variables: { otp: "123456" } });
+  assert(!url.includes("sm_live_secret"));
+
+  const withTemplate = (k: string) => (k === "STARTMESSAGING_TEMPLATE_ID" ? "t1" : env(k));
+  await sendStartMessagingOtp("919188774739", "123456", withTemplate, ok);
+  assertEquals(sent.templateId, "t1");
+
+  // 4xx is final (no retry); 5xx and network errors retry once.
+  let calls = 0;
+  assertEquals(
+    await sendStartMessagingOtp("919188774739", "123456", env, async () => {
+      calls++;
+      return new Response("no", { status: 401 });
+    }),
+    "failed",
+  );
+  assertEquals(calls, 1);
+  calls = 0;
+  assertEquals(
+    await sendStartMessagingOtp("919188774739", "123456", env, async () => {
+      calls++;
+      return calls === 1 ? new Response("x", { status: 503 }) : new Response('{"success":true}', { status: 201 });
+    }),
+    "sent",
+  );
+  assertEquals(calls, 2);
+  calls = 0;
+  assertEquals(
+    await sendStartMessagingOtp("919188774739", "123456", env, async () => {
+      calls++;
+      throw new Error("offline");
+    }),
+    "failed",
+  );
+  assertEquals(calls, 2);
+  assertEquals(
+    await sendStartMessagingOtp("919188774739", "123456", env, async () => new Response('{"success":false}', { status: 200 })),
+    "failed",
+  );
+  assertEquals(await sendStartMessagingOtp("919188774739", "12", env, ok), "refused");
+});
+
+Deno.test("sms hook: provider selection", () => {
+  const e = (m: Record<string, string>) => (k: string) => m[k];
+  assertEquals(smsProvider(e({})), "msg91");
+  assertEquals(smsProvider(e({ STARTMESSAGING_API_KEY: "k" })), "startmessaging");
+  assertEquals(smsProvider(e({ STARTMESSAGING_API_KEY: "k", SMS_PROVIDER: "msg91" })), "msg91");
+  assertEquals(smsProvider(e({ SMS_PROVIDER: "StartMessaging" })), "startmessaging");
 });

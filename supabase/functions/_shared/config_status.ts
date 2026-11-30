@@ -79,6 +79,14 @@ export const SERVICES: ServiceSpec[] = [
       "MSG91 → Authkey and a DLT-approved OTP template ID; set MSG91_AUTHKEY and MSG91_TEMPLATE_ID in Supabase → Edge Functions → Secrets. SEND_SMS_HOOK_SECRET is created together with the Send SMS hook (Authentication → Hooks).",
   },
   {
+    service: "sms_startmessaging",
+    label: "SMS sign-in codes (StartMessaging)",
+    required: false,
+    vars: ["STARTMESSAGING_API_KEY", "SEND_SMS_HOOK_SECRET"],
+    setup:
+      "StartMessaging dashboard → API key; set STARTMESSAGING_API_KEY in Supabase → Edge Functions → Secrets (optional STARTMESSAGING_TEMPLATE_ID, SMS_PROVIDER=startmessaging). SEND_SMS_HOOK_SECRET is created together with the Send SMS hook (Authentication → Hooks).",
+  },
+  {
     service: "push",
     label: "Phone popup notifications (Firebase)",
     required: false,

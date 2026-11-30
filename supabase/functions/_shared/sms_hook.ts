@@ -95,3 +95,57 @@ export async function sendMsg91Otp(
     return "failed";
   }
 }
+
+/** Sends the code Supabase generated through StartMessaging (send-only REST API:
+ *  our side generates and checks the code, the service only delivers it).
+ *  POST {base}/otp/send  X-API-Key  {phoneNumber:"+91...", variables:{otp}}.
+ *  `STARTMESSAGING_BASE_URL` may override the base (default api.startmessaging.com).
+ *  The key and the code never appear in a URL, a result or a log. One retry on a
+ *  network error or a 5xx answer; a 4xx is final. */
+export async function sendStartMessagingOtp(
+  mobile: string,
+  otp: string,
+  env: Env,
+  f: typeof fetch = fetch,
+): Promise<SendResult> {
+  const key = (env("STARTMESSAGING_API_KEY") ?? "").trim();
+  if (!key) return "not_configured";
+  if (!/^\d{4,9}$/.test(otp)) return "refused";
+  const base = ((env("STARTMESSAGING_BASE_URL") ?? "").trim() || "https://api.startmessaging.com").replace(/\/+$/, "");
+  if (!base.startsWith("https://")) return "not_configured";
+  const template = (env("STARTMESSAGING_TEMPLATE_ID") ?? "").trim();
+  const body: Record<string, unknown> = { phoneNumber: `+${mobile}`, variables: { otp } };
+  if (template) body.templateId = template;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const res = await f(`${base}/otp/send`, {
+        method: "POST",
+        headers: { "X-API-Key": key, "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const text = await res.text();
+      if (res.status >= 500) continue;
+      if (!res.ok) return "failed";
+      try {
+        if (JSON.parse(text)?.success === false) return "failed";
+      } catch (_) { /* non-JSON success body */ }
+      return "sent";
+    } catch (_) {
+      /* network error or timeout: retry once */
+    }
+  }
+  return "failed";
+}
+
+/** Which provider texts the code: SMS_PROVIDER=startmessaging | msg91.
+ *  Unset: StartMessaging when its key exists, otherwise MSG91 (old behaviour). */
+export function smsProvider(env: Env): "startmessaging" | "msg91" {
+  const p = (env("SMS_PROVIDER") ?? "").trim().toLowerCase();
+  if (p === "startmessaging" || p === "msg91") return p;
+  return (env("STARTMESSAGING_API_KEY") ?? "").trim() ? "startmessaging" : "msg91";
+}
+
+export function sendSmsOtp(mobile: string, otp: string, env: Env, f: typeof fetch = fetch): Promise<SendResult> {
+  return smsProvider(env) === "startmessaging" ? sendStartMessagingOtp(mobile, otp, env, f) : sendMsg91Otp(mobile, otp, env, f);
+}

@@ -1,10 +1,11 @@
-// Supabase "Send SMS" auth hook: texts the sign-in code through MSG91.
+// Supabase "Send SMS" auth hook: texts the sign-in code through StartMessaging (or MSG91).
 //
 // Called by Supabase Auth with a Standard Webhooks signature, not a user JWT,
 // so verify_jwt is off (see supabase/config.toml) and the signature is the
 // authentication: nobody else can make this function send a text.
-// Server-only secrets: SEND_SMS_HOOK_SECRET, MSG91_AUTHKEY, MSG91_TEMPLATE_ID.
-import { indianMobile, maskNumber, sendMsg91Otp, type SmsHookPayload, verifyHookSignature } from "../_shared/sms_hook.ts";
+// Server-only secrets: SEND_SMS_HOOK_SECRET, STARTMESSAGING_API_KEY (+ optional STARTMESSAGING_TEMPLATE_ID, SMS_PROVIDER)
+// or MSG91_AUTHKEY, MSG91_TEMPLATE_ID.
+import { indianMobile, maskNumber, sendSmsOtp, type SmsHookPayload, verifyHookSignature } from "../_shared/sms_hook.ts";
 
 const reply = (status: number, message?: string) =>
   new Response(JSON.stringify(message ? { error: { http_code: status, message } } : {}), {
@@ -32,7 +33,7 @@ Deno.serve(async (req) => {
     return reply(400, "Only Indian mobile numbers are supported.");
   }
 
-  const result = await sendMsg91Otp(mobile, otp, (k) => Deno.env.get(k));
+  const result = await sendSmsOtp(mobile, otp, (k) => Deno.env.get(k));
   console.log(JSON.stringify({ hook: "send-sms", to: maskNumber(mobile), result }));
   if (result === "sent") return reply(200);
   return reply(
