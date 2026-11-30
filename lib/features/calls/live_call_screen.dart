@@ -25,6 +25,9 @@ class LiveCallScreen extends ConsumerStatefulWidget {
   ConsumerState<LiveCallScreen> createState() => _LiveCallScreenState();
 }
 
+/// What the call screen returns when it closed because the microphone was refused (the chat then offers Settings).
+const micDeniedResult = 'microphone_denied';
+
 enum _Phase { starting, ringing, connecting, live, ended }
 
 class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
@@ -41,6 +44,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   var _secs = 0;
   var _joined = false;
   var _closing = false;
+  var _micDenied = false;
 
   bool get _incoming => widget.incoming != null;
   String get _name => widget.peer?.firstName ?? widget.incoming?.callerName ?? 'Vouby';
@@ -57,6 +61,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     final backend = _backend;
     try {
       if (!await _engine.ensureMicrophone()) {
+        _micDenied = true;
         return await _finish('Allow the microphone to make calls. You can change it in your phone’s settings.');
       }
       _callId = await backend.callStart(widget.peer!.id);
@@ -124,6 +129,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _accept() async {
     try {
       if (!await _engine.ensureMicrophone()) {
+        _micDenied = true;
         await _decline();
         return await _finish('Allow the microphone to take calls. You can change it in your phone’s settings.');
       }
@@ -183,7 +189,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
       _message = message;
     });
     await Future<void>.delayed(const Duration(milliseconds: 1800));
-    if (mounted) Navigator.pop(context);
+    if (mounted) Navigator.pop(context, _micDenied ? micDeniedResult : null);
   }
 
   @override

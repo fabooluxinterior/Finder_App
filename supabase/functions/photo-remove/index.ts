@@ -19,7 +19,11 @@ Deno.serve((req) =>
 
     // Ownership is checked inside remove_photo (runs as the caller).
     const { data: path, error } = await asUser.rpc("remove_photo", { p_media: mediaId });
-    if (error) throw new HttpError(404, "not_found", "Photo not found.");
+    if (error) {
+      // The profile must keep at least four photos: say so instead of "not found".
+      if (error.hint === "PHOTO_MINIMUM") throw new HttpError(409, "photo_minimum", "Profiles need 4 photos. Replace this photo instead of removing it.");
+      throw new HttpError(404, "not_found", "Photo not found.");
+    }
 
     const { error: delErr } = await admin.storage.from("media_encrypted").remove([path as string]);
     if (!delErr) await admin.from("media_objects").delete().eq("id", mediaId).eq("status", "deleted");

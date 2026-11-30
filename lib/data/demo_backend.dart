@@ -488,6 +488,10 @@ class DemoBackend implements FinderBackend {
     await _latency();
     final i = _photos.indexWhere((p) => p.mediaId == mediaId);
     if (i < 0) throw const AppException(AppErrorCode.unknown, 'Photo not found');
+    // Same rule as the server: an onboarded profile keeps at least four photos.
+    if ((_me?.isOnboarded ?? false) && !_photos[i].pending && _photos.where((p) => !p.pending).length - 1 < photosMin) {
+      throw const AppException(AppErrorCode.photoMinimum, 'Profiles need 4 photos. Replace this photo instead of removing it.');
+    }
     MemoryImages.remove(_photos.removeAt(i).url);
     _syncPhotos();
   }

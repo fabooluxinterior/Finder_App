@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_settings.dart';
 import '../../core/brand.dart';
 import '../../core/errors.dart';
 import '../../core/image_optimizer.dart';
@@ -152,7 +153,22 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
   Future<void> _add(int index, {PhotoSlot? replacing}) async {
     final media = ref.read(mediaProvider);
     final backend = ref.read(backendProvider);
-    final original = await media.pickOriginalPhoto();
+    Uint8List? original;
+    try {
+      original = await media.pickOriginalPhoto();
+    } on PlatformException catch (e) {
+      if (mounted) {
+        final denied = e.code.contains('denied');
+        showSnack(
+          context,
+          denied ? 'Allow access to your photos to add pictures.' : 'Couldn’t open your photos. Try again.',
+          icon: PhosphorIconsFill.warningCircle,
+          actionLabel: denied ? 'Settings' : null,
+          onAction: denied ? openAppSettings : null,
+        );
+      }
+      return;
+    }
     if (original == null || !mounted) return;
     setState(() => _busy[index] = 'Optimising…');
     try {
@@ -206,6 +222,13 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
 
   Future<void> _menu(int index, PhotoSlot slot, int count) async {
     final c = context.fc;
+    // Four photos are mandatory once the profile is set up: Remove is not offered at four (Replace and Make main are).
+    PublicProfile? me;
+    try {
+      me = await ref.read(myProfileProvider.future);
+    } catch (_) {}
+    if (!mounted) return;
+    final canRemove = !((me?.isOnboarded ?? false) && !slot.pending && count <= photosMin);
     final action = await showModalBottomSheet<String>(
       context: context,
       useSafeArea: true,
@@ -220,12 +243,13 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
               if (index != 0 && !slot.pending)
                 _SheetAction(icon: VIcons.done, label: 'Make main photo', onTap: () => Navigator.pop(context, 'main')),
               _SheetAction(icon: VIcons.photo, label: 'Replace photo', onTap: () => Navigator.pop(context, 'replace')),
-              _SheetAction(
-                icon: VIcons.close,
-                label: 'Remove photo',
-                color: const Color(0xFFFF6B5A),
-                onTap: () => Navigator.pop(context, 'remove'),
-              ),
+              if (canRemove)
+                _SheetAction(
+                  icon: VIcons.close,
+                  label: 'Remove photo',
+                  color: const Color(0xFFFF6B5A),
+                  onTap: () => Navigator.pop(context, 'remove'),
+                ),
               if (count <= photosMin)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),

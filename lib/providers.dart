@@ -187,6 +187,9 @@ final musicStateProvider = FutureProvider<MusicState>((ref) async {
 /// Full profile cards (with shared artists/interests), kept for the session
 /// so reopening a profile doesn't refetch.
 final profileCardProvider = FutureProvider.family<PublicProfile, String>((ref, userId) async {
+  // A photo this phone had stored was deleted or replaced on the server (its owner changed it): fetch the card again so
+  // it shows the new photo instead of the old, now missing, one.
+  ref.watch(mediaDroppedProvider);
   final link = ref.keepAlive();
   Future<void>.delayed(const Duration(minutes: 10), link.close);
   return ref.watch(backendProvider).profileCard(userId);

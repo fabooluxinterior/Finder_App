@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:finder_app/core/errors.dart';
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/demo_backend.dart';
+import 'package:finder_app/core/widgets.dart';
 import 'package:finder_app/features/calls/call_engine.dart';
+import 'package:finder_app/features/calls/call_gate.dart';
 import 'package:finder_app/features/calls/live_call_screen.dart';
 import 'package:finder_app/models/profile.dart';
 import 'package:finder_app/models/voice_call.dart';
@@ -196,5 +198,57 @@ void main() {
     );
     await t.pump(const Duration(seconds: 5));
     expect(find.text('Incoming voice call'), findsNothing);
+  });
+
+  testWidgets('call refused for the microphone: the chat offers Settings after the call screen closes', (t) async {
+    final b = FakeCalls();
+    final e = FakeEngine()..mic = false;
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [backendProvider.overrideWithValue(b), callEngineProvider.overrideWithValue(e)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            appBar: AppBar(
+              actions: [CallButton(peer: _peer, connectedAt: DateTime.now().subtract(const Duration(days: 30)))],
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.byType(CallButton));
+    await t.pump();
+    await t.pump();
+    expect(find.textContaining('Allow the microphone to make calls. You can change'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Allow the microphone to make calls.'), findsOneWidget, reason: 'the chat shows the message');
+    expect(find.text('Settings'), findsOneWidget, reason: 'with a way to the phone settings');
+    expect(b.ended, isEmpty, reason: 'no call was created');
+  });
+
+  testWidgets('showSnack can carry one action button', (t) async {
+    var tapped = 0;
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSnack(context, 'Allow it.', actionLabel: 'Settings', onAction: () => tapped++),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('go'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    await t.tap(find.text('Settings'));
+    expect(tapped, 1);
+    // Without an action nothing extra is drawn.
+    await t.pump(const Duration(seconds: 7));
   });
 }

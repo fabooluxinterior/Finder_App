@@ -5,6 +5,8 @@ import '../../core/theme.dart';
 import '../../models/fun_lines.dart';
 import '../../models/profile.dart';
 import '../../providers.dart';
+import '../../core/app_settings.dart';
+import '../../core/widgets.dart';
 import 'demo_call_screen.dart';
 import 'live_call_screen.dart';
 
@@ -37,13 +39,23 @@ class CallButton extends ConsumerWidget {
       onPressed: () {
         if (gate.open) {
           final live = ref.read(backendProvider).liveCalls;
-          Navigator.push(
+          Navigator.push<String>(
             context,
             MaterialPageRoute(
               fullscreenDialog: true,
               builder: (_) => live ? LiveCallScreen.outgoing(peer: peer) : DemoCallScreen(peer: peer),
             ),
-          );
+          ).then((result) {
+            if (result == micDeniedResult && context.mounted) {
+              showSnack(
+                context,
+                'Allow the microphone to make calls.',
+                icon: Icons.mic_off_rounded,
+                actionLabel: 'Settings',
+                onAction: openAppSettings,
+              );
+            }
+          });
         } else {
           showCallLockedSheet(context, ref, peer: peer, daysLeft: gate.daysLeft);
         }

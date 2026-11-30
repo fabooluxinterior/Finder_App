@@ -509,13 +509,16 @@ class FrostedPhoto extends StatelessWidget {
   }
 }
 
-void showSnack(BuildContext context, String text, {IconData? icon}) {
+/// A short message at the bottom. With [actionLabel] and [onAction] it also shows one button (for example "Settings"
+/// after a refused permission) and stays a little longer.
+void showSnack(BuildContext context, String text, {IconData? icon, String? actionLabel, VoidCallback? onAction}) {
   final c = context.fc;
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        duration: const Duration(milliseconds: 2600),
+        duration: Duration(milliseconds: actionLabel == null ? 2600 : 6000),
+        action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
         content: Row(
           children: [
             if (icon != null) ...[Icon(icon, color: c.accent, size: 18), const SizedBox(width: 10)],

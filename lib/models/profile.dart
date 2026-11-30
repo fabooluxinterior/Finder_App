@@ -175,7 +175,14 @@ class PublicProfile {
   List<MusicArtist> get sharedArtists => topArtists.where((a) => sharedArtistIds.contains(a.id)).toList();
 
   /// Photos for display, falling back to the primary photo for older rows.
-  List<String> get allPhotos => photos.isNotEmpty ? photos : [?primaryPhoto];
+  /// Empty entries never become an (empty) image card.
+  List<String> get allPhotos {
+    final real = [
+      for (final u in photos)
+        if (u.trim().isNotEmpty) u,
+    ];
+    return real.isNotEmpty ? real : [if ((primaryPhoto ?? '').trim().isNotEmpty) primaryPhoto!];
+  }
 
   PublicProfile copyWith({
     String? primaryPhoto,

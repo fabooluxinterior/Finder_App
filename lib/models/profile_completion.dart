@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'profile.dart';
 import 'profile_catalog.dart';
 
@@ -33,21 +35,21 @@ class ProfileCompletion {
         (photos.clamp(0, 4) * 7.5) +
         ((occupation ?? '').trim().isNotEmpty ? 5 : 0) +
         ((education ?? '').trim().isNotEmpty ? 5 : 0) +
-        20.0 * (lifestyleCount + (languages > 0 ? 1 : 0)) / 7 +
+        math.min(20.0, 20.0 * (lifestyleCount + (languages > 0 ? 1 : 0)) / 7) +
         tags.clamp(0, 5) * 3 +
         (bio.trim().length >= 20 ? 10 : 0) +
         prompts.clamp(0, 2) * 5 +
         (music ? 5 : 0);
     // Postgres round(numeric) rounds halves away from zero; so does Dart.
-    return v.round();
+    return v.round().clamp(0, 100);
   }
 
   factory ProfileCompletion.of(PublicProfile p) {
     final lifestyle = p.lifestyle.length + (p.languages.isNotEmpty ? 1 : 0);
     final parts = <String, (double, double)>{
       'photos': (p.photoCount.clamp(0, 4) * 7.5, 30),
-      'work': (((p.occupation ?? '').isNotEmpty ? 5.0 : 0.0) + ((p.education ?? '').isNotEmpty ? 5.0 : 0.0), 10),
-      'lifestyle': (20.0 * lifestyle / 7, 20),
+      'work': (((p.occupation ?? '').trim().isNotEmpty ? 5.0 : 0.0) + ((p.education ?? '').trim().isNotEmpty ? 5.0 : 0.0), 10),
+      'lifestyle': (math.min(20.0, 20.0 * lifestyle / 7), 20),
       'interests': (p.interestTags.length.clamp(0, 5) * 3.0, 15),
       'bio': (p.bio.trim().length >= 20 ? 10.0 : 0.0, 10),
       'prompts': (p.prompts.length.clamp(0, 2) * 5.0, 10),

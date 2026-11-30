@@ -52,13 +52,56 @@ class ImageOptimizer {
     if (source.width < minSide || source.height < minSide) {
       throw const ImageOptimizeException('That photo is too small. Choose one at least 200 × 200 pixels.');
     }
-    final plan = planResize(source.width, source.height, side: maxSide);
-    final out = await fitUnder(maxBytes, scales: scales, (quality, scale) {
-      final w = (plan.width * scale).round(), h = (plan.height * scale).round();
-      return _encoder.encode(input, format, source, width: w, height: h, quality: quality);
-    });
-    return OptimizedImage(out.bytes, out.mime, plan.width, plan.height);
+    // Big camera photos (12 to 50 MP) are decoded ONCE here and shrunk to a ~1440 px upright JPEG (q95, no visible
+    // loss); every encode attempt below then works on that small picture instead of decoding the original again.
+    var work = input;
+    var workFormat = format;
+    var workSize = source;
+    if (needsPrepare(source.width, source.height, side: maxSide)) {
+      try {
+        final p = await _encoder.prepare(input, format, source, side: prepareSide);
+        if (p != null) {
+          work = p.bytes;
+          workFormat = ImageFormat.jpeg;
+          workSize = p.size;
+        }
+      } catch (_) {
+        // keep the original: the encode below can still open it
+      }
+    }
+
+    Future<(EncodedImage, ({int width, int height}))> run(SourceSize from) async {
+      final plan = planResize(from.width, from.height, side: maxSide);
+      final out = await fitUnder(maxBytes, scales: scales, (quality, scale) {
+        final w = (plan.width * scale).round(), h = (plan.height * scale).round();
+        return _encoder.encode(work, workFormat, workSize, width: w, height: h, quality: quality);
+      });
+      return (out, plan);
+    }
+
+    var (out, plan) = await run(workSize);
+    // Some phones report the picture's size without its EXIF rotation. The result is then too big for the box, which
+    // would send the server down its slow re-encode path: check the real size once and redo with the sides swapped.
+    final real = await _encoder.outputSize(out.bytes);
+    if (real != null && replanNeeded(real.width, real.height, side: maxSide)) {
+      (out, plan) = await run(SourceSize(workSize.height, workSize.width));
+    }
+    final done = await _encoder.outputSize(out.bytes);
+    return OptimizedImage(out.bytes, out.mime, done?.width ?? plan.width, done?.height ?? plan.height);
   }
+
+  /// Photos whose long side is above this are shrunk once before the quality ladder runs.
+  static const prepareAbove = 1800;
+  static const prepareSide = 1440;
+
+  /// True when the photo is big enough that decoding it for every encode attempt would be wasteful.
+  static bool needsPrepare(int width, int height, {int side = maxSide}) {
+    final long = width > height ? width : height;
+    return long > prepareAbove && long > side * 1.5;
+  }
+
+  /// True when an encoded result does not fit the [side] box (so the sides were probably swapped by EXIF rotation).
+  static bool replanNeeded(int width, int height, {int side = maxSide}) => (width > height ? width : height) > side + 2;
 
   /// Largest size inside the [maxSide] box with the same aspect ratio
   /// (never upscales).
@@ -75,12 +118,10 @@ class ImageOptimizer {
     List<double> scales = ImageOptimizer.scales,
   }) async {
     for (final scale in scales) {
-      // Start in the middle: most photos fit at 74, so one encode (two when there is room to try 82) instead of six.
+      // Start in the middle: most photos fit at 74, so one encode instead of six. (A second pass at 82 only added a few
+      // bytes of quality at 1080 px for double the work, so it is gone.)
       final first = await encode(_startQuality, scale);
-      if (first.bytes.lengthInBytes <= limit) {
-        final better = await encode(qualities.first, scale);
-        return better.bytes.lengthInBytes <= limit ? better : first;
-      }
+      if (first.bytes.lengthInBytes <= limit) return first;
       for (final q in qualities.where((q) => q < _startQuality)) {
         final r = await encode(q, scale);
         if (r.bytes.lengthInBytes <= limit) return r;
@@ -138,4 +179,11 @@ class SourceSize {
   const SourceSize(this.width, this.height);
   final int width;
   final int height;
+}
+
+/// A photo shrunk once so the quality ladder does not have to decode the full-size original every time.
+class PreparedImage {
+  const PreparedImage(this.bytes, this.size);
+  final Uint8List bytes;
+  final SourceSize size;
 }

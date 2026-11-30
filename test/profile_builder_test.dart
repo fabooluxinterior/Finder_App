@@ -67,6 +67,31 @@ void main() {
       expect(tried.last.$2, lessThan(1.0), reason: 'quality alone was not enough here');
     });
 
+    test('one encode when the first try fits (no speculative second pass)', () async {
+      var calls = 0;
+      final out = await ImageOptimizer.fitUnder(100 * 1024, (q, s) async {
+        calls++;
+        return EncodedImage(_bytes(40 * 1024), 'image/webp');
+      });
+      expect(calls, 1);
+      expect(out.bytes.lengthInBytes, 40 * 1024);
+    });
+
+    test('big photos are shrunk once before the ladder; small ones are not touched', () {
+      expect(ImageOptimizer.needsPrepare(4032, 3024), isTrue, reason: '12 MP');
+      expect(ImageOptimizer.needsPrepare(8000, 6000), isTrue, reason: '48 MP');
+      expect(ImageOptimizer.needsPrepare(1600, 1200), isFalse);
+      expect(ImageOptimizer.needsPrepare(1080, 1920), isTrue, reason: 'a tall phone screenshot-size photo above 1800');
+      expect(ImageOptimizer.needsPrepare(1080, 1500), isFalse);
+    });
+
+    test('an encoded result outside the 1080 box (EXIF swap) triggers one re-plan', () {
+      expect(ImageOptimizer.replanNeeded(1080, 810), isFalse);
+      expect(ImageOptimizer.replanNeeded(810, 1080), isFalse);
+      expect(ImageOptimizer.replanNeeded(1440, 1080), isTrue);
+      expect(ImageOptimizer.replanNeeded(1082, 700), isFalse, reason: 'rounding slack');
+    });
+
     test('gives up with a friendly message when nothing fits', () async {
       expect(
         () => ImageOptimizer.fitUnder(100 * 1024, (q, s) async => EncodedImage(_bytes(500 * 1024), 'image/webp')),

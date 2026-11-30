@@ -25,6 +25,29 @@ class PlatformImageEncoder {
     }
   }
 
+  /// Decodes a big photo once and returns an upright JPEG (q95) whose long side is [side] px, with its real size.
+  Future<PreparedImage?> prepare(Uint8List input, ImageFormat format, SourceSize source, {required int side}) async {
+    final p = ImageOptimizer.planResize(source.width, source.height, side: side);
+    final out = await FlutterImageCompress.compressWithList(
+      input,
+      minWidth: p.width,
+      minHeight: p.height,
+      quality: 95,
+      format: CompressFormat.jpeg,
+      keepExif: false,
+    );
+    return PreparedImage(out, await decodeSize(out, ImageFormat.jpeg));
+  }
+
+  /// The real size of an encoded WebP (header only), so the caller can check it fits.
+  Future<SourceSize?> outputSize(Uint8List webp) async {
+    try {
+      return await decodeSize(webp, ImageFormat.webp);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<EncodedImage> encode(
     Uint8List input,
     ImageFormat format,

@@ -375,7 +375,10 @@ class SupabaseBackend implements FinderBackend {
       // Deletes the stored object immediately (storage hygiene).
       await _db.functions.invoke('photo-remove', body: {'media_id': mediaId});
       await _forgetMedia([mediaId]);
-    } on FunctionException {
+    } on FunctionException catch (e) {
+      if (e.status == 409) {
+        throw const AppException(AppErrorCode.photoMinimum, 'Profiles need 4 photos. Replace this photo instead of removing it.');
+      }
       throw const AppException(AppErrorCode.unknown, 'That photo couldn’t be removed. Try again.');
     }
   });
@@ -1970,6 +1973,10 @@ class SupabaseBackend implements FinderBackend {
         'CONTACT_INFO' => const AppException(AppErrorCode.contactInfo, 'Phone numbers, @handles and links are not allowed.'),
         'ONBOARDING_INCOMPLETE' => AppException(AppErrorCode.onboardingIncomplete, e.message),
         'PHOTO_SLOTS_FULL' => const AppException(AppErrorCode.photoSlotsFull, 'All 6 photo slots are full.'),
+        'PHOTO_MINIMUM' => const AppException(
+          AppErrorCode.photoMinimum,
+          'Profiles need 4 photos. Replace this photo instead of removing it.',
+        ),
         'ACCOUNT_RESTRICTED' => AppException(AppErrorCode.accountRestricted, e.message),
         _ when e.code == '22023' => AppException(AppErrorCode.invalidInput, e.message),
         _ =>

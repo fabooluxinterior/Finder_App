@@ -1,8 +1,10 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/app_settings.dart';
 import '../../core/brand.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
@@ -46,8 +48,21 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
       await body();
     } on AppException catch (e) {
       if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
-    } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      if (e.code == 'camera_access_denied' || e.code.contains('denied')) {
+        showSnack(
+          context,
+          'Allow the camera to take your selfie.',
+          icon: PhosphorIconsFill.warningCircle,
+          actionLabel: 'Settings',
+          onAction: openAppSettings,
+        );
+      } else {
+        showSnack(context, 'The camera couldn’t be opened. Try again.', icon: PhosphorIconsFill.warningCircle);
+      }
+    } catch (_) {
+      if (mounted) showSnack(context, 'Something went wrong. Try again.', icon: PhosphorIconsFill.warningCircle);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

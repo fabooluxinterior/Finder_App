@@ -10,9 +10,8 @@ import 'package:uuid/uuid.dart';
 import '../core/config.dart';
 
 class MediaService {
-  /// Upload size cap. The server re-encodes every photo to an 800×800 WebP
-  /// (≤100 KB) after validation and moderation, so the client only needs to
-  /// send a reasonably sized JPEG.
+  /// Upload size cap (selfies). The server validates and, when needed, re-encodes to a WebP of at most 1080 px
+  /// (≤100 KB) after moderation, so the client only needs to send a reasonably sized JPEG.
   static const maxUploadBytes = 2 * 1024 * 1024;
   static const _uploadSide = 1600;
 

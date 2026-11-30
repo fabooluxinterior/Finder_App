@@ -83,6 +83,9 @@ class DeviceAttachSource implements AttachSource {
   bool _flash = false;
   AssetPathEntity? _all;
 
+  /// True when the last camera start failed because the phone refused camera access (not for any other reason).
+  bool _cameraRefused = false;
+
   /// Newest picture first (the phone's default order starts from the oldest).
   static final _newestFirst = FilterOptionGroup(orders: [const OrderOption()]);
 
@@ -120,6 +123,7 @@ class DeviceAttachSource implements AttachSource {
     final mine = ++_epoch;
     final old = _cam;
     final c = CameraController(d, ResolutionPreset.high, enableAudio: false);
+    _cameraRefused = false;
     try {
       await c.initialize();
       await c.setFlashMode(_flash ? FlashMode.auto : FlashMode.off);
@@ -130,7 +134,8 @@ class DeviceAttachSource implements AttachSource {
       _cam = c;
       await old?.dispose();
       return true;
-    } catch (_) {
+    } catch (e) {
+      _cameraRefused = e is CameraException && e.code.startsWith('CameraAccess');
       try {
         await c.dispose();
       } catch (_) {}
@@ -235,7 +240,8 @@ class DeviceAttachSource implements AttachSource {
     if (_cams.isEmpty) return false; // no camera on this phone
     final idx = _camIndex.clamp(0, _cams.length - 1);
     if (await _open(_cams[idx])) return true;
-    await PhotoManager.openSetting(); // the phone no longer asks after "Don't allow": settings is the way back
+    // The phone no longer asks after "Don't allow": settings is the way back. Any other failure just stays "off".
+    if (_cameraRefused) await PhotoManager.openSetting();
     return false;
   }
 

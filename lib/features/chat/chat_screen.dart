@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/phosphor.dart';
 
+import '../../core/app_settings.dart';
 import '../../core/config.dart';
 import '../../core/errors.dart';
 import '../../core/brand.dart';
@@ -616,7 +617,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       return;
     }
     if (!await _recorder.hasPermission()) {
-      if (mounted) showSnack(context, 'Allow microphone access to send voice notes.', icon: PhosphorIconsFill.microphoneSlash);
+      if (mounted) {
+        showSnack(
+          context,
+          'Allow microphone access to send voice notes.',
+          icon: PhosphorIconsFill.microphoneSlash,
+          actionLabel: 'Settings',
+          onAction: openAppSettings,
+        );
+      }
       return;
     }
     try {

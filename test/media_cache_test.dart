@@ -4,6 +4,10 @@ import 'dart:typed_data';
 import 'package:finder_app/core/media_auth.dart';
 import 'package:finder_app/core/media_cache.dart';
 import 'package:finder_app/core/widgets.dart';
+import 'package:finder_app/data/demo_backend.dart';
+import 'package:finder_app/models/profile.dart';
+import 'package:finder_app/providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -14,6 +18,7 @@ const _id2 = '22222222-2222-4222-8222-222222222222';
 const _base = 'https://x.supabase.co/functions/v1/media/';
 
 void main() {
+  _cardRefreshTests();
   late Directory tmp;
   late int calls;
   late List<Map<String, String>> sentHeaders;
@@ -146,5 +151,33 @@ void main() {
     expect(await c.evict('u2', [_id1]), isEmpty);
     expect(await c.evict(null, [_id1]), isEmpty);
     expect(await c.cachedIds('u1'), [_id1]);
+  });
+}
+
+class _CardCounter extends DemoBackend {
+  int cards = 0;
+  @override
+  Future<PublicProfile> profileCard(String userId) async {
+    cards++;
+    return (await fetchFeed()).first;
+  }
+}
+
+void _cardRefreshTests() {
+  test('a viewed profile card is fetched again when one of the stored photos was deleted by its owner', () async {
+    final backend = _CardCounter();
+    final container = ProviderContainer(overrides: [backendProvider.overrideWithValue(backend)]);
+    addTearDown(container.dispose);
+    final sub = container.listen(profileCardProvider('someone'), (_, _) {});
+    addTearDown(sub.close);
+    await container.read(profileCardProvider('someone').future);
+    expect(backend.cards, 1);
+    // Reopening the same profile uses the kept copy.
+    await container.read(profileCardProvider('someone').future);
+    expect(backend.cards, 1, reason: 'no refetch without a change');
+    // The owner replaced a photo: this phone dropped its stored copy.
+    mediaDropped.value++;
+    await container.read(profileCardProvider('someone').future);
+    expect(backend.cards, 2, reason: 'the card is loaded again with the new photo');
   });
 }

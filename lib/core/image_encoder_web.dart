@@ -42,6 +42,11 @@ class PlatformImageEncoder {
     return s;
   }
 
+  // The browser already applies EXIF orientation and decodes quickly: no pre-shrink and no output check needed.
+  Future<PreparedImage?> prepare(Uint8List input, ImageFormat format, SourceSize source, {required int side}) async => null;
+
+  Future<SourceSize?> outputSize(Uint8List webp) async => null;
+
   Future<EncodedImage> encode(
     Uint8List input,
     ImageFormat format,

@@ -23,6 +23,7 @@ enum AppErrorCode {
   onboardingIncomplete,
   invalidInput,
   photoSlotsFull,
+  photoMinimum,
   accountRestricted,
   encryption,
   network,
