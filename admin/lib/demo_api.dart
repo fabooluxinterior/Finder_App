@@ -803,4 +803,17 @@ class DemoAdminApi extends AdminApi {
 
   @override
   Future<void> reviewVerification(String requestId, {required bool approve}) async => _reviewed.add(requestId);
+
+  var _verifAuto = true;
+  var _verifPercent = 25;
+
+  @override
+  Future<({bool auto, int spotCheckPercent})> verificationSettings() async => (auto: _verifAuto, spotCheckPercent: _verifPercent);
+
+  @override
+  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent}) async {
+    if (spotCheckPercent < 0 || spotCheckPercent > 100) throw const AdminException('Percent must be 0 to 100.');
+    _verifAuto = auto;
+    _verifPercent = spotCheckPercent;
+  }
 }

@@ -12,6 +12,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/security.dart';
 import '../../providers.dart';
+import 'selfie_flow.dart';
 
 final verificationStatusProvider = FutureProvider<VerificationStatus>((ref) async {
   ref.watch(socialTickProvider);
@@ -74,6 +75,10 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     final c = context.fc;
     final t = Theme.of(context).textTheme;
     final status = ref.watch(verificationStatusProvider).value ?? VerificationStatus.none;
+    // Not verified yet: the guided selfie check (guidelines, then three photos).
+    if (status == VerificationStatus.none || status == VerificationStatus.rejected) {
+      return SelfieFlow(key: const ValueKey('selfie-flow'), wasRejected: status == VerificationStatus.rejected);
+    }
 
     Widget body;
     if (status == VerificationStatus.approved) {

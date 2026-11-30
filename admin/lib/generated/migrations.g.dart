@@ -347,4 +347,13 @@ const repoMigrations = <RepoMigration>[
     recovery: "drop trigger profiles_verified_notice on public.profiles; drop function public.tg_profiles_verified_notice(); drop function public.fun_lines_list(), public.connected_since(uuid), public.call_unlock_days(), public.start_demo_call(uuid), public.service_notify_call_unlock(), public.admin_fun_lines(), public.admin_fun_line_save(uuid, text, text, boolean, int), public.admin_fun_line_delete(uuid), public.admin_set_call_days(int); drop table public.fun_lines, public.call_settings; alter publication supabase_realtime drop table public.user_notifications;",
     userData: "none changed.",
   ),
+  RepoMigration(
+    id: "20261213000000_verification_three_photos",
+    description: "Guided selfie verification with three live photos (front, head turned left, head turned right) and automatic approval. When all three photos arrive and the phone's own face check passed, the system approves the badge at once; a configurable share of them (spot check, default 25%) and anything uncertain still go to the staff queue. Staff can switch automatic approval off from the dashboard. The old single-selfie path keeps working for older app versions. Nothing is deleted or rewritten.",
+    tables: "public.verification_requests (columns added); public.verification_settings (new)",
+    columns: "verification_requests.media_left_id, media_right_id, decision, pose_ok",
+    compat: "Additive. attach_verification_selfie and mod_verification_queue are unchanged.",
+    recovery: "drop function public.attach_verification_photo(uuid, uuid, uuid, text, boolean); drop function public.mod_verification_queue_v2(); drop function public.verification_settings_get(); drop function public.admin_set_verification_settings(boolean, int); drop table public.verification_settings; alter table public.verification_requests drop column media_left_id, drop column media_right_id, drop column decision, drop column pose_ok;",
+    userData: "none changed. Existing requests keep their status and photo.",
+  ),
 ];

@@ -1,4 +1,5 @@
-// POST { path, kind: "photo" | "primary" | "gallery" | "selfie", replaces?, request_id? }
+// POST { path, kind: "photo" | "primary" | "gallery" | "selfie", replaces?, request_id?, slot?, pose_ok? }
+//   kind "selfie" with slot "front" | "left" | "right": the guided three-photo check (pose_ok = the phone's face check)
 //   kind "photo": one of the 6 profile slots; `replaces` swaps a slot in place
 //   and the old encrypted object is deleted from storage immediately.
 // Secure upload pipeline: quarantine -> validate -> decode/re-encode (strips
@@ -23,9 +24,11 @@ Deno.serve((req) =>
     const kind = ["photo", "primary", "gallery", "selfie"].includes(body.kind) ? (body.kind as string) : null;
     const requestId = String(body.request_id ?? "");
     const replaces = body.replaces == null ? null : String(body.replaces);
+    const slot = ["front", "left", "right"].includes(String(body.slot)) ? String(body.slot) : null;
+    const poseOk = body.pose_ok === true;
     if (
       !kind || !PATH.test(path) || !path.startsWith(`${user.id}/`) || (kind === "selfie" && !UUID.test(requestId)) ||
-      (replaces !== null && (kind !== "photo" || !UUID.test(replaces)))
+      (replaces !== null && (kind !== "photo" || !UUID.test(replaces))) || (body.slot != null && (kind !== "selfie" || !slot))
     ) {
       await securityEvent(user.id, "upload_path_rejected", "warning", {});
       throw new HttpError(400, "bad_request", "Invalid upload.");
@@ -95,6 +98,21 @@ Deno.serve((req) =>
     if (kind === "selfie") {
       // Verification selfies are never published: linked to the pending
       // request for staff review and purged 30 days after review.
+      if (slot) {
+        // Guided check: the third photo completes the request and may approve it on the spot.
+        const { data: decision, error } = await admin.rpc("attach_verification_photo", {
+          p_user: user.id,
+          p_request: requestId,
+          p_media: mediaId,
+          p_slot: slot,
+          p_pose_ok: poseOk,
+        });
+        if (error) {
+          await admin.from("media_objects").update({ status: "deleted" }).eq("id", mediaId);
+          throw new HttpError(409, "expired", "That verification expired. Start again.");
+        }
+        return json(req, { media_id: mediaId, status: decision === "approved" ? "approved" : "pending" });
+      }
       const { error } = await admin.rpc("attach_verification_selfie", {
         p_user: user.id,
         p_request: requestId,

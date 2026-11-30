@@ -1828,6 +1828,22 @@ class DemoBackend implements FinderBackend {
   }
 
   @override
+  Future<void> submitVerificationSelfies(
+    String requestId, {
+    required Uint8List front,
+    required Uint8List left,
+    required Uint8List right,
+    required bool poseOk,
+  }) async {
+    await submitVerificationSelfie(requestId, front);
+    // The demo has no staff: the check "approves automatically" right away so the flow can be seen end to end.
+    _verification = VerificationStatus.approved;
+    _me = _me?.copyWith(isVerified: true);
+    _persist();
+    _social.add(null);
+  }
+
+  @override
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg) async {
     await _latency();
     _verification = VerificationStatus.pending;

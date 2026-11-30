@@ -247,4 +247,14 @@ void main() {
     expect(friendlyAuthMessage('mfa_verification_failed', 'x'), contains('30 seconds'));
     expect(friendlyAuthMessage('something_else', 'Original'), 'Original');
   });
+
+  test('verification: three photos are shown and automatic approval can be switched and tuned', () async {
+    final api = DemoAdminApi();
+    expect(await api.verificationSettings(), (auto: true, spotCheckPercent: 25));
+    await api.setVerificationSettings(auto: false, spotCheckPercent: 40);
+    expect(await api.verificationSettings(), (auto: false, spotCheckPercent: 40));
+    await expectLater(api.setVerificationSettings(auto: true, spotCheckPercent: 150), throwsA(isA<AdminException>()));
+    final q = await api.verificationQueue();
+    expect(q, isNotEmpty);
+  });
 }

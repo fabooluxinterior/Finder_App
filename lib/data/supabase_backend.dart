@@ -636,6 +636,8 @@ class SupabaseBackend implements FinderBackend {
     String? requestId,
     String mime = 'image/jpeg',
     String? replaces,
+    String? slot,
+    bool? poseOk,
   }) async {
     final ext = switch (mime) {
       'image/webp' => 'webp',
@@ -649,7 +651,7 @@ class SupabaseBackend implements FinderBackend {
     try {
       final res = await _db.functions.invoke(
         'process-image',
-        body: {'path': path, 'kind': kind, 'request_id': ?requestId, 'replaces': ?replaces},
+        body: {'path': path, 'kind': kind, 'request_id': ?requestId, 'replaces': ?replaces, 'slot': ?slot, 'pose_ok': ?poseOk},
       );
       final status = (res.data as Map)['status'];
       return status == 'approved' ? ImageUploadStatus.approved : ImageUploadStatus.pending;
@@ -702,6 +704,20 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg) =>
       _guard(() => _uploadPhoto(jpeg, 'selfie', requestId: requestId));
+
+  @override
+  Future<void> submitVerificationSelfies(
+    String requestId, {
+    required Uint8List front,
+    required Uint8List left,
+    required Uint8List right,
+    required bool poseOk,
+  }) => _guard(() async {
+    // One at a time: the request completes when the third arrives.
+    await _uploadPhoto(front, 'selfie', requestId: requestId, slot: 'front', poseOk: poseOk);
+    await _uploadPhoto(left, 'selfie', requestId: requestId, slot: 'left', poseOk: poseOk);
+    await _uploadPhoto(right, 'selfie', requestId: requestId, slot: 'right', poseOk: poseOk);
+  });
 
   @override
   Future<PrivateProfile> privateProfileOf(String userId) => _guard(() async {

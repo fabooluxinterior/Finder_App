@@ -274,8 +274,15 @@ class VerificationPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageFrame(
     title: 'Verification',
-    subtitle: 'Compare the live selfie (with the requested pose) to the profile photo.',
+    subtitle: 'Three live photos (front, left, right) against the profile photo. Most are approved automatically.',
     children: [
+      SectionCard(
+        title: 'Automatic approval',
+        child: Loader<({bool auto, int spotCheckPercent})>(
+          load: api.verificationSettings,
+          builder: (context, s, reload) => _AutoApproval(api: api, auto: s.auto, percent: s.spotCheckPercent),
+        ),
+      ),
       Loader<List<VerificationQueueItem>>(
         load: api.verificationQueue,
         builder: (context, items, reload) => items.isEmpty
@@ -288,13 +295,18 @@ class VerificationPage extends StatelessWidget {
                   for (final v in items)
                     SectionCard(
                       title: v.name,
-                      subtitle: 'Pose: ${v.pose} · ${fmtDate(v.submittedAt)}',
+                      subtitle: v.poseOk == null
+                          ? 'Single selfie · ${fmtDate(v.submittedAt)}'
+                          : (v.poseOk! ? 'Pose check passed (spot check) · ' : 'Pose check not sure, needs a look · ') +
+                                fmtDate(v.submittedAt),
                       child: Wrap(
                         spacing: 16,
                         runSpacing: 16,
                         crossAxisAlignment: WrapCrossAlignment.end,
                         children: [
-                          _photo(v.selfieUrl, 'Selfie'),
+                          _photo(v.selfieUrl, v.leftUrl == null ? 'Selfie' : 'Front'),
+                          if (v.leftUrl != null) _photo(v.leftUrl, 'Left'),
+                          if (v.rightUrl != null) _photo(v.rightUrl, 'Right'),
                           _photo(v.profileUrl, 'Profile photo'),
                           Column(
                             mainAxisSize: MainAxisSize.min,
@@ -322,6 +334,75 @@ class VerificationPage extends StatelessWidget {
                     ),
                 ],
               ),
+      ),
+    ],
+  );
+}
+
+class _AutoApproval extends StatefulWidget {
+  const _AutoApproval({required this.api, required this.auto, required this.percent});
+  final AdminApi api;
+  final bool auto;
+  final int percent;
+
+  @override
+  State<_AutoApproval> createState() => _AutoApprovalState();
+}
+
+class _AutoApprovalState extends State<_AutoApproval> {
+  late bool _auto = widget.auto;
+  late final _pct = TextEditingController(text: '${widget.percent}');
+  String? _msg;
+
+  @override
+  void dispose() {
+    _pct.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final p = int.tryParse(_pct.text.trim());
+    if (p == null || p < 0 || p > 100) {
+      setState(() => _msg = 'Enter a whole number from 0 to 100.');
+      return;
+    }
+    try {
+      await widget.api.setVerificationSettings(auto: _auto, spotCheckPercent: p);
+      setState(() => _msg = 'Saved.');
+    } on AdminException catch (e) {
+      setState(() => _msg = e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Approve automatically'),
+        subtitle: const Text('When all three photos pass the phone\'s face check, the badge is given at once.'),
+        value: _auto,
+        onChanged: (v) => setState(() => _auto = v),
+      ),
+      Row(
+        children: [
+          SizedBox(
+            width: 160,
+            child: TextField(
+              controller: _pct,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Spot check (%)', isDense: true),
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(onPressed: _save, child: const Text('Save')),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _msg ?? 'The spot check sends this share of automatic approvals to the queue below for a person to confirm.',
+        style: const TextStyle(color: muted, fontSize: 13),
       ),
     ],
   );

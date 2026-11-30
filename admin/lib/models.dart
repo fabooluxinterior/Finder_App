@@ -193,13 +193,21 @@ class VerificationQueueItem {
     required this.submittedAt,
     this.selfieUrl,
     this.profileUrl,
+    this.leftUrl,
+    this.rightUrl,
+    this.poseOk,
   });
   final String requestId;
   final String userId;
   final String name;
   final String pose;
   final String? selfieUrl;
+  final String? leftUrl;
+  final String? rightUrl;
   final String? profileUrl;
+
+  /// The phone's own face check passed for all three photos (null for older single-selfie requests).
+  final bool? poseOk;
   final DateTime submittedAt;
 }
 
