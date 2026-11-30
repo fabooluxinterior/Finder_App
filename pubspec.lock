@@ -1461,18 +1461,10 @@ packages:
     dependency: "direct main"
     description:
       name: zego_express_engine
-      sha256: "8dc7812a630d4c7beea842171b2b6eee17f946785d228b48e49aecdcf1e9b44d"
+      sha256: fa43b60e91b4d06d8f2c313de6f6145bc66078d86d823dbf8538d9b55561671f
       url: "https://pub.dev"
     source: hosted
-    version: "2.23.0"
-  zego_zim:
-    dependency: "direct main"
-    description:
-      name: zego_zim
-      sha256: "70913cf39a10b3d086d2a2232180c25a93c87a0dceb21a39ecd40ffb2ea4584e"
-      url: "https://pub.dev"
-    source: hosted
-    version: "3.3.0+2"
+    version: "3.25.0"
 sdks:
   dart: ">=3.13.7 <4.0.0"
   flutter: ">=3.47.0"

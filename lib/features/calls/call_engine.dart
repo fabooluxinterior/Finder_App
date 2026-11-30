@@ -49,7 +49,7 @@ class ZegoCallEngine implements CallEngine {
 
   @override
   Future<void> join(CallCredentials c) async {
-    await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(c.appId, ZegoScenario.Communication));
+    await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(c.appId, ZegoScenario.StandardVoiceCall));
     _engine = true;
     final engine = ZegoExpressEngine.instance;
     ZegoExpressEngine.onRoomStreamUpdate = (roomID, type, streams, extra) {

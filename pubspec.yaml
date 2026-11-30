@@ -64,9 +64,7 @@ dependencies:
   photo_manager: ^3.12.0
   emoji_picker_flutter: ^4.5.4
   google_mlkit_face_detection: ^1.0.3
-  zego_express_engine: ^2.20.2
-  zego_zim: ^3.3.0+2
-
+  zego_express_engine: ^3.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
