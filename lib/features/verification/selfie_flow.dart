@@ -38,6 +38,9 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   final _yaws = <double?>[null, null, null];
   final _readings = <FaceReading?>[null, null, null];
 
+  /// null: still being checked; true: face fits and the angle is right (shown green); false: retake it (shown red).
+  final _ok = <bool?>[null, null, null];
+
   /// Photos are taken one after another in the background, so a tap moves on at once. [_gen] drops late results after a retake.
   Future<void> _inflight = Future<void>.value();
   int _gen = 0;
@@ -113,10 +116,11 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     Future<void>.delayed(const Duration(milliseconds: 140), () {
       if (mounted) setState(() => _flash = false);
     });
-    _inflight = _inflight.then((_) => _takeAndRead(idx, gen));
+    _inflight = _inflight.then((_) => _take(idx, gen));
   }
 
-  Future<void> _takeAndRead(int idx, int gen) async {
+  /// Only the picture is taken in line (so shots never overlap); the face check runs on its own, in the background.
+  Future<void> _take(int idx, int gen) async {
     SelfieShot? shot;
     try {
       shot = await _cam.capture();
@@ -130,12 +134,43 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       return;
     }
     setState(() => _shots[idx] = shot);
+    unawaited(_read(idx, gen, shot));
+  }
+
+  Future<void> _read(int idx, int gen, SelfieShot shot) async {
+    FaceReading? r;
     try {
-      final r = await _reader.read(shot);
-      if (!mounted || gen != _gen) return;
-      _readings[idx] = r;
-      _yaws[idx] = r.yaw;
+      r = await _reader.read(shot);
     } catch (_) {}
+    if (!mounted || gen != _gen) return;
+    _readings[idx] = r;
+    _yaws[idx] = r?.yaw;
+    final reading = r;
+    var hint = reading == null ? null : poseHint(reading, SelfiePose.values[idx]);
+    if (hint == null && reading != null && idx == 2) {
+      final a = _yaws[1], b = reading.yaw;
+      if (a != null && b != null && a.sign == b.sign) hint = 'Turn the other way for this one.';
+    }
+    setState(() {
+      _ok[idx] = hint == null;
+      if (hint != null) _hint = '${_poseLabel[idx]} photo: $hint Tap it to retake.';
+    });
+  }
+
+  /// Tap a red picture to retake from that angle.
+  void _retake(int i) {
+    if (_stage != _Stage.capture || _busy || _ok[i] != false) return;
+    _gen++;
+    setState(() {
+      for (var k = i; k < 3; k++) {
+        _shots[k] = null;
+        _yaws[k] = null;
+        _readings[k] = null;
+        _ok[k] = null;
+      }
+      _pose = i;
+      _hint = null;
+    });
   }
 
   /// After the third photo: check all three (face seen, right angles, sides turned opposite ways), then send.
@@ -173,6 +208,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
           _shots[i] = null;
           _yaws[i] = null;
           _readings[i] = null;
+          _ok[i] = null;
         }
         _pose = at;
         _hint = problem;
@@ -219,6 +255,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       _shots.fillRange(0, 3, null);
       _yaws.fillRange(0, 3, null);
       _readings.fillRange(0, 3, null);
+      _ok.fillRange(0, 3, null);
     });
   }
 
@@ -229,6 +266,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         _shots[_pose - 1] = null;
         _yaws[_pose - 1] = null;
         _readings[_pose - 1] = null;
+        _ok[_pose - 1] = null;
         _pose--;
         _hint = null;
       });
@@ -353,6 +391,12 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     );
   }
 
+  /// Green once the last photo showed a face that fits the circle, red when it did not, soft orange otherwise.
+  Color get _ringColor {
+    final last = _pose > 0 && _pose <= 3 ? _ok[_pose - 1] : null;
+    return last == true ? const Color(0xFF2FAE6A) : (last == false ? const Color(0xFFE5484D) : const Color(0xFFFFD9CF));
+  }
+
   Widget _ring(FinderColors c, double size, bool cam) {
     final badge = size * 0.23;
     return AnimatedContainer(
@@ -373,7 +417,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: c.surface,
-              border: Border.all(color: cam ? const Color(0xFFFFD9CF) : c.accent, width: 3),
+              border: Border.all(color: cam ? _ringColor : c.accent, width: 3),
               boxShadow: const [BoxShadow(color: Color(0x1A111113), blurRadius: 28, offset: Offset(0, 12))],
             ),
             child: ClipOval(
@@ -580,6 +624,8 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                 shot: _shots[i]?.bytes,
                 active: i == _pose && _stage == _Stage.capture,
                 waiting: i < _pose && _shots[i] == null,
+                ok: _ok[i],
+                onTap: _ok[i] == false ? () => _retake(i) : null,
               ),
             ],
           ],
@@ -644,7 +690,15 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
 }
 
 class _TrayItem extends StatelessWidget {
-  const _TrayItem({required this.label, required this.guide, required this.shot, required this.active, this.waiting = false});
+  const _TrayItem({
+    required this.label,
+    required this.guide,
+    required this.shot,
+    required this.active,
+    this.waiting = false,
+    this.ok,
+    this.onTap,
+  });
   final String label;
   final String guide;
   final Uint8List? shot;
@@ -653,39 +707,69 @@ class _TrayItem extends StatelessWidget {
   /// Taken a moment ago and still being saved.
   final bool waiting;
 
+  /// Face check result: true green, false red, null not known yet.
+  final bool? ok;
+  final VoidCallback? onTap;
+
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    return SizedBox(
-      width: 76,
-      child: Column(
-        children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFFECECEF),
-              border: Border.all(color: shot != null ? c.ink : (active ? c.accent : c.hair), width: 2),
-            ),
-            child: ClipOval(
-              child: shot != null
-                  ? Image.memory(shot!, fit: BoxFit.cover, gaplessPlayback: true)
-                  : waiting
-                  ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)))
-                  : Opacity(
-                      opacity: active ? 0.7 : 0.35,
-                      child: Image.asset(guide, fit: BoxFit.cover),
+    const green = Color(0xFF2FAE6A), red = Color(0xFFE5484D);
+    final border = ok == true ? green : (ok == false ? red : (shot != null ? c.ink : (active ? c.accent : c.hair)));
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: SizedBox(
+        width: 76,
+        child: Column(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 300),
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFFECECEF),
+                    border: Border.all(color: border, width: ok == null ? 2 : 3.5),
+                  ),
+                  child: ClipOval(
+                    child: shot != null
+                        ? Image.memory(shot!, fit: BoxFit.cover, gaplessPlayback: true)
+                        : waiting
+                        ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)))
+                        : Opacity(
+                            opacity: active ? 0.7 : 0.35,
+                            child: Image.asset(guide, fit: BoxFit.cover),
+                          ),
+                  ),
+                ),
+                if (ok != null)
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: ok! ? green : red,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.surface, width: 2.5),
+                      ),
+                      child: Icon(ok! ? Icons.check_rounded : Icons.close_rounded, size: 14, color: Colors.white),
                     ),
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink2),
-          ),
-        ],
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink2),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'dart:async';
 
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/demo_backend.dart';
@@ -132,4 +133,64 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Submit'), findsOneWidget);
   });
+
+  testWidgets('selfie flow: a slow face check never holds up the next photo, and the pictures turn green', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final png = (await t.runAsync(_png))!;
+    final gates = [Completer<FaceReading>(), Completer<FaceReading>(), Completer<FaceReading>()];
+    var n = 0;
+    final cam = FakeCam(png);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          selfieCameraProvider.overrideWithValue(cam),
+          faceReaderProvider.overrideWithValue(_GatedReader(() => gates[n++].future)),
+        ],
+        child: MaterialApp(theme: buildTheme(Brightness.light), home: const SelfieFlow()),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Next'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 900));
+    await _tapCapture(t);
+    await _tapCapture(t);
+    await _tapCapture(t);
+    expect(cam.shots, 3, reason: 'all three photos were taken while no face check had finished');
+    expect(find.byIcon(Icons.check_rounded), findsNothing);
+    gates[0].complete(const FaceReading(faces: 1, yaw: 1));
+    gates[1].complete(const FaceReading(faces: 1, yaw: 27));
+    gates[2].complete(const FaceReading(faces: 1, yaw: -27, fitHint: 'Keep your whole face inside the circle.'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2), reason: 'front and left fit the circle: green');
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget, reason: 'right does not fit: red');
+    expect(find.textContaining('Right photo: Keep your whole face inside the circle.'), findsOneWidget);
+    await t.tap(find.text('Right'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Turn your head to the right'), findsOneWidget, reason: 'tapping the red picture retakes it');
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  test('faceFitHint: a centred, big enough face fits; off to the side, too small or cut off does not', () {
+    const img = ui.Size(720, 960); // a portrait photo: the circle is the middle 720 square
+    expect(faceFitHint(const ui.Rect.fromLTWH(210, 330, 300, 340), img), isNull);
+    expect(faceFitHint(const ui.Rect.fromLTWH(20, 330, 300, 340), img), 'Keep your whole face inside the circle.');
+    expect(faceFitHint(const ui.Rect.fromLTWH(300, 450, 100, 120), img), 'Move closer so your face fills the circle.');
+    expect(faceFitHint(const ui.Rect.fromLTWH(60, 100, 600, 700), img), 'Keep your whole face inside the circle.');
+    expect(faceFitHint(const ui.Rect.fromLTWH(0, 0, 10, 10), null), isNull, reason: 'cannot tell: not blocked');
+    // A landscape file with the face in the middle fits too.
+    expect(faceFitHint(const ui.Rect.fromLTWH(330, 190, 300, 340), const ui.Size(960, 720)), isNull);
+  });
+}
+
+class _GatedReader implements FaceReader {
+  _GatedReader(this.next);
+  final Future<FaceReading> Function() next;
+  @override
+  Future<FaceReading> read(SelfieShot shot) => next();
+  @override
+  void dispose() {}
 }
