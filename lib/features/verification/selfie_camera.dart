@@ -36,6 +36,10 @@ abstract class SelfieCamera {
   /// Starts the camera. The phone's own permission pop-up appears by itself when access has not been given yet.
   Future<CameraStart> init();
 
+  /// The error code of the last failed start (for example `cameraNotReadable` or `timeout`), or null. Shown with the
+  /// failure message so a screenshot names the cause.
+  String? get lastError;
+
   /// Turns the camera off right now (the phone's green dot goes out). [init] can be called again later.
   Future<void> release();
   Widget preview(BuildContext context);
@@ -69,37 +73,73 @@ class DeviceSelfieCamera implements SelfieCamera {
   int _epoch = 0;
   bool _disposed = false;
 
+  /// A camera that never answers must not freeze the screen: every start step has a time limit.
+  static const _stepLimit = Duration(seconds: 7);
+
+  @override
+  String? lastError;
+
+  Future<void> _safeDispose(CameraController c) async {
+    try {
+      await c.dispose().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // a camera that failed half way can refuse to close: nothing more to do
+    }
+  }
+
   @override
   Future<CameraStart> init() async {
     if (_disposed) return CameraStart.interrupted;
     final mine = ++_epoch;
-    CameraController? c;
+    lastError = null;
+    bool stale() => _disposed || mine != _epoch;
     try {
-      final cams = await availableCameras();
-      if (_disposed || mine != _epoch) return CameraStart.interrupted;
-      final front = cams.where((d) => d.lensDirection == CameraLensDirection.front).toList();
-      if (front.isEmpty) return CameraStart.unavailable;
-      c = CameraController(front.first, ResolutionPreset.medium, enableAudio: false);
-      await c.initialize();
-      if (_disposed || mine != _epoch) {
-        await c.dispose();
-        return CameraStart.interrupted;
+      final cams = await availableCameras().timeout(_stepLimit);
+      if (stale()) return CameraStart.interrupted;
+      // Phones can list several front lenses and one of them may not open: try each, and a smaller picture size too.
+      final lenses = cams.where((d) => d.lensDirection == CameraLensDirection.front).take(2).toList();
+      if (lenses.isEmpty) {
+        lastError = 'no_front_camera';
+        return CameraStart.unavailable;
       }
-      await _c?.dispose();
-      _c = c;
-      return CameraStart.ok;
-    } on CameraException catch (e) {
-      try {
-        await c?.dispose(); // a camera that failed half way still holds the lens
-      } catch (_) {}
-      if (_disposed || mine != _epoch) return CameraStart.interrupted;
-      // Only a real refusal of the phone's permission pop-up counts as "denied".
-      return e.code.startsWith('CameraAccess') ? CameraStart.denied : CameraStart.unavailable;
-    } catch (_) {
-      try {
-        await c?.dispose();
-      } catch (_) {}
-      return (_disposed || mine != _epoch) ? CameraStart.interrupted : CameraStart.unavailable;
+      var first = true;
+      for (final lens in lenses) {
+        for (final preset in const [ResolutionPreset.medium, ResolutionPreset.low]) {
+          if (stale()) return CameraStart.interrupted;
+          if (!first) await Future<void>.delayed(const Duration(milliseconds: 400)); // the lens may still be closing
+          first = false;
+          final c = CameraController(lens, preset, enableAudio: false);
+          try {
+            await c.initialize().timeout(_stepLimit);
+            if (stale()) {
+              await _safeDispose(c);
+              return CameraStart.interrupted;
+            }
+            final old = _c;
+            _c = c;
+            if (old != null) await _safeDispose(old);
+            return CameraStart.ok;
+          } on CameraException catch (e) {
+            lastError = e.code;
+            await _safeDispose(c);
+            // The phone refused camera access: nothing else will help, say so.
+            if (e.code.startsWith('CameraAccess')) return stale() ? CameraStart.interrupted : CameraStart.denied;
+          } on TimeoutException {
+            lastError = 'timeout';
+            await _safeDispose(c);
+          } catch (e) {
+            lastError = e.runtimeType.toString();
+            await _safeDispose(c);
+          }
+        }
+      }
+      return stale() ? CameraStart.interrupted : CameraStart.unavailable;
+    } on TimeoutException {
+      lastError = 'timeout';
+      return stale() ? CameraStart.interrupted : CameraStart.unavailable;
+    } catch (e) {
+      lastError = e is CameraException ? e.code : e.runtimeType.toString();
+      return stale() ? CameraStart.interrupted : CameraStart.unavailable;
     }
   }
 
@@ -131,8 +171,14 @@ class DeviceSelfieCamera implements SelfieCamera {
   Future<SelfieShot?> capture() async {
     final c = _c;
     if (c == null || !c.value.isInitialized || c.value.isTakingPicture) return null;
-    final f = await c.takePicture();
-    return SelfieShot(await f.readAsBytes(), f.path);
+    try {
+      // A shot that never completes becomes "could not be taken" instead of a button that loads forever.
+      final f = await c.takePicture().timeout(const Duration(seconds: 10));
+      return SelfieShot(await f.readAsBytes(), f.path);
+    } on TimeoutException {
+      lastError = 'capture_timeout';
+      return null;
+    }
   }
 
   @override

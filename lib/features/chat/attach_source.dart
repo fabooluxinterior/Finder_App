@@ -52,6 +52,9 @@ abstract class AttachSource {
   /// settings page opens instead. True when the camera is on.
   Future<bool> requestCamera();
 
+  /// The error code of the last failed camera start (for example `cameraNotReadable` or `timeout`), or null.
+  String? get lastCameraError;
+
   /// The gallery folders, "Recent" first.
   Future<List<GalleryAlbum>> albums();
 
@@ -86,6 +89,12 @@ class DeviceAttachSource implements AttachSource {
   /// True when the last camera start failed because the phone refused camera access (not for any other reason).
   bool _cameraRefused = false;
 
+  @override
+  String? lastCameraError;
+
+  /// A camera that never answers must not freeze the screen: every start step has a time limit.
+  static const _stepLimit = Duration(seconds: 7);
+
   /// Newest picture first (the phone's default order starts from the oldest).
   static final _newestFirst = FilterOptionGroup(orders: [const OrderOption()]);
 
@@ -108,13 +117,30 @@ class DeviceAttachSource implements AttachSource {
 
   Future<bool> _initCamera() async {
     try {
-      _cams = await availableCameras();
-      if (_cams.isEmpty) return false;
-      _camIndex = _cams.indexWhere((c) => c.lensDirection == CameraLensDirection.back);
-      if (_camIndex < 0) _camIndex = 0;
-      return await _open(_cams[_camIndex]);
-    } catch (_) {
-      return false; // permission refused or no camera
+      _cams = await availableCameras().timeout(_stepLimit);
+      if (_cams.isEmpty) {
+        lastCameraError = 'no_camera';
+        return false;
+      }
+      // Phones list several back lenses (wide, ultra-wide, macro, depth) and the first may not open: try the others too.
+      final back = [
+        for (var i = 0; i < _cams.length; i++)
+          if (_cams[i].lensDirection == CameraLensDirection.back) i,
+      ];
+      final order = [
+        ...back.take(3),
+        for (var i = 0; i < _cams.length; i++)
+          if (!back.take(3).contains(i)) i,
+      ].take(4);
+      for (final i in order) {
+        _camIndex = i;
+        if (await _open(_cams[i])) return true;
+        if (_cameraRefused || _disposed) return false;
+      }
+      return false;
+    } catch (e) {
+      lastCameraError = e is CameraException ? e.code : e.runtimeType.toString();
+      return false;
     }
   }
 
@@ -122,25 +148,47 @@ class DeviceAttachSource implements AttachSource {
     if (_disposed) return false;
     final mine = ++_epoch;
     final old = _cam;
-    final c = CameraController(d, ResolutionPreset.high, enableAudio: false);
     _cameraRefused = false;
-    try {
-      await c.initialize();
-      await c.setFlashMode(_flash ? FlashMode.auto : FlashMode.off);
-      if (_disposed || mine != _epoch) {
-        await c.dispose();
-        return false;
-      }
-      _cam = c;
-      await old?.dispose();
-      return true;
-    } catch (e) {
-      _cameraRefused = e is CameraException && e.code.startsWith('CameraAccess');
+    lastCameraError = null;
+    // Full size first, then a smaller picture: some phones cannot open the biggest preview.
+    for (final preset in const [ResolutionPreset.high, ResolutionPreset.low]) {
+      final c = CameraController(d, preset, enableAudio: false);
       try {
-        await c.dispose();
-      } catch (_) {}
-      return false;
+        await c.initialize().timeout(_stepLimit);
+        // Flash is optional: a lens without a flash unit must not stop the camera.
+        try {
+          await c.setFlashMode(_flash ? FlashMode.auto : FlashMode.off);
+        } catch (_) {
+          _flash = false;
+        }
+        if (_disposed || mine != _epoch) {
+          await _safeDispose(c);
+          return false;
+        }
+        _cam = c;
+        if (old != null) await _safeDispose(old);
+        return true;
+      } on CameraException catch (e) {
+        lastCameraError = e.code;
+        _cameraRefused = e.code.startsWith('CameraAccess');
+        await _safeDispose(c);
+        if (_cameraRefused) return false;
+      } on TimeoutException {
+        lastCameraError = 'timeout';
+        await _safeDispose(c);
+      } catch (e) {
+        lastCameraError = e.runtimeType.toString();
+        await _safeDispose(c);
+      }
+      if (_disposed || mine != _epoch) return false;
     }
+    return false;
+  }
+
+  Future<void> _safeDispose(CameraController c) async {
+    try {
+      await c.dispose().timeout(const Duration(seconds: 3));
+    } catch (_) {}
   }
 
   @override
@@ -196,8 +244,13 @@ class DeviceAttachSource implements AttachSource {
   Future<Uint8List?> capture() async {
     final c = _cam;
     if (c == null || !c.value.isInitialized || c.value.isTakingPicture) return null;
-    final f = await c.takePicture();
-    return f.readAsBytes();
+    try {
+      final f = await c.takePicture().timeout(const Duration(seconds: 10));
+      return await f.readAsBytes();
+    } on TimeoutException {
+      lastCameraError = 'capture_timeout';
+      return null;
+    }
   }
 
   @override
@@ -234,13 +287,8 @@ class DeviceAttachSource implements AttachSource {
   Future<bool> requestCamera() async {
     if (_disposed) return false;
     if (hasCamera) return true;
-    try {
-      if (_cams.isEmpty) _cams = await availableCameras();
-    } catch (_) {}
-    if (_cams.isEmpty) return false; // no camera on this phone
-    final idx = _camIndex.clamp(0, _cams.length - 1);
-    if (await _open(_cams[idx])) return true;
-    // The phone no longer asks after "Don't allow": settings is the way back. Any other failure just stays "off".
+    if (await _initCamera()) return true; // the whole ladder again: every lens, every picture size
+    // The phone no longer asks after "Don't allow": settings is the way back.
     if (_cameraRefused) await PhotoManager.openSetting();
     return false;
   }

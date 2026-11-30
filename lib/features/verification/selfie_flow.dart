@@ -132,7 +132,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       _cameraDenied = result == CameraStart.denied;
       _cameraMsg = result == CameraStart.denied
           ? 'The selfie check needs the camera. Tap Try again and choose Allow. If the phone does not ask, tap Open settings, then Permissions, then Camera, and choose Allow.'
-          : 'The front camera could not be started. Tap Try again.';
+          : 'The front camera could not be started${_cam.lastError == null ? '' : ' (${_cam.lastError})'}. Tap Try again.';
     });
   }
 
@@ -203,7 +203,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     if (shot == null) {
       setState(() {
         _pose = idx;
-        _hint = 'The photo could not be taken. Try again.';
+        _hint = 'The photo could not be taken${_cam.lastError == null ? '' : ' (${_cam.lastError})'}. Try again.';
       });
       return;
     }

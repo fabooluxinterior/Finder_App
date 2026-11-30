@@ -20,6 +20,9 @@ class FakeCam implements SelfieCamera {
   final Uint8List png;
   int shots = 0;
 
+  @override
+  String? lastError;
+
   /// True while the (fake) lens is held: the phone's green dot.
   bool on = false;
   int releases = 0;
@@ -334,7 +337,11 @@ void main() {
     final cam = await openWith(t, FakeCam(png, results: [CameraStart.denied, CameraStart.ok]));
     await t.pump(const Duration(milliseconds: 900));
     expect(find.textContaining('needs the camera'), findsOneWidget);
-    expect(find.text('Open settings'), findsOneWidget, reason: 'after a refusal the phone stops asking: settings is the way back');
+    expect(
+      find.text('Open settings'),
+      findsOneWidget,
+      reason: 'after a refusal the phone stops asking: settings is the way back',
+    );
     expect(cam.on, isFalse);
     await t.tap(find.text('Try again'));
     await t.pump(const Duration(milliseconds: 500));
@@ -342,6 +349,21 @@ void main() {
     expect(find.textContaining('needs the camera'), findsNothing);
     expect(find.text('Try again'), findsNothing);
     expect(find.text('Open settings'), findsNothing);
+  });
+
+  testWidgets('camera could not start for another reason: the screen names the cause and Try again retries', (t) async {
+    final png = (await t.runAsync(_png))!;
+    final cam = await openWith(
+      t,
+      FakeCam(png, results: [CameraStart.unavailable, CameraStart.ok])..lastError = 'cameraNotReadable',
+    );
+    await t.pump(const Duration(milliseconds: 900));
+    expect(find.textContaining('could not be started (cameraNotReadable)'), findsOneWidget);
+    expect(find.text('Open settings'), findsNothing, reason: 'settings only after a real refusal');
+    await t.tap(find.text('Try again'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(cam.on, isTrue);
+    expect(find.textContaining('could not be started'), findsNothing);
   });
 
   testWidgets('camera permission: an interrupted start (the phone\'s pop-up took focus) retries quietly, no error', (t) async {

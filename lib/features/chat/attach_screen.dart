@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/app_settings.dart';
 import '../../core/widgets.dart';
 import 'attach_source.dart';
 
@@ -154,8 +155,20 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
   }
 
   Future<void> _allowCamera() async {
-    await _src.requestCamera();
-    if (mounted) setState(() {});
+    final ok = await _src.requestCamera();
+    if (!mounted) return;
+    setState(() {});
+    if (!ok) {
+      // Never silent: say what the phone answered, and offer its settings.
+      final code = _src.lastCameraError;
+      showSnack(
+        context,
+        code == null ? 'The camera couldn’t be opened.' : 'The camera couldn’t be opened ($code).',
+        icon: Icons.videocam_off_rounded,
+        actionLabel: 'Settings',
+        onAction: openAppSettings,
+      );
+    }
   }
 
   Future<void> _allowPhotos() async {
@@ -262,9 +275,11 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Text(
-                                    'The camera is off',
-                                    style: TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.w600),
+                                  Text(
+                                    _src.lastCameraError == null
+                                        ? 'The camera is off'
+                                        : 'The camera is off (${_src.lastCameraError})',
+                                    style: const TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.w600),
                                   ),
                                   const SizedBox(height: 6),
                                   const Padding(

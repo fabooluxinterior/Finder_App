@@ -59,6 +59,9 @@ class FakeAttachSource implements AttachSource {
   Future<void> toggleFlash() async {}
   @override
   Future<void> flip() async {}
+  @override
+  String? get lastCameraError => cameraBroken ? 'cameraNotReadable' : null;
+
   int cameraRequests = 0;
   @override
   Future<bool> requestCamera() async {
@@ -218,13 +221,13 @@ void main() {
     await t.pump();
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump(const Duration(milliseconds: 500));
-    expect(find.text('The camera is off'), findsOneWidget);
+    expect(find.text('The camera is off (cameraNotReadable)'), findsOneWidget, reason: 'the real cause is on screen');
     expect(find.text('Allow camera'), findsOneWidget);
     await t.tap(find.text('Allow camera'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 300));
     expect(src.cameraRequests, 1);
-    expect(find.text('The camera is off'), findsNothing, reason: 'the live camera is shown once it is allowed');
+    expect(find.textContaining('The camera is off'), findsNothing, reason: 'the live camera is shown once it is allowed');
   });
 
   testWidgets('permission refused: falls back to the phone\'s own picker', (t) async {
