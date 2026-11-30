@@ -20,7 +20,8 @@ Future<Uint8List> _png(int w, int h, Color c) async {
 }
 
 class FakeAttachSource implements AttachSource {
-  FakeAttachSource({this.allowed = true, required this.png, this.count = 30});
+  FakeAttachSource({this.allowed = true, required this.png, this.count = 30, this.cameraBroken = false});
+  bool cameraBroken;
   final bool allowed;
   final Uint8List png;
   final int count;
@@ -39,7 +40,7 @@ class FakeAttachSource implements AttachSource {
   @override
   Future<bool> resumeCamera() async => cameraOn = allowed;
   @override
-  bool get hasCamera => allowed;
+  bool get hasCamera => allowed && !cameraBroken;
   @override
   bool get hasGallery => allowed;
   @override
@@ -58,6 +59,15 @@ class FakeAttachSource implements AttachSource {
   Future<void> toggleFlash() async {}
   @override
   Future<void> flip() async {}
+  int cameraRequests = 0;
+  @override
+  Future<bool> requestCamera() async {
+    cameraRequests++;
+    cameraBroken = false; // the person allowed it in the phone's pop-up or settings
+    cameraOn = allowed;
+    return allowed;
+  }
+
   @override
   Future<bool> requestGallery() async => allowed;
   @override
@@ -196,6 +206,25 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump(const Duration(milliseconds: 500));
     expect(result!.photos, hasLength(1), reason: 'a picture from the row is used as it is');
+  });
+
+  testWidgets('camera refused but pictures allowed: says the camera is off and Allow camera asks again', (t) async {
+    final png = (await t.runAsync(() => _png(40, 40, const Color(0xFF445566))))!;
+    final src = FakeAttachSource(png: png, cameraBroken: true);
+    await t.binding.setSurfaceSize(const Size(400, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(_host(src, (_) {}));
+    await t.tap(find.text('open'));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('The camera is off'), findsOneWidget);
+    expect(find.text('Allow camera'), findsOneWidget);
+    await t.tap(find.text('Allow camera'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(src.cameraRequests, 1);
+    expect(find.text('The camera is off'), findsNothing, reason: 'the live camera is shown once it is allowed');
   });
 
   testWidgets('permission refused: falls back to the phone\'s own picker', (t) async {

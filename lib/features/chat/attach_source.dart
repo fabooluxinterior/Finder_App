@@ -48,6 +48,10 @@ abstract class AttachSource {
   /// Asks for gallery access again (or opens the phone's settings when it was refused for good). True when usable.
   Future<bool> requestGallery();
 
+  /// Starts the camera again: the phone asks for permission if it still can; when it was refused for good the phone's
+  /// settings page opens instead. True when the camera is on.
+  Future<bool> requestCamera();
+
   /// The gallery folders, "Recent" first.
   Future<List<GalleryAlbum>> albums();
 
@@ -219,6 +223,20 @@ class DeviceAttachSource implements AttachSource {
     } catch (_) {
       // Keep the camera that works.
     }
+  }
+
+  @override
+  Future<bool> requestCamera() async {
+    if (_disposed) return false;
+    if (hasCamera) return true;
+    try {
+      if (_cams.isEmpty) _cams = await availableCameras();
+    } catch (_) {}
+    if (_cams.isEmpty) return false; // no camera on this phone
+    final idx = _camIndex.clamp(0, _cams.length - 1);
+    if (await _open(_cams[idx])) return true;
+    await PhotoManager.openSetting(); // the phone no longer asks after "Don't allow": settings is the way back
+    return false;
   }
 
   @override

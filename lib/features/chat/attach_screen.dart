@@ -153,6 +153,11 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
     await _loadMore();
   }
 
+  Future<void> _allowCamera() async {
+    await _src.requestCamera();
+    if (mounted) setState(() {});
+  }
+
   Future<void> _allowPhotos() async {
     final ok = await _src.requestGallery();
     if (!mounted) return;
@@ -253,8 +258,27 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
                     Positioned.fill(
                       child: _src.hasCamera
                           ? _src.cameraPreview(context)
-                          : const Center(
-                              child: Text('Camera isn’t available', style: TextStyle(color: Colors.white54)),
+                          : Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Text(
+                                    'The camera is off',
+                                    style: TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.w600),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 32),
+                                    child: Text(
+                                      'Allow the camera to take a photo here. Your pictures below still work.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: Colors.white54, fontSize: 13),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  FilledButton(onPressed: _allowCamera, child: const Text('Allow camera')),
+                                ],
+                              ),
                             ),
                     ),
                     // Top bar: close on the left, flash on the right, clear of the status bar.
