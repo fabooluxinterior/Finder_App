@@ -284,6 +284,10 @@ class VerificationPage extends StatelessWidget {
               _AutoApproval(api: api, auto: s.auto, percent: s.spotCheckPercent, profileAuto: s.profilePhotosAuto),
         ),
       ),
+      SectionCard(
+        title: 'Re-verification',
+        child: _ReverifyPush(api: api),
+      ),
       Loader<List<VerificationQueueItem>>(
         load: api.verificationQueue,
         builder: (context, items, reload) => items.isEmpty
@@ -426,6 +430,69 @@ class _AutoApprovalState extends State<_AutoApproval> {
           ),
         ],
       ),
+    ],
+  );
+}
+
+/// One button: a push to every user asking them to verify again. Nobody loses their badge or account; people who
+/// are already verified are simply invited to refresh it with the new three-photo selfie check.
+class _ReverifyPush extends StatefulWidget {
+  const _ReverifyPush({required this.api});
+  final AdminApi api;
+
+  @override
+  State<_ReverifyPush> createState() => _ReverifyPushState();
+}
+
+class _ReverifyPushState extends State<_ReverifyPush> {
+  static const _title = 'Verify your profile again 🔵';
+  static const _body = 'Take a quick 3-photo selfie check to get or keep your blue tick. It takes under a minute.';
+  bool _busy = false;
+  String? _msg;
+
+  Future<void> _send() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Send re-verification push to all users?'),
+        content: const Text('"$_title"\n$_body\n\nNobody loses their badge or account. This can\'t be recalled.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Send to everyone')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await widget.api.sendPush(title: _title, body: _body, audience: 'all');
+      setState(
+        () => _msg = r.pushConfigured
+            ? 'Sent to ${r.recipients} people: ${r.delivered} phones reached, ${r.failed} failed.'
+            : 'Saved in ${r.recipients} in-app lists. Phone popups need Firebase set up (Integrations).',
+      );
+    } on AdminException catch (e) {
+      setState(() => _msg = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Ask every user to do the selfie check again. Existing badges stay until a person is reviewed or removes them.',
+        style: TextStyle(color: muted, fontSize: 13),
+      ),
+      const SizedBox(height: 10),
+      FilledButton.icon(
+        onPressed: _busy ? null : _send,
+        icon: const Icon(Icons.verified_outlined),
+        label: const Text('Send re-verification push to all users'),
+      ),
+      if (_msg != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_msg!)),
     ],
   );
 }
