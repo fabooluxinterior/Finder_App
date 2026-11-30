@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:photo_manager/photo_manager.dart' show PhotoManager;
 
 import '../../core/brand.dart';
 import '../../core/errors.dart';
@@ -49,6 +50,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   int _gen = 0;
   bool _cameraOn = false;
   bool _cameraFailed = false;
+  bool _cameraDenied = false;
   bool _busy = false;
   bool _flash = false;
   String? _hint;
@@ -127,8 +129,9 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     setState(() {
       _cameraOn = result == CameraStart.ok;
       _cameraFailed = result != CameraStart.ok;
+      _cameraDenied = result == CameraStart.denied;
       _cameraMsg = result == CameraStart.denied
-          ? 'The selfie check needs the camera. Tap Try again and choose Allow. If the phone does not ask, turn on Camera for Vouby in its settings.'
+          ? 'The selfie check needs the camera. Tap Try again and choose Allow. If the phone does not ask, tap Open settings, then Permissions, then Camera, and choose Allow.'
           : 'The front camera could not be started. Tap Try again.';
     });
   }
@@ -730,12 +733,27 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
           ),
         ),
         if (_cameraFailed)
-          TextButton(
-            onPressed: () => unawaited(_startCamera(again: true)),
-            child: Text(
-              'Try again',
-              style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
-            ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: () => unawaited(_startCamera(again: true)),
+                child: Text(
+                  'Try again',
+                  style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+                ),
+              ),
+              if (_cameraDenied)
+                TextButton(
+                  // The phone stops asking after a refusal; its settings page is the only place to switch the camera on again.
+                  onPressed: () => unawaited(PhotoManager.openSetting()),
+                  child: Text(
+                    'Open settings',
+                    style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
           ),
         const SizedBox(height: 22),
         Row(

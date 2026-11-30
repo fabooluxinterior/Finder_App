@@ -334,12 +334,14 @@ void main() {
     final cam = await openWith(t, FakeCam(png, results: [CameraStart.denied, CameraStart.ok]));
     await t.pump(const Duration(milliseconds: 900));
     expect(find.textContaining('needs the camera'), findsOneWidget);
+    expect(find.text('Open settings'), findsOneWidget, reason: 'after a refusal the phone stops asking: settings is the way back');
     expect(cam.on, isFalse);
     await t.tap(find.text('Try again'));
     await t.pump(const Duration(milliseconds: 500));
     expect(cam.on, isTrue, reason: 'allowed on the second ask');
     expect(find.textContaining('needs the camera'), findsNothing);
     expect(find.text('Try again'), findsNothing);
+    expect(find.text('Open settings'), findsNothing);
   });
 
   testWidgets('camera permission: an interrupted start (the phone\'s pop-up took focus) retries quietly, no error', (t) async {
