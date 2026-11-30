@@ -183,67 +183,129 @@ class MediaReviewPage extends StatelessWidget {
             : Wrap(
                 spacing: 16,
                 runSpacing: 16,
-                children: [
-                  for (final m in items)
-                    SizedBox(
-                      width: 260,
-                      child: Card(
-                        clipBehavior: Clip.antiAlias,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AspectRatio(
-                              aspectRatio: 4 / 5,
-                              child: m.url.isEmpty
-                                  ? const ColoredBox(
-                                      color: hair,
-                                      child: Icon(Icons.image_outlined, size: 48, color: muted),
-                                    )
-                                  : Image.network(
-                                      m.url,
-                                      headers: api.mediaHeaders,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const ColoredBox(
-                                        color: hair,
-                                        child: Icon(Icons.broken_image_outlined, color: muted),
-                                      ),
-                                    ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.all(10),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text('${m.kind} · ${_short(m.ownerId)}', style: const TextStyle(color: muted)),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Reject',
-                                    onPressed: () async {
-                                      await api.reviewMedia(m.id, approve: false);
-                                      reload();
-                                    },
-                                    icon: const Icon(Icons.close, color: accent),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'Approve',
-                                    onPressed: () async {
-                                      await api.reviewMedia(m.id, approve: true);
-                                      reload();
-                                    },
-                                    icon: const Icon(Icons.check, color: okGreen),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
+                children: [for (final m in items) _MediaCard(key: ValueKey(m.id), api: api, item: m, onDone: reload)],
               ),
       ),
     ],
   );
+}
+
+class _MediaCard extends StatefulWidget {
+  const _MediaCard({super.key, required this.api, required this.item, required this.onDone});
+  final AdminApi api;
+  final MediaItem item;
+  final VoidCallback onDone;
+
+  @override
+  State<_MediaCard> createState() => _MediaCardState();
+}
+
+class _MediaCardState extends State<_MediaCard> {
+  var _busy = false;
+
+  Future<void> _decide(bool approve) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.api.reviewMedia(widget.item.id, approve: approve);
+      if (mounted) toast(context, approve ? 'Photo approved.' : 'Photo rejected.');
+      widget.onDone();
+    } on AdminException catch (e) {
+      if (mounted) toast(context, e.message);
+    } catch (_) {
+      if (mounted) toast(context, 'Couldn’t save that. Check your connection and try again.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = widget.item;
+    final who = m.ownerName.isEmpty ? _short(m.ownerId) : '${m.ownerName} · ${_short(m.ownerId)}';
+    return SizedBox(
+      width: 260,
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 4 / 5,
+              child: m.url.isEmpty
+                  ? const ColoredBox(
+                      color: hair,
+                      child: Icon(Icons.image_outlined, size: 48, color: muted),
+                    )
+                  : Image.network(
+                      m.url,
+                      headers: widget.api.mediaHeaders,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const ColoredBox(
+                        color: hair,
+                        child: Padding(
+                          padding: EdgeInsets.all(14),
+                          child: Center(
+                            child: Text(
+                              'Couldn’t load the photo. Sign in with your two-step code, then reload this page.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: muted, fontSize: 12.5),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${m.kind} · $who', style: const TextStyle(color: muted)),
+                        if (m.ownerPhotos != null)
+                          Text(
+                            m.isReplacement ? 'Replaces one of their photos' : '${m.ownerPhotos} of 6 photos already',
+                            style: TextStyle(color: m.ownerFull ? accent : muted, fontSize: 12.5),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (_busy)
+                    const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                    )
+                  else ...[
+                    IconButton(
+                      tooltip: 'Reject',
+                      onPressed: () => _decide(false),
+                      icon: const Icon(Icons.close, color: accent),
+                    ),
+                    IconButton(
+                      tooltip: m.ownerFull ? 'Can’t approve: they already have 6 photos' : 'Approve',
+                      onPressed: m.ownerFull ? null : () => _decide(true),
+                      icon: Icon(Icons.check, color: m.ownerFull ? muted : okGreen),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (m.ownerFull)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Text(
+                  'This person already has 6 photos, so this one can only be rejected.',
+                  style: TextStyle(color: accent, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class VerificationPage extends StatelessWidget {

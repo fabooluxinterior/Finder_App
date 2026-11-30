@@ -259,4 +259,36 @@ void main() {
     expect(api.verificationNotices.map((n) => n.decision), ['verify', 'reverify', 'decline']);
     expect(api.verificationNotices[1].reason, 'Your face was cut off. Sit in good light.');
   });
+
+  testWidgets('dashboard: Photo review shows the owner, blocks a full-slot approve with a plain note, and approve/reject work', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(1400, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final api = DemoAdminApi();
+    await api.verifyPhoneCode('9188774739', '123456');
+    await api.verifyAuthenticator('654321');
+    await t.pumpWidget(AdminApp(api: api));
+    await _settle(t);
+    await t.tap(find.text('Photo review').first);
+    await _settle(t);
+    expect(find.textContaining('2 of 6 photos already'), findsNWidgets(2));
+    expect(find.textContaining('6 of 6 photos already'), findsOneWidget);
+    expect(find.textContaining('can only be rejected'), findsOneWidget);
+    // The full one cannot be approved (button disabled); the server message is what a forced call returns.
+    await expectLater(
+      api.reviewMedia('m3', approve: true),
+      throwsA(isA<AdminException>().having((e) => e.message, 'message', contains('already has 6 photos'))),
+    );
+    // Approve one with room: it leaves the list and says so.
+    await t.tap(find.byTooltip('Approve').first);
+    await _settle(t);
+    expect(find.text('Photo approved.'), findsOneWidget);
+    expect(find.textContaining('2 of 6 photos already'), findsOneWidget);
+    // Reject the full one.
+    await t.tap(find.byTooltip('Reject').last);
+    await _settle(t);
+    expect((await api.pendingMedia()).where((m) => m.id == 'm3'), isEmpty);
+  });
 }

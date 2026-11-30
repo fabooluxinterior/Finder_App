@@ -508,7 +508,14 @@ class SupabaseAdminApi extends AdminApi {
 
   @override
   Future<List<MediaItem>> pendingMedia() => _guard(() async {
-    final rows = (await _db.rpc('mod_pending_media') as List).cast<Map>();
+    List<Map> rows;
+    try {
+      rows = (await _db.rpc('mod_pending_media_v2') as List).cast<Map>();
+    } on PostgrestException catch (e) {
+      // Older database without the v2 list: fall back to the plain list.
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+      rows = (await _db.rpc('mod_pending_media') as List).cast<Map>();
+    }
     return [
       for (final r in rows)
         MediaItem(
@@ -516,6 +523,9 @@ class SupabaseAdminApi extends AdminApi {
           ownerId: r['owner_id'] as String,
           kind: r['kind'] as String,
           url: _media(r['id'] as String),
+          ownerName: (r['owner_name'] as String?) ?? '',
+          ownerPhotos: (r['owner_photos'] as num?)?.toInt(),
+          isReplacement: (r['replaces_existing'] as bool?) ?? false,
         ),
     ];
   });

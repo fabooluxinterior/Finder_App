@@ -782,12 +782,18 @@ class DemoAdminApi extends AdminApi {
 
   @override
   Future<List<MediaItem>> pendingMedia() async => [
-    for (final id in const ['m1', 'm2'])
-      if (!_reviewed.contains(id)) MediaItem(id: id, ownerId: 'sample-user', kind: 'photo', url: ''),
+    for (final id in const ['m1', 'm2', 'm3'])
+      if (!_reviewed.contains(id))
+        MediaItem(id: id, ownerId: 'sample-user', kind: 'photo', url: '', ownerName: 'Sample', ownerPhotos: id == 'm3' ? 6 : 2),
   ];
 
   @override
-  Future<void> reviewMedia(String id, {required bool approve}) async => _reviewed.add(id);
+  Future<void> reviewMedia(String id, {required bool approve}) async {
+    if (approve && id == 'm3') {
+      throw const AdminException('This person already has 6 photos. Reject this one, or ask them to remove one first.');
+    }
+    _reviewed.add(id);
+  }
 
   @override
   Future<List<VerificationQueueItem>> verificationQueue() async => [

@@ -177,11 +177,27 @@ class ReportItem {
 }
 
 class MediaItem {
-  const MediaItem({required this.id, required this.ownerId, required this.kind, required this.url});
+  const MediaItem({
+    required this.id,
+    required this.ownerId,
+    required this.kind,
+    required this.url,
+    this.ownerName = '',
+    this.ownerPhotos,
+    this.isReplacement = false,
+  });
   final String id;
   final String ownerId;
   final String kind;
   final String url;
+  final String ownerName;
+
+  /// How many photos the owner already has (null when the server did not say).
+  final int? ownerPhotos;
+  final bool isReplacement;
+
+  /// Approving would fail: the owner already has 6 photos and this is not a replacement.
+  bool get ownerFull => kind == 'photo' && !isReplacement && (ownerPhotos ?? 0) >= 6;
 }
 
 class VerificationQueueItem {
