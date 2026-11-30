@@ -99,6 +99,20 @@ export function betaAutoApproveActive(env: Env, now: Date = new Date()): boolean
   return Number.isFinite(end) && now.getTime() <= end;
 }
 
+/**
+ * Profile photos are approved automatically so people never wait: approved when the safety check has no objection,
+ * also when no moderation provider is configured (then only the format and decode checks apply). A photo the provider
+ * flagged, or any provider error, goes to staff; an explicit photo is rejected; verification selfies never change here
+ * (they always go to a person). `PROFILE_PHOTOS_MANUAL=true` turns it back: every profile photo then waits for staff.
+ */
+export function profilePhotoVerdict(v: Verdict, kind: string, env: Env): Verdict {
+  if (kind === "selfie" || v.status === "rejected") return v;
+  const manual = (env("PROFILE_PHOTOS_MANUAL") ?? "").trim().toLowerCase() === "true";
+  if (manual) return v.status === "approved" ? { status: "pending", labels: { ...v.labels, review: "manual_setting" } } : v;
+  if (v.status === "pending" && v.labels.provider === "none") return { status: "approved", labels: { provider: "auto_approve" } };
+  return v;
+}
+
 export async function moderate(
   image: Uint8Array,
   env: Env = (k) => Deno.env.get(k),

@@ -7,7 +7,7 @@ import { admin, rateLimit, requireUser, securityEvent } from "../_shared/auth.ts
 import { handle, HttpError, json } from "../_shared/http.ts";
 import { RejectedImage, sanitizeImage } from "../_shared/image.ts";
 import { sealMedia } from "../_shared/media_crypto.ts";
-import { betaAutoApproveActive, moderate } from "../_shared/moderation.ts";
+import { moderate, profilePhotoVerdict } from "../_shared/moderation.ts";
 
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -47,17 +47,9 @@ Deno.serve((req) =>
       throw e;
     }
 
-    let verdict = await moderate(clean.webp);
-    // With no moderation provider configured, the time-limited closed-beta window
-    // (MODERATION_AUTO_APPROVE_UNTIL) publishes everyone's photos alike: no account,
-    // staff included, is treated differently. It never overrides a provider's
-    // answer or error, and verification selfies always go to review.
-    if (
-      verdict.status === "pending" && verdict.labels.provider === "none" && kind !== "selfie" &&
-      betaAutoApproveActive((k) => Deno.env.get(k))
-    ) {
-      verdict = { status: "approved", labels: { provider: "beta_auto_approve" } };
-    }
+    // Profile photos are approved automatically (no waiting) unless the safety check flags them; selfies always go to
+    // a person. PROFILE_PHOTOS_MANUAL=true makes every profile photo wait for staff again.
+    const verdict = profilePhotoVerdict(await moderate(clean.webp), kind, (k) => Deno.env.get(k));
     if (verdict.status === "rejected") {
       await securityEvent(user.id, "upload_blocked_by_moderation", "warning", {});
       throw new HttpError(422, "rejected", "This photo isn't allowed on Vouby.");

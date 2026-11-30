@@ -15,6 +15,12 @@ import '../../models/security.dart';
 import '../../models/profile_catalog.dart';
 import '../../providers.dart';
 
+/// Converts a picked photo for upload (WebP, ≤1080 px, <100 KB). A provider so tests can stand in for the phone's encoder.
+final photoPreparerProvider = Provider<Future<OptimizedImage> Function(Uint8List bytes)>(
+  (ref) =>
+      (bytes) => ImageOptimizer.optimize(bytes),
+);
+
 /// Six photo slots. Photos are optimised on this device (WebP, ≤1080 px,
 /// <100 KB) before any upload. Long-press and drag to reorder; tap a photo to
 /// replace or remove it (the old file is deleted from storage right away).
@@ -67,6 +73,89 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
   Future<void> _refresh() async {
     ref.invalidate(myProfileProvider);
     await ref.read(photoSlotsProvider.future);
+  }
+
+  /// Photos being added right now (up to six at once), in the order they were picked. Shown in the free slots.
+  final _uploading = <int, String>{};
+  int _jobSeq = 0;
+
+  /// Several photos in one go: the phone's multi-select (up to the free slots), three prepared and uploaded at a time, each
+  /// with its own progress in its own slot. Problems are listed together at the end.
+  Future<void> _addMany() async {
+    final slots = ref.read(photoSlotsProvider).value ?? const <PhotoSlot>[];
+    final free = maxPhotoSlots - slots.length;
+    if (free <= 0 || _uploading.isNotEmpty) return;
+    final media = ref.read(mediaProvider);
+    final backend = ref.read(backendProvider);
+    final prepare = ref.read(photoPreparerProvider);
+    List<Uint8List> picked;
+    try {
+      picked = await media.pickOriginalPhotos(free);
+    } catch (_) {
+      if (mounted) showSnack(context, 'Your photos could not be opened. Try again.', icon: PhosphorIconsFill.warningCircle);
+      return;
+    }
+    if (picked.isEmpty || !mounted) return;
+    final problems = <String>[];
+    var inReview = 0;
+    var added = 0;
+    final ids = [for (var i = 0; i < picked.length; i++) _jobSeq++];
+    setState(() {
+      for (final id in ids) {
+        _uploading[id] = 'Waiting…';
+      }
+    });
+    Future<void> job(int n) async {
+      final id = ids[n];
+      if (!mounted) return;
+      setState(() => _uploading[id] = 'Optimising…');
+      try {
+        final o = await prepare(picked[n]);
+        if (!mounted) return;
+        setState(() => _uploading[id] = 'Uploading…');
+        final status = await backend.uploadPhoto(o.bytes, mime: o.mime);
+        added++;
+        if (status == ImageUploadStatus.pending) inReview++;
+      } on ImageOptimizeException catch (e) {
+        problems.add('Photo ${n + 1}: ${e.message}');
+      } on AppException catch (e) {
+        problems.add('Photo ${n + 1}: ${e.message}');
+      } catch (_) {
+        problems.add('Photo ${n + 1}: could not be added.');
+      } finally {
+        if (mounted) setState(() => _uploading.remove(id));
+      }
+      if (mounted) unawaited(_refresh()); // this photo shows up at once
+    }
+
+    var next = 0;
+    Future<void> worker() async {
+      while (next < picked.length) {
+        final n = next++;
+        await job(n);
+      }
+    }
+
+    await Future.wait([for (var w = 0; w < 3 && w < picked.length; w++) worker()]);
+    if (!mounted) return;
+    await _refresh();
+    if (!mounted) return;
+    if (problems.isNotEmpty) {
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(added == 0 ? 'No photo was added' : '${problems.length} photo${problems.length == 1 ? '' : 's'} not added'),
+          content: Text(problems.join('\n\n')),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      );
+    } else if (inReview > 0) {
+      showSnack(
+        context,
+        inReview == 1 ? 'One photo is in review.' : '$inReview photos are in review.',
+        icon: PhosphorIconsFill.clock,
+      );
+    }
   }
 
   Future<void> _add(int index, {PhotoSlot? replacing}) async {
@@ -250,7 +339,10 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
 
   Widget _slot(BuildContext context, int i, PhotoSlot? slot, List<PhotoSlot> slots, int live) {
     final c = context.fc;
-    final busy = _busy[i];
+    final uploadingHere = slot == null && i >= slots.length && i - slots.length < _uploading.length
+        ? _uploading.values.elementAt(i - slots.length)
+        : null;
+    final busy = _busy[i] ?? uploadingHere;
     final radius = BorderRadius.circular(20);
 
     if (slot == null) {
@@ -259,7 +351,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
         button: true,
         label: 'Add photo ${i + 1}',
         child: Pressable(
-          onTap: busy == null && next ? () => _add(i) : null,
+          onTap: busy == null && next && _uploading.isEmpty ? _addMany : null,
           child: DottedSlot(
             highlighted: next,
             radius: 20,

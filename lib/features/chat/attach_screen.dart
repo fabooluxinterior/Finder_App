@@ -63,7 +63,7 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
       _src.resumeCamera().then((_) {
         if (mounted) setState(() {});
       });
-    } else {
+    } else if (state != AppLifecycleState.inactive) {
       _src.pauseCamera().then((_) {
         if (mounted) setState(() {});
       });

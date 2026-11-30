@@ -13,7 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeCam implements SelfieCamera {
-  FakeCam(this.png, {this.startGate});
+  FakeCam(this.png, {this.startGate, this.results});
+
+  /// What each start answers, in order (then ok). For the permission pop-up cases.
+  final List<CameraStart>? results;
   final Uint8List png;
   int shots = 0;
 
@@ -25,10 +28,11 @@ class FakeCam implements SelfieCamera {
   final Completer<void>? startGate;
 
   @override
-  Future<bool> init() async {
+  Future<CameraStart> init() async {
     await startGate?.future;
-    on = true;
-    return true;
+    final r = (results != null && results!.isNotEmpty) ? results!.removeAt(0) : CameraStart.ok;
+    on = r == CameraStart.ok;
+    return r;
   }
 
   @override
@@ -304,6 +308,77 @@ void main() {
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pump(const Duration(milliseconds: 100));
     expect(cam.on, isFalse, reason: 'it was closed as soon as it finished starting');
+  });
+
+  Future<FakeCam> openWith(WidgetTester t, FakeCam cam) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          selfieCameraProvider.overrideWithValue(cam),
+          faceReaderProvider.overrideWithValue(FakeReader([])),
+        ],
+        child: MaterialApp(theme: buildTheme(Brightness.light), home: const SelfieFlow()),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Next'));
+    await t.pump(const Duration(milliseconds: 300));
+    return cam;
+  }
+
+  testWidgets('camera permission: a real refusal says so with Try again; the phone asks again and it starts', (t) async {
+    final png = (await t.runAsync(_png))!;
+    final cam = await openWith(t, FakeCam(png, results: [CameraStart.denied, CameraStart.ok]));
+    await t.pump(const Duration(milliseconds: 900));
+    expect(find.textContaining('needs the camera'), findsOneWidget);
+    expect(cam.on, isFalse);
+    await t.tap(find.text('Try again'));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(cam.on, isTrue, reason: 'allowed on the second ask');
+    expect(find.textContaining('needs the camera'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+  });
+
+  testWidgets('camera permission: an interrupted start (the phone\'s pop-up took focus) retries quietly, no error', (t) async {
+    final png = (await t.runAsync(_png))!;
+    final cam = await openWith(t, FakeCam(png, results: [CameraStart.interrupted, CameraStart.ok]));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('needs the camera'), findsNothing, reason: 'no false "allow camera" message');
+    expect(find.text('Try again'), findsNothing);
+    await t.pump(const Duration(milliseconds: 900)); // the quiet retry
+    expect(cam.on, isTrue);
+    expect(find.text('Camera on'), findsOneWidget);
+  });
+
+  testWidgets('camera permission: the pop-up making the app inactive does not cancel the start', (t) async {
+    final png = (await t.runAsync(_png))!;
+    final gate = Completer<void>();
+    final cam = await openWith(t, FakeCam(png, startGate: gate));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive); // the phone\'s permission pop-up is showing
+    await t.pump(const Duration(milliseconds: 100));
+    gate.complete(); // the person tapped Allow
+    await t.pump(const Duration(milliseconds: 500));
+    expect(cam.on, isTrue, reason: 'inactive is ignored');
+    expect(find.textContaining('needs the camera'), findsNothing);
+  });
+
+  testWidgets('camera: sent to the background while it is still starting, it is released once started, and restarts on return', (
+    t,
+  ) async {
+    final png = (await t.runAsync(_png))!;
+    final gate = Completer<void>();
+    final cam = await openWith(t, FakeCam(png, startGate: gate));
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pump(const Duration(milliseconds: 100));
+    gate.complete();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(cam.on, isFalse, reason: 'not left on in the background');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(milliseconds: 500));
+    expect(cam.on, isTrue);
   });
 
   test('faceFitHint: a centred, big enough face fits; off to the side, too small or cut off does not', () {

@@ -28,9 +28,13 @@ class FaceReading {
 }
 
 /// The front camera. A fake replaces it in tests.
+/// How a camera start ended. [interrupted] is not an error: the start was cancelled (the screen was left, or the phone's
+/// own permission pop-up took focus) and can simply be tried again.
+enum CameraStart { ok, denied, interrupted, unavailable }
+
 abstract class SelfieCamera {
-  /// Starts the camera. False when permission is refused or there is no front camera.
-  Future<bool> init();
+  /// Starts the camera. The phone's own permission pop-up appears by itself when access has not been given yet.
+  Future<CameraStart> init();
 
   /// Turns the camera off right now (the phone's green dot goes out). [init] can be called again later.
   Future<void> release();
@@ -66,28 +70,36 @@ class DeviceSelfieCamera implements SelfieCamera {
   bool _disposed = false;
 
   @override
-  Future<bool> init() async {
-    if (_disposed) return false;
+  Future<CameraStart> init() async {
+    if (_disposed) return CameraStart.interrupted;
     final mine = ++_epoch;
     CameraController? c;
     try {
       final cams = await availableCameras();
+      if (_disposed || mine != _epoch) return CameraStart.interrupted;
       final front = cams.where((d) => d.lensDirection == CameraLensDirection.front).toList();
-      if (front.isEmpty || _disposed || mine != _epoch) return false;
+      if (front.isEmpty) return CameraStart.unavailable;
       c = CameraController(front.first, ResolutionPreset.medium, enableAudio: false);
       await c.initialize();
       if (_disposed || mine != _epoch) {
         await c.dispose();
-        return false;
+        return CameraStart.interrupted;
       }
       await _c?.dispose();
       _c = c;
-      return true;
-    } catch (_) {
+      return CameraStart.ok;
+    } on CameraException catch (e) {
       try {
         await c?.dispose(); // a camera that failed half way still holds the lens
       } catch (_) {}
-      return false;
+      if (_disposed || mine != _epoch) return CameraStart.interrupted;
+      // Only a real refusal of the phone's permission pop-up counts as "denied".
+      return e.code.startsWith('CameraAccess') ? CameraStart.denied : CameraStart.unavailable;
+    } catch (_) {
+      try {
+        await c?.dispose();
+      } catch (_) {}
+      return (_disposed || mine != _epoch) ? CameraStart.interrupted : CameraStart.unavailable;
     }
   }
 

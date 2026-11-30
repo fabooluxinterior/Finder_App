@@ -79,39 +79,65 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     super.dispose();
   }
 
-  /// The camera is only on while a photo can still be taken and the app is in front.
+  /// Set when the app left the screen while the camera was still starting: it is released as soon as it has started.
+  bool _stopAfterStart = false;
+  int _retries = 0;
+  String _cameraMsg = '';
+
+  /// The camera is only on while a photo can still be taken and the app is in front. The phone's own permission pop-up
+  /// makes the app "inactive" for a moment; that must not cancel the start, so only a real move to the background does.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      _stopAfterStart = false;
       unawaited(_startCamera());
-    } else {
+    } else if (state != AppLifecycleState.inactive) {
       unawaited(_stopCamera());
     }
   }
 
-  Future<void> _startCamera() async {
+  Future<void> _startCamera({bool again = false}) async {
     if (_starting || _cameraOn || _stage != _Stage.capture || _pose >= 3) return;
+    if (again) setState(() => _cameraFailed = false);
     _starting = true;
+    CameraStart result;
     try {
-      final ok = await _cam.init();
-      if (!mounted) {
-        await _cam.release();
-        return;
-      }
-      if (_stage != _Stage.capture || _pose >= 3) {
-        await _cam.release(); // the person moved on while it was starting
-        return;
-      }
-      setState(() {
-        _cameraOn = ok;
-        _cameraFailed = !ok;
-      });
+      result = await _cam.init();
     } finally {
       _starting = false;
     }
+    if (!mounted) {
+      await _cam.release();
+      return;
+    }
+    if (result == CameraStart.ok && (_stage != _Stage.capture || _pose >= 3 || _stopAfterStart)) {
+      await _cam.release(); // the person moved on, or the app went away, while it was starting
+      return;
+    }
+    if (result == CameraStart.interrupted) {
+      // Not an error: something took focus (the phone's permission pop-up). Try again quietly when it is over.
+      if (_retries++ < 3 && _stage == _Stage.capture) {
+        Future<void>.delayed(const Duration(milliseconds: 400), () {
+          if (mounted) unawaited(_startCamera());
+        });
+      }
+      return;
+    }
+    _retries = 0;
+    setState(() {
+      _cameraOn = result == CameraStart.ok;
+      _cameraFailed = result != CameraStart.ok;
+      _cameraMsg = result == CameraStart.denied
+          ? 'The selfie check needs the camera. Tap Try again and choose Allow. If the phone does not ask, turn on Camera for Vouby in its settings.'
+          : 'The front camera could not be started. Tap Try again.';
+    });
   }
 
   Future<void> _stopCamera() async {
+    if (_starting) {
+      _stopAfterStart = true; // let the start finish, then release it
+      return;
+    }
     if (mounted && _cameraOn) setState(() => _cameraOn = false); // take the preview off the screen first
     await _cam.release();
   }
@@ -501,10 +527,10 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                       color: const Color(0xCC111113),
                       alignment: Alignment.center,
                       padding: const EdgeInsets.all(18),
-                      child: const Text(
-                        'Camera is not available. Allow camera access for Vouby in your phone settings.',
+                      child: Text(
+                        _cameraMsg,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35),
+                        style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35),
                       ),
                     ),
                   AnimatedOpacity(
@@ -703,6 +729,14 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
             ],
           ),
         ),
+        if (_cameraFailed)
+          TextButton(
+            onPressed: () => unawaited(_startCamera(again: true)),
+            child: Text(
+              'Try again',
+              style: TextStyle(color: c.accent, fontWeight: FontWeight.w700),
+            ),
+          ),
         const SizedBox(height: 22),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,

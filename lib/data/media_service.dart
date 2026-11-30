@@ -30,6 +30,21 @@ class MediaService {
     return file?.readAsBytes();
   }
 
+  /// Several photos at once from the phone's own multi-select (at most [limit]); the original bytes of each, in the order
+  /// they were picked. Large camera photos are scaled down by the picker first (HEIC becomes JPEG).
+  Future<List<Uint8List>> pickOriginalPhotos(int limit) async {
+    if (limit <= 1) {
+      final one = await pickOriginalPhoto();
+      return one == null ? const [] : [one];
+    }
+    final files = await _picker.pickMultiImage(requestFullMetadata: false, maxWidth: 4096, maxHeight: 4096, limit: limit);
+    final out = <Uint8List>[];
+    for (final f in files.take(limit)) {
+      out.add(await f.readAsBytes());
+    }
+    return out;
+  }
+
   /// Live front-camera capture for selfie verification. There is deliberately
   /// no gallery fallback: the photo must be taken now, with the requested pose.
   Future<Uint8List?> takeSelfie() => _pick(ImageSource.camera, camera: CameraDevice.front);

@@ -63,7 +63,7 @@ void main() {
         return EncodedImage(_bytes(size), 'image/webp');
       });
       expect(out.bytes.lengthInBytes, lessThanOrEqualTo(100 * 1024));
-      expect(tried.first, (82, 1.0));
+      expect(tried.first, (74, 1.0), reason: 'starts in the middle, not at the top');
       expect(tried.last.$2, lessThan(1.0), reason: 'quality alone was not enough here');
     });
 

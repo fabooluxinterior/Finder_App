@@ -13,6 +13,7 @@ class ImageOptimizer {
   /// Quality ladder, then progressively smaller sizes if a photo is very
   /// detailed. Tried in order; the first result under [maxBytes] wins.
   static const qualities = [82, 74, 66, 58, 50, 42];
+  static const _startQuality = 74;
   static const scales = [1.0, 0.85, 0.72, 0.6];
 
   static const _encoder = platform.PlatformImageEncoder();
@@ -74,7 +75,13 @@ class ImageOptimizer {
     List<double> scales = ImageOptimizer.scales,
   }) async {
     for (final scale in scales) {
-      for (final q in qualities) {
+      // Start in the middle: most photos fit at 74, so one encode (two when there is room to try 82) instead of six.
+      final first = await encode(_startQuality, scale);
+      if (first.bytes.lengthInBytes <= limit) {
+        final better = await encode(qualities.first, scale);
+        return better.bytes.lengthInBytes <= limit ? better : first;
+      }
+      for (final q in qualities.where((q) => q < _startQuality)) {
         final r = await encode(q, scale);
         if (r.bytes.lengthInBytes <= limit) return r;
       }

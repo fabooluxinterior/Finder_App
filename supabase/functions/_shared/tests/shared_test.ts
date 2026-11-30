@@ -16,7 +16,7 @@ import {
   SpotifyRateLimited,
   topArtists,
 } from "../spotify.ts";
-import { betaAutoApproveActive, decide, decideOpenAI, moderate } from "../moderation.ts";
+import { betaAutoApproveActive, decide, decideOpenAI, moderate, profilePhotoVerdict } from "../moderation.ts";
 
 const dir = new URL(".", import.meta.url);
 const key = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
@@ -332,4 +332,25 @@ Deno.test("music: top tracks and recently played, with old grants and empty hist
 
   const expired = fakeFetch(() => new Response("", { status: 401 }));
   await assertRejects(() => importAll("acc", expired), ReauthRequired);
+});
+
+Deno.test("profile photos: approved at once unless flagged; selfies and the manual switch keep their rules", () => {
+  const none = (k: string) => undefined as string | undefined;
+  const manual = (k: string) => (k === "PROFILE_PHOTOS_MANUAL" ? "true" : undefined);
+  const noProvider = { status: "pending" as const, labels: { provider: "none" } };
+  const clean = { status: "approved" as const, labels: { provider: "openai" } };
+  const flagged = { status: "pending" as const, labels: { provider: "openai", sexual: "0.45" } };
+  const providerDown = { status: "pending" as const, labels: { provider: "openai", provider_error: "429" } };
+  const explicit = { status: "rejected" as const, labels: { provider: "openai", sexual: "0.95" } };
+
+  assertEquals(profilePhotoVerdict(noProvider, "photo", none).status, "approved", "no provider: automatic");
+  assertEquals(profilePhotoVerdict(clean, "photo", none).status, "approved", "no objection: automatic");
+  assertEquals(profilePhotoVerdict(flagged, "photo", none).status, "pending", "flagged goes to staff");
+  assertEquals(profilePhotoVerdict(providerDown, "photo", none).status, "pending", "provider error goes to staff");
+  assertEquals(profilePhotoVerdict(explicit, "photo", none).status, "rejected", "explicit stays rejected");
+  assertEquals(profilePhotoVerdict(noProvider, "selfie", none).status, "pending", "selfies always wait for a person");
+  assertEquals(profilePhotoVerdict(clean, "selfie", none).status, "approved", "selfie verdicts are not rewritten here");
+  assertEquals(profilePhotoVerdict(noProvider, "photo", manual).status, "pending", "manual switch: waits");
+  assertEquals(profilePhotoVerdict(clean, "photo", manual).status, "pending", "manual switch: even a clean photo waits");
+  assertEquals(profilePhotoVerdict(explicit, "photo", manual).status, "rejected");
 });
