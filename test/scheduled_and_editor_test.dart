@@ -136,8 +136,8 @@ void main() {
     // Crop.
     await t.tap(find.byTooltip('Crop'));
     await t.pump();
-    expect(find.text('Apply crop'), findsOneWidget);
-    await t.tap(find.text('Apply crop'));
+    expect(find.text('Done'), findsOneWidget);
+    await t.tap(find.text('Done'));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await t.pump(const Duration(milliseconds: 400));
 
@@ -180,6 +180,76 @@ void main() {
     await g.up();
     await t.pump();
     expect(t.getRect(find.byType(RawImage)), before);
-    expect(find.text('Apply crop'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+  });
+
+  testWidgets('pencil and crop: Cancel only leaves the tool (drawing thrown away), Done keeps it, back leaves the tool first', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(420, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final png = (await t.runAsync(() => _png(400, 300)))!;
+    await t.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () =>
+                  Navigator.push<EditedMedia>(context, MaterialPageRoute(builder: (_) => MediaEditorScreen(bytes: png))),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await t.tap(find.text('open'));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump(const Duration(milliseconds: 400));
+
+    // Pencil: draw, then Cancel: the editor stays open and the drawing is gone (Undo is disabled again).
+    await t.tap(find.byTooltip('Pencil'));
+    await t.pump();
+    expect(find.text('Cancel'), findsOneWidget);
+    expect(find.text('Done'), findsOneWidget);
+    await t.dragFrom(const Offset(200, 400), const Offset(80, 40));
+    await t.pump();
+    await t.tap(find.text('Cancel'));
+    await t.pump();
+    expect(find.byType(MediaEditorScreen), findsOneWidget, reason: 'Cancel never closes the whole editor');
+    expect(find.text('Done'), findsNothing);
+    expect(
+      t.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.undo)).onPressed,
+      isNull,
+      reason: 'the drawing was thrown away',
+    );
+
+    // Pencil again: draw and Done keeps it.
+    await t.tap(find.byTooltip('Pencil'));
+    await t.pump();
+    await t.dragFrom(const Offset(200, 400), const Offset(80, 40));
+    await t.pump();
+    await t.tap(find.text('Done'));
+    await t.pump();
+    expect(find.byType(MediaEditorScreen), findsOneWidget);
+    expect(
+      t.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.undo)).onPressed,
+      isNotNull,
+      reason: 'the drawing was kept',
+    );
+
+    // Crop, then the phone's back button: leaves crop only; once more closes the editor.
+    await t.tap(find.byTooltip('Crop'));
+    await t.pump();
+    expect(find.text('Done'), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.byType(MediaEditorScreen), findsOneWidget, reason: 'back leaves the crop tool, not the editor');
+    expect(find.text('Done'), findsNothing);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.byType(MediaEditorScreen), findsNothing);
   });
 }

@@ -56,6 +56,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _beat();
+      // Once more shortly after: the connection is often still settling when the app comes back from a call.
+      Future<void>.delayed(const Duration(seconds: 3), _beat);
     } else {
       // Screen locked, another app in front or app closed: no longer online, like WhatsApp.
       ref.read(backendProvider).presenceOffline();
@@ -67,7 +69,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _beat();
-    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) => _beat());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 20), (_) => _beat());
     // The phone's normal notification popup for every new notification, also while the app is open.
     // (In the background the server's push shows it; without push configured the app raises it itself.)
     _noteSub = ref.read(backendProvider).newNotifications().listen((n) async {

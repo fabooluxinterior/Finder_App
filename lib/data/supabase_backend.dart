@@ -1384,16 +1384,32 @@ class SupabaseBackend implements FinderBackend {
     } catch (_) {}
   }
 
-  @override
-  Future<void> touchPresence() async {
-    try {
-      await _db.rpc('presence_ping');
-    } catch (_) {
-      try {
-        await _db.rpc('touch_presence');
-      } catch (_) {}
-    }
+  // "I left" and "I'm back" go through one queue, so they always reach the server in the order they happened
+  // (a quick pause and resume, for example around a phone call, can no longer leave the person looking offline).
+  Future<void> _presenceChain = Future.value();
+  Future<void> _queuePresence(Future<void> Function() job) {
+    final f = _presenceChain.then((_) => job()).catchError((_) {});
+    _presenceChain = f;
+    return f;
   }
+
+  @override
+  Future<void> touchPresence() => _queuePresence(() async {
+    for (var attempt = 0; attempt < 2; attempt++) {
+      try {
+        await _db.rpc('presence_ping');
+        return;
+      } catch (_) {
+        try {
+          await _db.rpc('touch_presence');
+          return;
+        } catch (_) {
+          // The network may still be coming back (for example right after a call): once more shortly.
+          if (attempt == 0) await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
+    }
+  });
 
   @override
   Stream<PeerPresence?> watchPeerPresence(String peerId) {
@@ -1459,11 +1475,11 @@ class SupabaseBackend implements FinderBackend {
   });
 
   @override
-  Future<void> presenceOffline() async {
+  Future<void> presenceOffline() => _queuePresence(() async {
     try {
       await _db.rpc('presence_offline');
     } catch (_) {}
-  }
+  });
 
   @override
   Future<PeerPresence?> peerPresence(String peerId) async {
