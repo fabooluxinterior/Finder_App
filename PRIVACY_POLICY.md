@@ -60,7 +60,7 @@ Vouby ("we", "us") is operated by **<FILL: Company name>**, **<FILL: Registered 
 - **Voice calls are different from chat.** The sound of a call travels through our calling provider, ZEGOCLOUD, so it is **not end-to-end encrypted**. We don't record calls or keep them. The provider carries the audio and sees that a call took place; it never receives your phone number, only a random account id. Calls are only possible between two people who are connected, after the waiting time, and never with someone you blocked.
 - We can see that a message was sent, between whom, and when. We need this to deliver it.
 - Encrypted copies are deleted from our servers once your device receives them, or after 30 days if a device never collects them.
-- Your conversation history is stored on your phone, encrypted with a key held in your phone's secure hardware. Signing out deletes it from that phone.
+- Your conversation history is stored on your phone, encrypted with a key held in your phone's secure hardware. Signing out does not delete it: your chats are still there when you sign in again on the same phone. It is deleted from the phone when you delete your account, or if you clear the app's data or uninstall the app (it can't be recovered afterwards).
 
 ## 4. Moderation and what moderators can see
 

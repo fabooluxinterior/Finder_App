@@ -110,22 +110,13 @@ class SupabaseBackend implements FinderBackend {
     await _db.rpc('set_contact_email', params: {'p_email': email});
   });
 
-  /// Secure logout: revoke this device's encryption identity, end the
-  /// server session, and wipe keys plus decrypted history from this device.
+  /// Sign out: ends the server session only. Chats, encryption keys and cached photos STAY on this phone (they are
+  /// stored per account, encrypted with a key in the phone's secure hardware), so signing in again shows every chat.
+  /// They are erased only when the account is deleted ([deleteAccount]) or the app's data is cleared by the person.
   @override
   Future<void> signOut() async {
-    try {
-      await _ready();
-      await _db.rpc('revoke_device', params: {'p_device': _engine.deviceId});
-    } catch (_) {
-      /* MFA-gated or offline: the device can still be removed later from another session */
-    }
     await _stopInbox();
-    final scope = _db.auth.currentUser?.id;
     await _db.auth.signOut();
-    await MediaDiskCache.instance.clear(scope); // photos stored for this account leave the device with it
-    await _engine.wipe();
-    await _kv.deleteAll();
     _readyFor = null;
   }
 

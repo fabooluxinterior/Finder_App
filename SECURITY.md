@@ -64,7 +64,7 @@ All of these are covered by `rust/tests/protocol.rs` and `test/e2ee_engine_test.
 | **Unmatch** | Connection ended; message metadata and undelivered ciphertext for the pair deleted | Local history deleted | Their local copy stays until they delete it or unmatch. We can't reach into their phone |
 | **Block** | As unmatch, and the blocked user can't see your profile, request you, claim your keys or send to you (enforced in SQL) | Local history deleted | As above |
 | **Report** | Report stored; optional shared messages kept until 90 days after resolution | Unchanged (and the user is blocked by default) | Unchanged |
-| **Sign out** | This device's keys revoked, so new messages aren't encrypted to it; session ended | Keys and decrypted history wiped | Unchanged |
+| **Sign out** | Session ended; this device's keys stay registered, so messages sent meanwhile wait (up to 30 days) and arrive on the next sign-in | Chats, keys and photos stay on the phone (per account, protected by the phone's Keystore); erased only on account deletion, uninstall or clearing the app's data | Unchanged |
 | **Remove a device** (security settings) | Device revoked; its pending envelopes and one-time keys deleted | That device can't decrypt anything new | Unchanged |
 | **Lost/stolen phone** | Sign in elsewhere → *Privacy & security* → remove the device and sign out its session | The lost phone keeps whatever was already on it, protected by the phone's lock screen and Keystore | Unchanged |
 | **Delete account** | Profile, photos (purged from storage), devices, keys, connections, message metadata, envelopes and voice ciphertext deleted immediately. Provider backups age out within 7 days (daily backups) or the PITR window | Wiped | Copies already on other people's phones remain |
@@ -197,7 +197,7 @@ Mapping to the 15 tests you listed (✅ automated · 🟡 partly automated · �
 8. 🟡 Brute force: OTP limits are in `config.toml` and app limits are tested. Verify against the hosted project.
 9. ✅ Malicious file uploads: disguised and truncated files are covered. Add fuzzing.
 10. 🔲 Session hijacking: rotation and reuse detection are configured. Test on the hosted project.
-11. 🟡 Encryption key exposure: no server holds E2EE keys, and keys are wiped on sign-out. Do MASVS storage testing on a rooted device.
+11. 🟡 Encryption key exposure: no server holds E2EE keys, and keys are wiped when the account is deleted (sign-out keeps them on the phone so chats are not lost; a lost phone is handled by removing its device from another session). Do MASVS storage testing on a rooted device.
 12. ✅ Message tampering.
 13. ✅ Expired signed URLs: there are none; access requires a live token, so test that expired tokens get 401.
 14. ✅ Cross-user data access.
