@@ -15,8 +15,18 @@ create or replace function pg_temp.as_user(u text) returns void language sql as 
 grant execute on all functions in schema pg_temp to authenticated;
 
 -- user 01 already has 6 photos, user 02 has 2; each has one pending upload.
-update public.profiles set photo_urls = array['a1','a2','a3','a4','a5','a6'] where id = '00000000-0000-0000-0000-000000000001';
-update public.profiles set photo_urls = array['b1','b2'] where id = '00000000-0000-0000-0000-000000000002';
+insert into public.media_objects (id, owner_id, kind, status, storage_path, wrapped_dek, kek_id, nonce, sha256, width, height, bytes, moderation) values
+  ('90000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f1', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f2', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f3', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f4', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f5', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000001', 'photo', 'approved', 'f6', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}');
+update public.profiles set photo_urls = array['90000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-000000000005', '90000000-0000-0000-0000-000000000006']::text[] where id = '00000000-0000-0000-0000-000000000001';
+insert into public.media_objects (id, owner_id, kind, status, storage_path, wrapped_dek, kek_id, nonce, sha256, width, height, bytes, moderation) values
+  ('a0000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 'photo', 'approved', 'g1', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('a0000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'photo', 'approved', 'g2', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}');
+update public.profiles set photo_urls = array['a0000000-0000-0000-0000-000000000001','a0000000-0000-0000-0000-000000000002'] where id = '00000000-0000-0000-0000-000000000002';
 insert into public.media_objects (id, owner_id, kind, status, storage_path, wrapped_dek, kek_id, nonce, sha256, width, height, bytes) values
   ('50000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'photo', 'pending', 'p1', 'k', 'kek', 'n', 's', 10, 10, 10),
   ('50000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002', 'photo', 'pending', 'p2', 'k', 'kek', 'n', 's', 10, 10, 10);

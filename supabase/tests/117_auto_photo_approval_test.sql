@@ -14,8 +14,16 @@ create or replace function pg_temp.as_user(u text) returns void language sql as 
          set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-0000000000'||u, 'aal', 'aal2')::text, false); $$;
 grant execute on all functions in schema pg_temp to authenticated;
 
-update public.profiles set photo_urls = array['a1','a2','a3','a4','a5','a6'] where id = '00000000-0000-0000-0000-000000000003';
+insert into public.media_objects (id, owner_id, kind, status, storage_path, wrapped_dek, kek_id, nonce, sha256, width, height, bytes, moderation) values
+  ('90000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f1', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f2', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f3', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f4', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f5', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}'),
+  ('90000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000003', 'photo', 'approved', 'f6', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}');
+update public.profiles set photo_urls = array['90000000-0000-0000-0000-000000000001', '90000000-0000-0000-0000-000000000002', '90000000-0000-0000-0000-000000000003', '90000000-0000-0000-0000-000000000004', '90000000-0000-0000-0000-000000000005', '90000000-0000-0000-0000-000000000006']::text[] where id = '00000000-0000-0000-0000-000000000003';
 insert into public.user_restrictions (user_id, kind, reason) values ('00000000-0000-0000-0000-000000000005', 'suspended', 'test');
+alter table public.media_objects disable trigger media_auto_approve; -- this suite tests the job on its own
 -- 1 clean (provider none), 2 flagged by a provider, 3 selfie, 4 owner has 6 photos, 5 suspended owner, 6 too new
 insert into public.media_objects (id, owner_id, kind, status, storage_path, wrapped_dek, kek_id, nonce, sha256, width, height, bytes, moderation, created_at) values
   ('60000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'photo',  'pending', 'p1', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}', now() - interval '1 minute'),
@@ -25,6 +33,7 @@ insert into public.media_objects (id, owner_id, kind, status, storage_path, wrap
   ('60000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000005', 'photo',  'pending', 'p5', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}', now() - interval '1 minute'),
   ('60000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000002', 'photo',  'pending', 'p6', 'k', 'kek', 'n', 's', 10, 10, 10, '{"provider":"none"}', now());
 
+alter table public.media_objects enable trigger media_auto_approve;
 select pg_temp.expect(public.photo_auto_approve_enabled(), 'automatic approval is on by default');
 select pg_temp.expect(public.service_auto_approve_photos() = 1, 'exactly one photo is approved');
 select pg_temp.expect((select status from public.media_objects where id = '60000000-0000-0000-0000-000000000001') = 'approved', 'the clean photo is approved');

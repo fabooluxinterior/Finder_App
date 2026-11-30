@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 PhotoSlot _slot(int i, {bool pending = false}) => PhotoSlot(mediaId: 'm$i', url: '', pending: pending);
 
 void main() {
-  testWidgets('a photo in review flips to live by itself, with a message, and the grid explains the wait', (tester) async {
+  testWidgets('a photo still being finished flips to live by itself and the grid never says "in review"', (tester) async {
     var approvedOnServer = false;
     await tester.pumpWidget(
       ProviderScope(
@@ -28,9 +28,10 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
-    expect(find.textContaining('1 in review'), findsOneWidget);
-    expect(find.textContaining('at least 4 photos are approved'), findsOneWidget);
-    expect(find.text('In review'), findsOneWidget, reason: 'the tile is marked');
+    expect(find.textContaining('Finishing up a photo'), findsOneWidget);
+    expect(find.textContaining('at least 4 photos are ready'), findsOneWidget);
+    expect(find.text('Finishing up…'), findsOneWidget, reason: 'the tile is marked');
+    expect(find.textContaining('review', findRichText: true), findsNothing, reason: 'no "in review" wording anywhere');
     expect(find.textContaining('3 of 6'), findsNothing, reason: 'the live count only counts approved photos');
 
     // The server approves it; the app notices on its next check (every 6 s).
@@ -39,7 +40,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.textContaining('in review'), findsNothing);
+    expect(find.textContaining('Finishing up'), findsNothing);
     expect(find.text('Photo approved'), findsOneWidget);
     expect(find.textContaining('4 of 6 photos'), findsOneWidget);
 

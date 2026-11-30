@@ -11,7 +11,6 @@ import '../../core/phosphor.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
-import '../../models/security.dart';
 import '../../models/profile_catalog.dart';
 import '../../providers.dart';
 
@@ -36,7 +35,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
   final _busy = <int, String>{};
   String? _lastResult;
 
-  /// While any photo is "in review", ask again every few seconds so it flips to
+  /// While any photo is still being finished, ask again every few seconds so it flips to
   /// live by itself (no restart needed) and say so when it does.
   Timer? _poll;
   Set<String> _inReview = {};
@@ -97,7 +96,6 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
     }
     if (picked.isEmpty || !mounted) return;
     final problems = <String>[];
-    var inReview = 0;
     var added = 0;
     final ids = [for (var i = 0; i < picked.length; i++) _jobSeq++];
     setState(() {
@@ -113,9 +111,8 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
         final o = await prepare(picked[n]);
         if (!mounted) return;
         setState(() => _uploading[id] = 'Uploading…');
-        final status = await backend.uploadPhoto(o.bytes, mime: o.mime);
+        await backend.uploadPhoto(o.bytes, mime: o.mime);
         added++;
-        if (status == ImageUploadStatus.pending) inReview++;
       } on ImageOptimizeException catch (e) {
         problems.add('Photo ${n + 1}: ${e.message}');
       } on AppException catch (e) {
@@ -149,12 +146,6 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
         ),
       );
-    } else if (inReview > 0) {
-      showSnack(
-        context,
-        inReview == 1 ? 'One photo is in review.' : '$inReview photos are in review.',
-        icon: PhosphorIconsFill.clock,
-      );
     }
   }
 
@@ -168,18 +159,12 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
       final optimized = await ImageOptimizer.optimize(original);
       if (!mounted) return;
       setState(() => _busy[index] = 'Uploading…');
-      final status = await backend.uploadPhoto(optimized.bytes, mime: optimized.mime, replaces: replacing?.mediaId);
+      await backend.uploadPhoto(optimized.bytes, mime: optimized.mime, replaces: replacing?.mediaId);
       _lastResult =
           '${(original.lengthInBytes / 1024).round()} KB → ${(optimized.bytes.lengthInBytes / 1024).round()} KB '
           '${optimized.mime == 'image/webp' ? 'WebP' : 'JPEG'}, ${optimized.width}×${optimized.height}';
       await _refresh();
-      if (mounted && status == ImageUploadStatus.pending) {
-        showSnack(
-          context,
-          'Photo added. It’s in review and will show up here by itself once it’s approved.',
-          icon: PhosphorIconsFill.clock,
-        );
-      }
+      // A photo the server has not finished with yet simply shows "Finishing up…" and flips to live by itself.
     } on ImageOptimizeException catch (e) {
       if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
     } on AppException catch (e) {
@@ -321,8 +306,8 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '$inReview in review. This updates by itself when ${inReview == 1 ? 'it’s' : 'they’re'} approved. '
-                  'You can continue once at least $photosMin photos are approved.',
+                  'Finishing up ${inReview == 1 ? 'a photo' : '$inReview photos'}. This updates by itself. '
+                  'You can continue once at least $photosMin photos are ready.',
                   style: TextStyle(fontSize: 13.5, color: c.ink3),
                 ),
               ),
@@ -379,7 +364,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
           if (slot.pending || busy != null)
             Container(
               color: Colors.black.withValues(alpha: 0.55),
-              child: busy != null ? _BusyLabel(busy) : const _BusyLabel('In review', spinner: false),
+              child: busy != null ? _BusyLabel(busy) : const _BusyLabel('Finishing up…'),
             ),
           Positioned(
             left: 8,
@@ -399,7 +384,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
 
     final tappable = Semantics(
       button: true,
-      label: 'Photo ${i + 1}${slot.pending ? ', in review' : ''}. Options',
+      label: 'Photo ${i + 1}${slot.pending ? ', finishing up' : ''}. Options',
       child: Pressable(scale: 0.97, onTap: busy == null ? () => _menu(i, slot, live) : null, child: tile),
     );
     if (slot.pending) return tappable;
@@ -425,17 +410,16 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
 }
 
 class _BusyLabel extends StatelessWidget {
-  const _BusyLabel(this.text, {this.spinner = true});
+  const _BusyLabel(this.text);
   final String text;
-  final bool spinner;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (spinner) const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
-        if (spinner) const SizedBox(height: 8),
+        const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+        const SizedBox(height: 8),
         Text(
           text,
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
