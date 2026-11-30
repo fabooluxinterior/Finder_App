@@ -1436,6 +1436,103 @@ class _Bubble extends StatelessWidget {
         ),
       );
     }
+    Widget metaRow(Color mc) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (message.edited) ...[
+          Text(
+            'edited',
+            style: TextStyle(fontFamily: 'Geist', color: mc, fontSize: 11, fontStyle: FontStyle.italic),
+          ),
+          const SizedBox(width: 6),
+        ],
+        Text(
+          time,
+          style: TextStyle(fontFamily: 'Geist', color: mc, fontSize: 11),
+        ),
+        if (mine) ...[
+          const SizedBox(width: 3),
+          // One grey tick: sent. Two grey ticks: delivered. Two blue ticks: read.
+          Icon(
+            message.receipt == ReceiptStatus.sent ? PhosphorIconsBold.check : PhosphorIconsBold.checks,
+            size: 14,
+            color: message.receipt == ReceiptStatus.read ? readTickBlue : mc,
+          ),
+        ],
+      ],
+    );
+    // A photo fills the whole bubble: no border and no padding. With a caption, the words sit in a band under it.
+    if (message.isImage && !message.viewOnce) {
+      final caption = (message.content ?? '').trim();
+      final width = (MediaQuery.sizeOf(context).width * 0.76).clamp(220.0, 330.0);
+      return Align(
+        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          width: width,
+          margin: EdgeInsets.only(top: 3, bottom: tail ? 7 : 2),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: mine ? c.sentBubble : c.surface,
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(22),
+              topRight: const Radius.circular(22),
+              bottomLeft: Radius.circular(!mine && tail ? 6 : 22),
+              bottomRight: Radius.circular(mine && tail ? 6 : 22),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (message.replyTo != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+                  child: _Quote(
+                    reply: message.replyTo!,
+                    name: message.replyTo!.senderId == meId ? 'You' : peerName,
+                    mine: mine,
+                    onTap: onQuoteTap == null ? null : () => onQuoteTap!(message.replyTo!.messageId),
+                  ),
+                ),
+              Stack(
+                children: [
+                  _PhotoContent(message: message, openable: !selecting, width: width, radius: 0),
+                  if (caption.isEmpty)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(99)),
+                        child: metaRow(Colors.white),
+                      ),
+                    ),
+                ],
+              ),
+              if (caption.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 9, 12, 7),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          caption,
+                          style: TextStyle(fontFamily: 'Geist', color: fg, fontSize: 16, height: 22 / 16),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      metaRow(meta),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: ConstrainedBox(
@@ -1535,9 +1632,11 @@ class _Bubble extends StatelessWidget {
 
 /// End-to-end encrypted photo: downloaded and decrypted on this device.
 class _PhotoContent extends ConsumerStatefulWidget {
-  const _PhotoContent({required this.message, this.openable = true});
+  const _PhotoContent({required this.message, this.openable = true, this.width = 220, this.radius = 16});
   final ChatMessage message;
   final bool openable;
+  final double width;
+  final double radius;
 
   @override
   ConsumerState<_PhotoContent> createState() => _PhotoContentState();
@@ -1558,9 +1657,9 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
       image: true,
       label: 'Photo',
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(widget.radius),
         child: SizedBox(
-          width: 220,
+          width: widget.width,
           child: AspectRatio(
             aspectRatio: ratio.clamp(0.6, 1.6),
             child: FutureBuilder(
