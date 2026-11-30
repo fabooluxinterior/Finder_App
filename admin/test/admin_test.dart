@@ -273,6 +273,12 @@ void main() {
     await _settle(t);
     await t.tap(find.text('Photo review').first);
     await _settle(t);
+    expect(find.text('Approve photos automatically'), findsOneWidget);
+    expect(await api.photoAutoApprove(), isTrue);
+    await t.tap(find.byType(Switch));
+    await _settle(t);
+    expect(await api.photoAutoApprove(), isFalse);
+    expect(find.textContaining('Off: every photo waits'), findsOneWidget);
     expect(find.textContaining('2 of 6 photos already'), findsNWidgets(2));
     expect(find.textContaining('6 of 6 photos already'), findsOneWidget);
     expect(find.textContaining('can only be rejected'), findsOneWidget);

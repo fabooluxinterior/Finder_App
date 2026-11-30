@@ -787,6 +787,14 @@ class DemoAdminApi extends AdminApi {
         MediaItem(id: id, ownerId: 'sample-user', kind: 'photo', url: '', ownerName: 'Sample', ownerPhotos: id == 'm3' ? 6 : 2),
   ];
 
+  var _photoAuto = true;
+
+  @override
+  Future<bool> photoAutoApprove() async => _photoAuto;
+
+  @override
+  Future<void> setPhotoAutoApprove(bool on) async => _photoAuto = on;
+
   @override
   Future<void> reviewMedia(String id, {required bool approve}) async {
     if (approve && id == 'm3') {

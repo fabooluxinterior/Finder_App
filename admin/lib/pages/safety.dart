@@ -173,6 +173,8 @@ class MediaReviewPage extends StatelessWidget {
     title: 'Photo review',
     subtitle: 'Photos the automatic check flagged for a person to look at.',
     children: [
+      _AutoApproveSwitch(api: api),
+      const SizedBox(height: 12),
       Loader<List<MediaItem>>(
         load: api.pendingMedia,
         builder: (context, items, reload) => items.isEmpty
@@ -187,6 +189,55 @@ class MediaReviewPage extends StatelessWidget {
               ),
       ),
     ],
+  );
+}
+
+class _AutoApproveSwitch extends StatefulWidget {
+  const _AutoApproveSwitch({required this.api});
+  final AdminApi api;
+
+  @override
+  State<_AutoApproveSwitch> createState() => _AutoApproveSwitchState();
+}
+
+class _AutoApproveSwitchState extends State<_AutoApproveSwitch> {
+  bool? _on;
+  var _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.api
+        .photoAutoApprove()
+        .then((v) {
+          if (mounted) setState(() => _on = v);
+        })
+        .catchError((Object _) {});
+  }
+
+  Future<void> _set(bool v) async {
+    setState(() => _saving = true);
+    try {
+      await widget.api.setPhotoAutoApprove(v);
+      if (mounted) setState(() => _on = v);
+    } on AdminException catch (e) {
+      if (mounted) toast(context, e.message);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SectionCard(
+    title: 'Approve photos automatically',
+    subtitle:
+        'New profile photos go live within seconds unless a safety check flagged them. Selfies are always reviewed by a person.',
+    child: SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(_on == null ? 'Checking…' : (_on! ? 'On' : 'Off: every photo waits for a person')),
+      value: _on ?? false,
+      onChanged: _on == null || _saving ? null : _set,
+    ),
   );
 }
 

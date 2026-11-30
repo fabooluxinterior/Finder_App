@@ -40,6 +40,10 @@ abstract class AdminApi {
   Future<Map<String, dynamic>> openReportEvidence(String reportId, String reason);
   Future<void> resolveReport(String reportId, {required bool actioned, required String resolution});
   Future<List<MediaItem>> pendingMedia();
+
+  /// Whether new profile photos are approved automatically (when no safety check flagged them).
+  Future<bool> photoAutoApprove();
+  Future<void> setPhotoAutoApprove(bool on);
   Future<void> reviewMedia(String id, {required bool approve});
   Future<List<VerificationQueueItem>> verificationQueue();
   Future<void> reviewVerification(String requestId, {required bool approve});
@@ -529,6 +533,12 @@ class SupabaseAdminApi extends AdminApi {
         ),
     ];
   });
+
+  @override
+  Future<bool> photoAutoApprove() => _guard(() async => (await _db.rpc('admin_get_photo_auto_approve')) == true);
+
+  @override
+  Future<void> setPhotoAutoApprove(bool on) => _guard(() => _db.rpc('admin_set_photo_auto_approve', params: {'p_on': on}));
 
   @override
   Future<void> reviewMedia(String id, {required bool approve}) =>
