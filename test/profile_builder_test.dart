@@ -169,7 +169,7 @@ void main() {
         }),
       );
       for (var i = 0; i < 4; i++) {
-        await b.uploadPhoto(_bytes(50 * 1024), mime: 'image/webp');
+        await b.uploadPhoto(_bytes(50 * 1024), mime: 'image/jpeg');
       }
       await b.completeOnboarding();
       final me = (await b.myProfile())!;
@@ -179,12 +179,12 @@ void main() {
 
     test('photo slots: 6 max, replace in place, reorder must be a permutation, 100 KB cap', () async {
       for (var i = 0; i < 6; i++) {
-        await b.uploadPhoto(_bytes(1000 + i), mime: 'image/webp');
+        await b.uploadPhoto(_bytes(1000 + i), mime: 'image/jpeg');
       }
-      await expectLater(b.uploadPhoto(_bytes(10), mime: 'image/webp'), throwsA(isA<AppException>()));
-      await expectLater(b.uploadPhoto(_bytes(200 * 1024), mime: 'image/webp'), throwsA(isA<AppException>()));
+      await expectLater(b.uploadPhoto(_bytes(10), mime: 'image/jpeg'), throwsA(isA<AppException>()));
+      await expectLater(b.uploadPhoto(_bytes(6 * 1024 * 1024), mime: 'image/jpeg'), throwsA(isA<AppException>()));
       final slots = await b.photoSlots();
-      await b.uploadPhoto(_bytes(7), mime: 'image/webp', replaces: slots[2].mediaId);
+      await b.uploadPhoto(_bytes(7), mime: 'image/jpeg', replaces: slots[2].mediaId);
       final after = await b.photoSlots();
       expect(after.length, 6);
       expect(after[2].mediaId, isNot(slots[2].mediaId));
@@ -252,7 +252,7 @@ void main() {
     await first.setDob(DateTime(1998, 3, 3));
     await first.acknowledgeStandards('2026-11-11');
     await first.createProfile(fullName: 'Asha Menon', city: 'Kochi', details: const ProfilePatch({ProfilePatch.gender: 'woman'}));
-    await first.uploadPhoto(Uint8List.fromList(List.filled(2048, 7)), mime: 'image/webp');
+    await first.uploadPhoto(Uint8List.fromList(List.filled(2048, 7)), mime: 'image/jpeg');
     await first.musicAuthorizeUrl();
     await Future<void>.delayed(const Duration(milliseconds: 50)); // background save
 
@@ -323,7 +323,7 @@ void main() {
         }),
       );
       for (var i = 0; i < 4; i++) {
-        await b.uploadPhoto(Uint8List(10), mime: 'image/webp');
+        await b.uploadPhoto(Uint8List(10), mime: 'image/jpeg');
       }
       await b.completeOnboarding();
 

@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'upload_messages.dart';
+
 import 'image_encoder_io.dart' if (dart.library.js_interop) 'image_encoder_web.dart' as platform;
 
 /// Client-side photo optimisation: every profile photo is converted to WebP,
@@ -28,13 +30,28 @@ class ImageOptimizer {
     scales: const [1.0, 0.85, 0.72, 0.6, 0.5, 0.4, 0.3, 0.2],
   );
 
-  /// Optimises picked bytes (JPEG, PNG, HEIC/HEIF or WebP). Profile photos use the defaults.
+  /// Profile photos: only a real JPEG or PNG (by content, not file name) up to 5 MB may be chosen. Returns the reason
+  /// when not, so the screen can say exactly why before anything is uploaded.
+  static UploadRejection? checkPick(Uint8List bytes) {
+    if (bytes.isEmpty) return UploadRejection.invalidImage;
+    if (bytes.lengthInBytes > UploadRules.maxBytes) return UploadRejection.tooLarge;
+    final f = sniff(bytes);
+    if (f != ImageFormat.jpeg && f != ImageFormat.png) return UploadRejection.unsupportedFormat;
+    return null;
+  }
+
+  /// Profile photos: a JPEG inside the 1080 px box, resized and re-encoded on the device (metadata dropped). The server
+  /// never trusts it: it validates, scans, decodes and writes its own file.
+  static Future<OptimizedImage> optimizeForUpload(Uint8List input) => optimize(input, maxBytes: 800 * 1024, jpeg: true);
+
+  /// Optimises picked bytes (JPEG, PNG, HEIC/HEIF or WebP). Profile photos use [optimizeForUpload].
   static Future<OptimizedImage> optimize(
     Uint8List input, {
     int maxBytes = ImageOptimizer.maxBytes,
     int maxSide = ImageOptimizer.maxSide,
     int minSide = 200,
     bool anyFormat = false,
+    bool jpeg = false,
     List<double> scales = ImageOptimizer.scales,
   }) async {
     final sniffed = sniff(input);
@@ -54,7 +71,7 @@ class ImageOptimizer {
     final plan = planResize(source.width, source.height, side: maxSide);
     final out = await fitUnder(maxBytes, scales: scales, (quality, scale) {
       final w = (plan.width * scale).round(), h = (plan.height * scale).round();
-      return _encoder.encode(input, format, source, width: w, height: h, quality: quality);
+      return _encoder.encode(input, format, source, width: w, height: h, quality: quality, jpeg: jpeg);
     });
     return OptimizedImage(out.bytes, out.mime, plan.width, plan.height);
   }

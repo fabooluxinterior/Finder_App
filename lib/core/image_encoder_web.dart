@@ -49,6 +49,7 @@ class PlatformImageEncoder {
     required int width,
     required int height,
     required int quality,
+    bool jpeg = false,
   }) async {
     final bitmap = await _bitmap(input, format);
     final canvas = web.HTMLCanvasElement()
@@ -67,11 +68,11 @@ class PlatformImageEncoder {
       return c.future;
     }
 
-    var blob = await export('image/webp');
-    var mime = 'image/webp';
+    var blob = await export(jpeg ? 'image/jpeg' : 'image/webp');
+    var mime = jpeg ? 'image/jpeg' : 'image/webp';
     // Browsers without a WebP encoder silently return PNG: fall back to JPEG
     // (the server converts it to WebP).
-    if (blob == null || blob.type != 'image/webp') {
+    if (blob == null || blob.type != mime) {
       blob = await export('image/jpeg');
       mime = 'image/jpeg';
     }

@@ -32,6 +32,7 @@ class PlatformImageEncoder {
     required int width,
     required int height,
     required int quality,
+    bool jpeg = false,
   }) async {
     // flutter_image_compress scales by min(srcW / minWidth, srcH / minHeight);
     // passing the proportional target gives exactly width × height.
@@ -40,9 +41,9 @@ class PlatformImageEncoder {
       minWidth: width,
       minHeight: height,
       quality: quality,
-      format: CompressFormat.webp,
+      format: jpeg ? CompressFormat.jpeg : CompressFormat.webp,
       keepExif: false,
     );
-    return EncodedImage(out, 'image/webp');
+    return EncodedImage(out, jpeg ? 'image/jpeg' : 'image/webp');
   }
 }

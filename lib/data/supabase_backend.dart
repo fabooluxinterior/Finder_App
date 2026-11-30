@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../core/config.dart';
 import '../core/app_info.dart';
 import '../core/errors.dart';
+import '../core/upload_messages.dart';
 import '../core/media_auth.dart';
 import '../core/media_cache.dart';
 import '../models/access.dart';
@@ -656,14 +657,18 @@ class SupabaseBackend implements FinderBackend {
       final status = (res.data as Map)['status'];
       return status == 'approved' ? ImageUploadStatus.approved : ImageUploadStatus.pending;
     } on FunctionException catch (e) {
-      final details = e.details is Map ? (e.details as Map)['message'] as String? : null;
+      final map = e.details is Map ? e.details as Map : const {};
+      final reason = UploadRejection.fromCode(map['error'] as String?);
+      // Only the known, safe sentences are shown; anything else becomes a plain generic line.
+      final other = e.status == 429 || e.status == 409;
       throw AppException(
         e.status == 429
             ? AppErrorCode.rateLimited
             : e.status == 409
             ? AppErrorCode.photoSlotsFull
             : AppErrorCode.imageRejected,
-        details ?? 'This photo couldn’t be uploaded.',
+        reason?.message ?? (other ? (map['message'] as String? ?? 'Try again later.') : 'This photo couldn’t be uploaded.'),
+        reason: reason,
       );
     }
   }

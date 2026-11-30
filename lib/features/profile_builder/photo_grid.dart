@@ -9,14 +9,15 @@ import '../../core/errors.dart';
 import '../../core/image_optimizer.dart';
 import '../../core/phosphor.dart';
 import '../../core/theme.dart';
+import '../../core/upload_messages.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
 import '../../models/security.dart';
 import '../../models/profile_catalog.dart';
 import '../../providers.dart';
 
-/// Six photo slots. Photos are optimised on this device (WebP, ≤1080 px,
-/// <100 KB) before any upload. Long-press and drag to reorder; tap a photo to
+/// Six photo slots. Only JPG and PNG are accepted; photos are resized on this device (≤1080 px) before upload and the
+/// server validates, scans, moderates and re-encodes every one. Long-press and drag to reorder; tap a photo to
 /// replace or remove it (the old file is deleted from storage right away).
 class PhotoGrid extends ConsumerStatefulWidget {
   const PhotoGrid({super.key});
@@ -28,7 +29,6 @@ class PhotoGrid extends ConsumerStatefulWidget {
 class _PhotoGridState extends ConsumerState<PhotoGrid> {
   /// Slot index -> status line while it's being processed.
   final _busy = <int, String>{};
-  String? _lastResult;
 
   /// While any photo is "in review", ask again every few seconds so it flips to
   /// live by itself (no restart needed) and say so when it does.
@@ -74,31 +74,59 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
     final backend = ref.read(backendProvider);
     final original = await media.pickOriginalPhoto();
     if (original == null || !mounted) return;
-    setState(() => _busy[index] = 'Optimising…');
+    // Checked before anything leaves the phone: real JPG or PNG (by content, not name), at most 5 MB.
+    final refusal = ImageOptimizer.checkPick(original);
+    if (refusal != null) {
+      await _showRefusal(refusal);
+      return;
+    }
+    setState(() => _busy[index] = UploadRules.stages[0]);
+    // The server runs its checks inside one request; the lines below follow its order while it works.
+    final timers = <Timer>[
+      for (var i = 1; i < UploadRules.stages.length; i++)
+        Timer(Duration(milliseconds: 700 * i), () {
+          if (mounted && _busy.containsKey(index)) setState(() => _busy[index] = UploadRules.stages[i]);
+        }),
+    ];
     try {
-      final optimized = await ImageOptimizer.optimize(original);
+      final optimized = await ImageOptimizer.optimizeForUpload(original);
       if (!mounted) return;
-      setState(() => _busy[index] = 'Uploading…');
       final status = await backend.uploadPhoto(optimized.bytes, mime: optimized.mime, replaces: replacing?.mediaId);
-      _lastResult =
-          '${(original.lengthInBytes / 1024).round()} KB → ${(optimized.bytes.lengthInBytes / 1024).round()} KB '
-          '${optimized.mime == 'image/webp' ? 'WebP' : 'JPEG'}, ${optimized.width}×${optimized.height}';
+      for (final t in timers) {
+        t.cancel();
+      }
+      if (mounted && status == ImageUploadStatus.approved) setState(() => _busy[index] = UploadRules.approved);
       await _refresh();
       if (mounted && status == ImageUploadStatus.pending) {
-        showSnack(
-          context,
-          'Photo added. It’s in review and will show up here by itself once it’s approved.',
-          icon: PhosphorIconsFill.clock,
-        );
+        await _showRefusal(UploadRejection.manualReview);
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
       }
     } on ImageOptimizeException catch (e) {
       if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
     } on AppException catch (e) {
-      if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
+      if (!mounted) return;
+      if (e.reason != null) {
+        await _showRefusal(e.reason!);
+      } else {
+        showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
+      }
     } finally {
+      for (final t in timers) {
+        t.cancel();
+      }
       if (mounted) setState(() => _busy.remove(index));
     }
   }
+
+  Future<void> _showRefusal(UploadRejection r) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(r.title),
+      content: Text(r.message),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+    ),
+  );
 
   Future<void> _remove(int index, PhotoSlot slot) async {
     setState(() => _busy[index] = 'Removing…');
@@ -240,10 +268,8 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
             ],
           ),
         ],
-        if (_lastResult != null) ...[
-          const SizedBox(height: 4),
-          Text('Last photo optimised on your phone: $_lastResult', style: TextStyle(fontSize: 12, color: c.muted)),
-        ],
+        const SizedBox(height: 14),
+        const PhotoRequirements(),
       ],
     );
   }
@@ -327,6 +353,48 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
           childWhenDragging: Opacity(opacity: 0.3, child: tile),
           child: tappable,
         ),
+      ),
+    );
+  }
+}
+
+/// What a profile photo must be, shown before anyone picks one.
+class PhotoRequirements extends StatelessWidget {
+  const PhotoRequirements({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.hair),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            UploadRules.title,
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.ink),
+          ),
+          const SizedBox(height: 8),
+          for (final line in UploadRules.requirements)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(PhosphorIconsFill.checkCircle, size: 15, color: c.ok),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(line, style: TextStyle(fontSize: 13, height: 1.35, color: c.ink3)),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
