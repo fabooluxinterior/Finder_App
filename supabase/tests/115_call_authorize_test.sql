@@ -48,6 +48,64 @@ select pg_temp.expect_fail($$select public.call_authorize('00000000-0000-0000-00
 select pg_temp.as_user('02');
 select pg_temp.expect(not public.call_token_ok(), 'a suspended account gets no call token');
 
+-- the call itself
+reset role;
+update public.user_restrictions set lifted_at = now();
+set role authenticated;
+select pg_temp.as_user('01');
+create temp table t_call as select public.call_start('00000000-0000-0000-0000-000000000002') as id;
+grant select on t_call to authenticated;
+reset role;
+select pg_temp.expect((select count(*) from public.user_notifications where user_id = '00000000-0000-0000-0000-000000000002' and kind = 'call') = 1, 'the callee is notified');
+set role authenticated;
+select pg_temp.as_user('01');
+select pg_temp.expect_fail($$select public.call_start('00000000-0000-0000-0000-000000000002')$$, 'a second call while one is ringing is refused');
+select pg_temp.expect((select state from public.call_get((select id from t_call))) = 'ringing', 'caller sees ringing');
+select pg_temp.expect_fail($$select public.call_respond((select id from t_call), true)$$, 'the caller cannot answer their own call');
+select pg_temp.as_user('05');
+select pg_temp.expect((select count(*) from public.call_get((select id from t_call))) = 0, 'a stranger cannot see the call');
+select pg_temp.expect((select count(*) from public.voice_calls) = 0, 'a stranger cannot read call rows');
+select pg_temp.as_user('02');
+select pg_temp.expect((select count(*) from public.call_incoming()) = 1, 'the callee sees the ringing call');
+select pg_temp.expect(public.call_respond((select id from t_call), true) = 'accepted', 'the callee accepts');
+select pg_temp.expect((select state from public.call_get((select id from t_call))) = 'accepted', 'state is accepted');
+select pg_temp.expect((select count(*) from public.call_incoming()) = 0, 'no longer ringing');
+select pg_temp.expect(public.call_end((select id from t_call)) = 'ended', 'either side can hang up');
+select pg_temp.expect(public.call_end((select id from t_call)) = 'ended', 'ending twice is harmless');
+select pg_temp.as_user('01');
+create temp table t_call2 as select public.call_start('00000000-0000-0000-0000-000000000002') as id;
+grant select on t_call2 to authenticated;
+select pg_temp.expect(public.call_end((select id from t_call2)) = 'cancelled', 'the caller cancels a ringing call');
+select pg_temp.as_user('02');
+select pg_temp.expect((select count(*) from public.call_incoming()) = 0, 'a cancelled call stops ringing');
+-- decline, and a stale ringing call counts as missed
+select pg_temp.as_user('01');
+create temp table t_call3 as select public.call_start('00000000-0000-0000-0000-000000000002') as id;
+grant select on t_call3 to authenticated;
+select pg_temp.as_user('02');
+select pg_temp.expect(public.call_respond((select id from t_call3), false) = 'declined', 'the callee declines');
+reset role;
+update public.voice_calls set state = 'ringing', ended_at = null, created_at = now() - interval '2 minutes' where id = (select id from t_call3);
+set role authenticated;
+select pg_temp.as_user('02');
+select pg_temp.expect((select count(*) from public.call_incoming()) = 0, 'an unanswered call older than 60 seconds is not offered');
+select pg_temp.expect(public.call_respond((select id from t_call3), true) = 'missed', 'answering too late is a missed call');
+-- blocked mid-call: accepting is refused
+select pg_temp.as_user('01');
+create temp table t_call4 as select public.call_start('00000000-0000-0000-0000-000000000002') as id;
+grant select on t_call4 to authenticated;
+reset role;
+insert into public.blocks (blocker_id, blocked_id) values ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002');
+set role authenticated;
+select pg_temp.as_user('02');
+select pg_temp.expect((select count(*) from public.call_incoming()) = 0, 'a blocked caller does not ring');
+select pg_temp.expect_fail($$select public.call_respond((select id from t_call4), true)$$, 'accepting after a block is refused');
+-- direct writes are impossible
+select pg_temp.expect_fail($$update public.voice_calls set state = 'accepted'$$, 'no direct update');
+select pg_temp.expect_fail($$insert into public.voice_calls (caller_id, callee_id) values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000005')$$, 'no direct insert');
+reset role;
+delete from public.blocks;
+
 -- anonymous callers cannot use it
 reset role;
 set role anon;
