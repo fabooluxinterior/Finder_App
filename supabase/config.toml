@@ -74,6 +74,9 @@ verify_jwt = true
 [functions.revenuecat-webhook]
 verify_jwt = false
 
+[functions.call-token]
+verify_jwt = true
+
 [functions.photo-remove]
 verify_jwt = true
 
