@@ -43,6 +43,10 @@ abstract class AdminApi {
   Future<void> reviewMedia(String id, {required bool approve});
   Future<List<VerificationQueueItem>> verificationQueue();
 
+  /// Photo safety history (every upload attempt) and counts. [outcome] null = all.
+  Future<List<UploadAuditRow>> uploadAudit({String? outcome});
+  Future<List<UploadStat>> uploadStats();
+
   /// Automatic approval of the three-photo selfie check: on/off and the share still sent to a person.
   Future<({bool auto, int spotCheckPercent, bool profilePhotosAuto})> verificationSettings();
   Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent, required bool profilePhotosAuto});
@@ -505,6 +509,33 @@ class SupabaseAdminApi extends AdminApi {
 
   @override
   Map<String, String> get mediaHeaders => {'Authorization': 'Bearer ${_db.auth.currentSession?.accessToken ?? ''}'};
+
+  @override
+  Future<List<UploadAuditRow>> uploadAudit({String? outcome}) => _guard(() async {
+    final rows = (await _db.rpc('mod_upload_audit', params: {'p_outcome': outcome, 'p_limit': 200}) as List).cast<Map>();
+    return [
+      for (final r in rows)
+        UploadAuditRow(
+          id: (r['id'] as num).toInt(),
+          userId: r['user_id'] as String,
+          name: (r['full_name'] as String?) ?? '',
+          kind: r['kind'] as String,
+          outcome: r['outcome'] as String,
+          reason: r['reason'] as String?,
+          scan: r['scan'] as String?,
+          labels: ((r['labels'] as Map?) ?? const {}).cast<String, dynamic>(),
+          createdAt: DateTime.parse(r['created_at'] as String),
+        ),
+    ];
+  });
+
+  @override
+  Future<List<UploadStat>> uploadStats() => _guard(() async {
+    final rows = (await _db.rpc('mod_upload_stats') as List).cast<Map>();
+    return [
+      for (final r in rows) UploadStat(r['outcome'] as String, (r['last_24h'] as num).toInt(), (r['total'] as num).toInt()),
+    ];
+  });
 
   @override
   Future<List<MediaItem>> pendingMedia() => _guard(() async {

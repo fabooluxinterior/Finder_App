@@ -260,4 +260,16 @@ void main() {
     final q = await api.verificationQueue();
     expect(q, isNotEmpty);
   });
+
+  test('photo safety: history by outcome and counts, malware alerts listed', () async {
+    final api = DemoAdminApi();
+    final all = await api.uploadAudit();
+    expect(all.map((r) => r.outcome).toSet(), containsAll(['approved', 'pending', 'rejected', 'malware']));
+    final malware = await api.uploadAudit(outcome: 'malware');
+    expect(malware, hasLength(1));
+    expect(malware.single.reason, 'security_threat');
+    expect(malware.single.labels, isEmpty, reason: 'no scanner output is ever shown');
+    final stats = await api.uploadStats();
+    expect(stats.firstWhere((s) => s.outcome == 'rejected').total, 1);
+  });
 }

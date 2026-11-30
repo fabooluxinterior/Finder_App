@@ -496,3 +496,116 @@ class _ReverifyPushState extends State<_ReverifyPush> {
     ],
   );
 }
+
+const _outcomeTabs = <(String?, String)>[
+  (null, 'All'),
+  ('approved', 'Approved'),
+  ('pending', 'Pending review'),
+  ('held', 'Held (not scanned)'),
+  ('rejected', 'Rejected'),
+  ('malware', 'Malware alerts'),
+];
+
+String _reasonText(String? r) => switch (r) {
+  'explicit_content' => 'Nudity or explicit content',
+  'security_threat' => 'Potential security threat',
+  'unsupported_format' => 'Unsupported format',
+  'too_large' => 'Too large',
+  'invalid_image' => 'Invalid or corrupted image',
+  'manual_review' => 'Needs a person to look',
+  'scan_unavailable' => 'Waiting for the security scan',
+  null => '',
+  _ => r.replaceAll('_', ' '),
+};
+
+Color _outcomeColor(String o) => switch (o) {
+  'approved' => okGreen,
+  'pending' || 'held' => warnAmber,
+  _ => const Color(0xFFFF4D4D),
+};
+
+/// Every upload attempt: approved, held, pending, rejected, malware. Review of uncertain photos stays on "Photo review",
+/// where a photo that has not passed the security scan cannot be approved (the database refuses it).
+class PhotoSafetyPage extends StatefulWidget {
+  const PhotoSafetyPage({super.key, required this.api});
+  final AdminApi api;
+
+  @override
+  State<PhotoSafetyPage> createState() => _PhotoSafetyPageState();
+}
+
+class _PhotoSafetyPageState extends State<PhotoSafetyPage> {
+  String? _outcome;
+
+  @override
+  Widget build(BuildContext context) => PageFrame(
+    title: 'Photo safety',
+    subtitle: 'Every photo upload: format and security checks, malware scan and content moderation.',
+    children: [
+      SectionCard(
+        title: 'Last 24 hours',
+        child: Loader<List<UploadStat>>(
+          load: widget.api.uploadStats,
+          builder: (context, stats, reload) => Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final s in stats) StatTile(label: s.outcome, value: '${s.last24h}'),
+              if (stats.isEmpty) const Text('No uploads yet.', style: TextStyle(color: muted)),
+            ],
+          ),
+        ),
+      ),
+      SectionCard(
+        title: 'History',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final t in _outcomeTabs)
+                  ChoiceChip(label: Text(t.$2), selected: _outcome == t.$1, onSelected: (_) => setState(() => _outcome = t.$1)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Loader<List<UploadAuditRow>>(
+              key: ValueKey(_outcome),
+              load: () => widget.api.uploadAudit(outcome: _outcome),
+              builder: (context, rows, reload) => rows.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text('Nothing here.', style: TextStyle(color: muted)),
+                    )
+                  : Column(
+                      children: [
+                        for (final r in rows)
+                          ListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            leading: StatusChip(r.outcome, color: _outcomeColor(r.outcome)),
+                            title: Text(
+                              '${r.name.isEmpty ? 'User' : r.name} · ${_short(r.userId)}',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              [
+                                r.createdAt.toLocal().toString().substring(0, 16),
+                                r.kind,
+                                _reasonText(r.reason),
+                                if (r.scan != null) 'scan: ${r.scan}',
+                                for (final e in r.labels.entries)
+                                  if (e.key != 'provider' && e.key != 'scan' && e.key != 'intended') '${e.key} ${e.value}',
+                              ].where((x) => x.isNotEmpty).join(' · '),
+                            ),
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}

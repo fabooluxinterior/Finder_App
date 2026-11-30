@@ -49,6 +49,10 @@ jobs:
           deno test --allow-read --allow-env _shared/tests/
           for f in process-image media delete-account media-maintenance revenuecat-webhook photo-remove music-connect music-callback music-sync admin-config-status support-notify evidence-url send-sms; do deno check $f/index.ts; done
 
+      - name: Malware scanner wrapper tests
+        working-directory: ops/clamav
+        run: python3 test_scan_server.py
+
       # Includes the upgrade-preservation suite: seeded data must survive
       # every new migration unchanged.
       - name: Database RLS / attack-scenario tests

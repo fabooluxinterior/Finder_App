@@ -184,6 +184,39 @@ class MediaItem {
   final String url;
 }
 
+/// One upload attempt in the photo safety history. Labels are the safety scores only (never antivirus output).
+class UploadAuditRow {
+  const UploadAuditRow({
+    required this.id,
+    required this.userId,
+    required this.name,
+    required this.kind,
+    required this.outcome,
+    required this.reason,
+    required this.scan,
+    required this.labels,
+    required this.createdAt,
+  });
+  final int id;
+  final String userId;
+  final String name;
+  final String kind;
+
+  /// approved, pending, held, rejected or malware.
+  final String outcome;
+  final String? reason;
+  final String? scan;
+  final Map<String, dynamic> labels;
+  final DateTime createdAt;
+}
+
+class UploadStat {
+  const UploadStat(this.outcome, this.last24h, this.total);
+  final String outcome;
+  final int last24h;
+  final int total;
+}
+
 class VerificationQueueItem {
   const VerificationQueueItem({
     required this.requestId,

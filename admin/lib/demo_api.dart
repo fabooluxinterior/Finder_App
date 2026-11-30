@@ -780,6 +780,68 @@ class DemoAdminApi extends AdminApi {
   @override
   Map<String, String> get mediaHeaders => const {};
 
+  static final _auditSample = [
+    UploadAuditRow(
+      id: 4,
+      userId: 'sample-user-4',
+      name: 'Sample User',
+      kind: 'photo',
+      outcome: 'malware',
+      reason: 'security_threat',
+      scan: 'infected',
+      labels: const {},
+      createdAt: DateTime(2026, 11, 30, 9, 40),
+    ),
+    UploadAuditRow(
+      id: 3,
+      userId: 'sample-user-3',
+      name: 'Sample User',
+      kind: 'photo',
+      outcome: 'rejected',
+      reason: 'explicit_content',
+      scan: 'clean',
+      labels: const {'sexual': '0.912'},
+      createdAt: DateTime(2026, 11, 30, 9, 12),
+    ),
+    UploadAuditRow(
+      id: 2,
+      userId: 'sample-user-2',
+      name: 'Sample User',
+      kind: 'photo',
+      outcome: 'pending',
+      reason: 'manual_review',
+      scan: 'clean',
+      labels: const {'sexual': '0.410'},
+      createdAt: DateTime(2026, 11, 30, 8, 55),
+    ),
+    UploadAuditRow(
+      id: 1,
+      userId: 'sample-user-1',
+      name: 'Sample User',
+      kind: 'photo',
+      outcome: 'approved',
+      reason: null,
+      scan: 'clean',
+      labels: const {},
+      createdAt: DateTime(2026, 11, 30, 8, 30),
+    ),
+  ];
+
+  @override
+  Future<List<UploadAuditRow>> uploadAudit({String? outcome}) async => [
+    for (final r in _auditSample)
+      if (outcome == null || r.outcome == outcome) r,
+  ];
+
+  @override
+  Future<List<UploadStat>> uploadStats() async {
+    final counts = <String, int>{};
+    for (final r in _auditSample) {
+      counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
+    }
+    return [for (final e in counts.entries) UploadStat(e.key, e.value, e.value)];
+  }
+
   @override
   Future<List<MediaItem>> pendingMedia() async => [
     for (final id in const ['m1', 'm2'])

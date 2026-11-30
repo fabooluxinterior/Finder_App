@@ -1,0 +1,21 @@
+# ClamAV scanner for Vouby photo uploads. Host it anywhere that runs Docker (a small VPS, Fly.io, Render, Railway).
+# 1) Put a long random value in SCAN_TOKEN (environment of this stack, never in Git).
+# 2) Put the same value in Supabase function secrets as CLAMAV_TOKEN, and the public HTTPS address of the `scan`
+#    service as CLAMAV_URL (it must start with https://). Terminate TLS in front (Caddy, the platform's proxy, ...).
+# 3) Memory: ClamAV needs about 1.5 GB RAM for its signature database.
+services:
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes: [clamdb:/var/lib/clamav]
+    healthcheck: { test: ["CMD", "clamdcheck.sh"], interval: 60s, timeout: 10s, retries: 5, start_period: 120s }
+  scan:
+    build: .
+    restart: unless-stopped
+    environment:
+      CLAMD_HOST: clamav
+      SCAN_TOKEN: ${SCAN_TOKEN:?set SCAN_TOKEN}
+    depends_on: [clamav]
+    ports: ["8080:8080"]
+volumes:
+  clamdb:

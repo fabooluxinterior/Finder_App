@@ -8,7 +8,6 @@ import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/features/profile_builder/photo_grid.dart';
 import 'package:finder_app/models/profile.dart';
 import 'package:finder_app/data/backend.dart';
-import 'package:finder_app/models/profile_catalog.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
