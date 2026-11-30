@@ -27,6 +27,7 @@ Vouby ("we", "us") is operated by **<FILL: Company name>**, **<FILL: Registered 
 | Verification selfie and the pose you were asked to make | Confirming your photos are really you | Only our trained verification staff. Never other users |
 | Follow requests, passes and matches | Running the app's core features | You and the other person |
 | Messages, voice notes and photos you send in chat | Chat | **Only you and the other person** (end-to-end encrypted, see §3) |
+| Voice calls: that a call happened between two connected people, when it started and ended (no recording, no transcript) | Ringing the other person and connecting the call | You and the other person. **Call audio is not end-to-end encrypted**: it travels through our calling provider (ZEGOCLOUD), see §3 |
 | Message metadata: who messaged whom, when, read status | Delivering messages and unread counts | Our systems. Not readable by other users |
 | Device keys (public) and device type | Making encryption work across your devices | People you're connected to (public keys only) |
 | Policy acceptances (which version, when) | Keeping a record of your consent | You and our systems |
@@ -56,6 +57,7 @@ Vouby ("we", "us") is operated by **<FILL: Company name>**, **<FILL: Registered 
 
 - Messages, voice notes and photos are **end-to-end encrypted** on your phone before they're sent (photos are also resized and compressed on your phone first), using the Olm / Double Ratchet protocol (the protocol used by Matrix, via the independently audited `vodozemac` library). Only your devices and the other person's devices have the keys.
 - **We can't read your messages or listen to your voice notes**, and we have no way to decrypt them. That includes our staff, our hosting providers, and anyone who obtains our servers' data.
+- **Voice calls are different from chat.** The sound of a call travels through our calling provider, ZEGOCLOUD, so it is **not end-to-end encrypted**. We don't record calls or keep them. The provider carries the audio and sees that a call took place; it never receives your phone number, only a random account id. Calls are only possible between two people who are connected, after the waiting time, and never with someone you blocked.
 - We can see that a message was sent, between whom, and when. We need this to deliver it.
 - Encrypted copies are deleted from our servers once your device receives them, or after 30 days if a device never collects them.
 - Your conversation history is stored on your phone, encrypted with a key held in your phone's secure hardware. Signing out deletes it from that phone.
@@ -105,7 +107,8 @@ We don't sell your data or use it for advertising. We share only with:
   - OpenAI (Moderation) or Google Cloud Vision: photo safety checks.
   - Spotify: only if you connect it. We receive your top artists; Spotify learns that you authorised Vouby.
   - RevenueCat and Google Play: subscriptions.
-  - SMS and email providers: sign-in codes.
+  - SMS and email providers (StartMessaging or MSG91): sign-in codes.
+  - ZEGOCLOUD: carries the audio of voice calls while a call is on.
 - **Authorities**, when the law requires it. We can only provide what we hold. We can't provide message contents because we don't have them.
 
 ## 8. Security

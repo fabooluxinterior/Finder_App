@@ -87,6 +87,14 @@ export const SERVICES: ServiceSpec[] = [
       "StartMessaging dashboard → API key; set STARTMESSAGING_API_KEY in Supabase → Edge Functions → Secrets (optional STARTMESSAGING_TEMPLATE_ID, SMS_PROVIDER=startmessaging). SEND_SMS_HOOK_SECRET is created together with the Send SMS hook (Authentication → Hooks).",
   },
   {
+    service: "voice_calls",
+    label: "Voice calls (ZEGOCLOUD)",
+    required: false,
+    vars: ["ZEGO_APP_ID", "ZEGO_SERVER_SECRET"],
+    setup:
+      "ZEGOCLOUD console → create a project (Voice call) → copy the AppID and the ServerSecret; set ZEGO_APP_ID and ZEGO_SERVER_SECRET in Supabase → Edge Functions → Secrets, then deploy the call-token function. The ServerSecret never goes in the app.",
+  },
+  {
     service: "push",
     label: "Phone popup notifications (Firebase)",
     required: false,

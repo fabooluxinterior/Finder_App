@@ -20,6 +20,7 @@ import '../models/moderation.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
+import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
 import '../security/e2ee_engine.dart';
@@ -1502,6 +1503,68 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<void> startDemoCall(String peerId) => _guard(() async {
     await _db.rpc('start_demo_call', params: {'p_peer': peerId});
+  });
+
+  @override
+  bool get liveCalls => true;
+
+  @override
+  Future<String> callStart(String peerId) => _guard(() async {
+    final id = await _db.rpc('call_start', params: {'p_peer': peerId});
+    return id as String;
+  });
+
+  @override
+  Future<String> callRespond(String callId, bool accept) => _guard(() async {
+    return await _db.rpc('call_respond', params: {'p_call': callId, 'p_accept': accept}) as String;
+  });
+
+  @override
+  Future<String> callEnd(String callId) => _guard(() async {
+    return await _db.rpc('call_end', params: {'p_call': callId}) as String;
+  });
+
+  VoiceCall? _callRow(Object? rows) {
+    final list = rows as List?;
+    if (list == null || list.isEmpty) return null;
+    final r = Map<String, dynamic>.from(list.first as Map);
+    return VoiceCall(
+      id: r['id'] as String,
+      callerId: r['caller_id'] as String,
+      callerName: (r['caller_name'] as String?) ?? '',
+      state: (r['state'] as String?) ?? 'ringing',
+    );
+  }
+
+  @override
+  Future<VoiceCall?> callGet(String callId) =>
+      _guard(() async => _callRow(await _db.rpc('call_get', params: {'p_call': callId})));
+
+  @override
+  Future<VoiceCall?> callIncoming() async {
+    try {
+      final row = _callRow(await _db.rpc('call_incoming'));
+      return row == null ? null : VoiceCall(id: row.id, callerId: row.callerId, callerName: row.callerName, state: 'ringing');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<CallCredentials> callCredentials(String callId) => _guard(() async {
+    try {
+      final res = await _db.functions.invoke('call-token', body: {'call_id': callId});
+      final d = Map<String, dynamic>.from(res.data as Map);
+      return CallCredentials(
+        appId: (d['app_id'] as num).toInt(),
+        userId: d['user_id'] as String,
+        roomId: d['room_id'] as String,
+        token: d['token'] as String,
+      );
+    } on FunctionException catch (e) {
+      if (e.status == 503) throw const AppException(AppErrorCode.unknown, 'Calling isn’t switched on yet.');
+      throw const AppException(AppErrorCode.unknown, 'Couldn’t connect the call. Try again.');
+    }
   });
 
   @override

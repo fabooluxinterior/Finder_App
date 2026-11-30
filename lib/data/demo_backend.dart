@@ -27,6 +27,7 @@ import '../models/suggestion.dart';
 import '../models/support.dart';
 import '../models/suggestion_scoring.dart';
 import '../models/security.dart';
+import '../models/voice_call.dart';
 import 'backend.dart';
 import 'memory_images.dart';
 import 'spotify_direct.dart';
@@ -1554,6 +1555,28 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> startDemoCall(String peerId) async => startedCalls.add(peerId);
+
+  // The demo uses the demo call screen (no audio service).
+  @override
+  bool get liveCalls => false;
+
+  @override
+  Future<String> callStart(String peerId) => throw UnimplementedError();
+
+  @override
+  Future<String> callRespond(String callId, bool accept) => throw UnimplementedError();
+
+  @override
+  Future<String> callEnd(String callId) => throw UnimplementedError();
+
+  @override
+  Future<VoiceCall?> callGet(String callId) => throw UnimplementedError();
+
+  @override
+  Future<VoiceCall?> callIncoming() async => null;
+
+  @override
+  Future<CallCredentials> callCredentials(String callId) => throw UnimplementedError();
 
   @override
   Future<void> presenceOffline() async {}

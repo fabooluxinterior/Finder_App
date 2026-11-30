@@ -772,6 +772,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.0.0"
+  js:
+    dependency: transitive
+    description:
+      name: js
+      sha256: f2c445dce49627136094980615a031419f7f3eb393237e4ecd97ac15dea343f3
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.6.7"
   json_annotation:
     dependency: transitive
     description:
@@ -1449,6 +1457,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.1"
+  zego_express_engine:
+    dependency: "direct main"
+    description:
+      name: zego_express_engine
+      sha256: "8dc7812a630d4c7beea842171b2b6eee17f946785d228b48e49aecdcf1e9b44d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.23.0"
+  zego_zim:
+    dependency: "direct main"
+    description:
+      name: zego_zim
+      sha256: "70913cf39a10b3d086d2a2232180c25a93c87a0dceb21a39ecd40ffb2ea4584e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.3.0+2"
 sdks:
   dart: ">=3.13.7 <4.0.0"
   flutter: ">=3.47.0"

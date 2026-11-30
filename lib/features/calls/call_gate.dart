@@ -6,6 +6,7 @@ import '../../models/fun_lines.dart';
 import '../../models/profile.dart';
 import '../../providers.dart';
 import 'demo_call_screen.dart';
+import 'live_call_screen.dart';
 
 /// Calling opens a few days after two people connect (the number of days is set in the dashboard).
 class CallGate {
@@ -35,7 +36,14 @@ class CallButton extends ConsumerWidget {
       tooltip: gate.open ? 'Call' : 'Calling opens in ${gate.daysLeft} days',
       onPressed: () {
         if (gate.open) {
-          Navigator.push(context, MaterialPageRoute(fullscreenDialog: true, builder: (_) => DemoCallScreen(peer: peer)));
+          final live = ref.read(backendProvider).liveCalls;
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              fullscreenDialog: true,
+              builder: (_) => live ? LiveCallScreen.outgoing(peer: peer) : DemoCallScreen(peer: peer),
+            ),
+          );
         } else {
           showCallLockedSheet(context, ref, peer: peer, daysLeft: gate.daysLeft);
         }

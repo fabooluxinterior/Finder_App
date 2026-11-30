@@ -10,6 +10,7 @@ import '../models/moderation.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
+import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
 
@@ -216,6 +217,27 @@ abstract class FinderBackend {
 
   /// Starts a (demo) call: the server checks the waiting time and rings the other phone with a notification.
   Future<void> startDemoCall(String peerId);
+
+  /// True when real voice calls are available (the demo uses the demo call screen instead).
+  bool get liveCalls;
+
+  /// Rings [peerId]; the server checks connection, waiting time, blocks and restrictions. Returns the call id.
+  Future<String> callStart(String peerId);
+
+  /// Answers (accept) or declines a ringing call; returns the new state.
+  Future<String> callRespond(String callId, bool accept);
+
+  /// Hangs up (or cancels / declines); returns the final state.
+  Future<String> callEnd(String callId);
+
+  /// The current state of one of my calls (ringing, accepted, declined, cancelled, missed, ended).
+  Future<VoiceCall?> callGet(String callId);
+
+  /// The call that is ringing for me right now, if any.
+  Future<VoiceCall?> callIncoming();
+
+  /// A token for this call's audio room (only issued while the call is live and I am in it).
+  Future<CallCredentials> callCredentials(String callId);
 
   /// Tells the server this phone left the app (screen locked or app closed), so "online" ends at once.
   Future<void> presenceOffline();

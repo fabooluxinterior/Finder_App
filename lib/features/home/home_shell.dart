@@ -18,6 +18,7 @@ import '../../models/security.dart';
 import '../../providers.dart';
 import '../chats/chats_screen.dart';
 import 'fun_welcome.dart';
+import '../calls/live_call_screen.dart';
 import 'social_refresher.dart';
 import '../deck/deck_screen.dart';
 import '../match/match_screen.dart';
@@ -183,6 +184,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               children: const [DeckScreen(), SuggestionsScreen(), RequestsScreen(), ChatsScreen(), MyProfileScreen()],
             ),
             SocialRefresher(tab: _tab),
+            const IncomingCallWatcher(),
             // "Your profile needs a small update" (only when a detail is missing).
             Builder(
               builder: (context) => Positioned(
