@@ -16,8 +16,8 @@ create or replace function pg_temp.as_user(u text, aal text default 'aal1') retu
 grant execute on all functions in schema pg_temp to authenticated;
 
 -- the quarantine bucket: private, 5 MB, JPEG and PNG only
-select pg_temp.expect((select not public and file_size_limit = 5242880 and allowed_mime_types = array['image/jpeg','image/png']
-                         from storage.buckets where id = 'uploads_quarantine'), 'quarantine bucket is private, 5 MB, JPEG/PNG');
+select pg_temp.expect((select not public and file_size_limit = 5242880 and allowed_mime_types = array['image/jpeg','image/png','image/webp']
+                         from storage.buckets where id = 'uploads_quarantine'), 'quarantine bucket is private, 5 MB, images only');
 -- nobody can read the quarantine through a policy (insert-only for the owner)
 select pg_temp.expect(not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects'
                                     and qual ilike '%uploads_quarantine%' and cmd in ('SELECT', 'ALL')),

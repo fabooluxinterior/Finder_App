@@ -16,12 +16,12 @@ import { guardConfig, inspectUpload, UploadRejected } from "../_shared/upload_gu
 
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 const MESSAGES: Record<string, string> = {
-  unsupported_format: "Unsupported image format. Only JPG and PNG images are supported.",
+  unsupported_format: "Unsupported image format. Only JPG, PNG and WebP images are supported.",
   too_large: "Image exceeds the maximum file size.",
   invalid_image: "Invalid or corrupted image.",
   security_threat: "Potential security threat detected.",
   explicit_content:
-    "Your profile picture contains content that does not meet our community guidelines. Please upload an appropriate JPG or PNG image.",
+    "Your profile picture contains content that does not meet our community guidelines. Please upload an appropriate image.",
 };
 const env = (k: string) => Deno.env.get(k);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

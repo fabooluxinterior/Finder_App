@@ -2,7 +2,7 @@
 -- description: Secure photo upload. Adds a private audit log of every upload attempt (approved, held, rejected,
 --   malware), staff-only history and statistics, a rule that staff cannot approve a photo that has not passed the
 --   malware scan, a service function that releases held photos once the scanner has cleared them, and tightens the
---   quarantine bucket to 5 MB and JPEG/PNG. Nothing is deleted or rewritten.
+--   quarantine bucket to 5 MB and JPEG/PNG/WebP. Nothing is deleted or rewritten.
 -- tables: public.upload_audit_log (new); public.media_objects (unchanged, moderation json gains a scan field)
 -- columns-added: none
 -- backward-compat: Additive. Photos uploaded before this change have no scan field and stay approvable. mod_review_media
@@ -10,7 +10,7 @@
 -- recovery: Additive. drop function public.mod_upload_audit(text, int), public.mod_upload_stats(),
 --   public.service_log_upload(uuid, text, text, text, text, jsonb, int, int, int, text), public.service_recent_upload_blocks(uuid, int),
 --   public.service_held_media(int), public.service_release_held(uuid, boolean); drop table public.upload_audit_log;
---   restore mod_review_media from 20261108000000_security.sql; set the quarantine bucket limits back to 8 MB and webp allowed.
+--   restore mod_review_media from 20261108000000_security.sql; set the quarantine bucket limit back to 8 MB.
 -- user-data: none
 
 create table if not exists public.upload_audit_log (
@@ -146,11 +146,11 @@ grant execute on function public.service_log_upload(uuid, text, text, text, text
 revoke all on function public.mod_upload_audit(text, int), public.mod_upload_stats() from public, anon;
 grant execute on function public.mod_upload_audit(text, int), public.mod_upload_stats() to authenticated;
 
--- Quarantine bucket: 5 MB, JPEG and PNG only (WebP is refused at the door; see docs/IMAGE_SECURITY.md for the legacy window).
-update storage.buckets set file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png']
+-- Quarantine bucket: 5 MB, JPEG, PNG and WebP only. Whatever arrives is re-encoded into a new WebP by the server.
+update storage.buckets set file_size_limit = 5242880, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp']
  where id = 'uploads_quarantine';
 
 insert into public.schema_change_log (migration_id, description, tables, columns_added)
-values ('20261214000000_upload_security', 'Upload audit log, staff history, scan-gated approval, held-photo release, 5 MB JPEG/PNG quarantine',
+values ('20261214000000_upload_security', 'Upload audit log, staff history, scan-gated approval, held-photo release, 5 MB JPEG/PNG/WebP quarantine',
         array['public.upload_audit_log'], array[]::text[])
 on conflict (migration_id) do nothing;

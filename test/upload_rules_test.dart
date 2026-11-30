@@ -19,18 +19,18 @@ final _png = _file([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 void main() {
   group('before upload (on the phone)', () {
-    test('real JPG and PNG are allowed', () {
+    test('real JPG, PNG, WebP and iPhone HEIC are allowed (all become WebP)', () {
       expect(ImageOptimizer.checkPick(_jpg), isNull);
       expect(ImageOptimizer.checkPick(_png), isNull);
+      expect(ImageOptimizer.checkPick(_file('RIFF\x00\x00\x00\x00WEBP'.codeUnits)), isNull);
+      expect(ImageOptimizer.checkPick(_file('\x00\x00\x00\x18ftypheic'.codeUnits)), isNull);
     });
 
     test('everything else is refused by content, whatever the name', () {
-      expect(ImageOptimizer.checkPick(_file('RIFF\x00\x00\x00\x00WEBP'.codeUnits)), UploadRejection.unsupportedFormat);
       expect(ImageOptimizer.checkPick(_file('GIF89a'.codeUnits)), UploadRejection.unsupportedFormat);
       expect(ImageOptimizer.checkPick(_file('%PDF-1.7'.codeUnits)), UploadRejection.unsupportedFormat);
       expect(ImageOptimizer.checkPick(_file('<svg xmlns=...>'.codeUnits)), UploadRejection.unsupportedFormat);
       expect(ImageOptimizer.checkPick(_file('MZ\x90\x00'.codeUnits)), UploadRejection.unsupportedFormat);
-      expect(ImageOptimizer.checkPick(_file('\x00\x00\x00\x18ftypheic'.codeUnits)), UploadRejection.unsupportedFormat);
       expect(ImageOptimizer.checkPick(Uint8List(0)), UploadRejection.invalidImage);
     });
 
@@ -42,7 +42,7 @@ void main() {
 
   group('server answers become the exact sentences', () {
     test('each code maps to its message; unknown codes show nothing internal', () {
-      expect(UploadRejection.fromCode('unsupported_format')!.message, contains('Only JPG and PNG'));
+      expect(UploadRejection.fromCode('unsupported_format')!.message, contains('Only JPG, PNG and WebP'));
       expect(UploadRejection.fromCode('too_large')!.message, contains('maximum file size'));
       expect(UploadRejection.fromCode('invalid_image')!.message, 'Invalid or corrupted image.');
       expect(UploadRejection.fromCode('security_threat')!.message, 'Potential security threat detected.');
@@ -65,14 +65,15 @@ void main() {
       return null;
     }
 
-    test('JPG ok; WebP, oversize and the antivirus test file refused', () async {
+    test('JPG, PNG and WebP ok; GIF, oversize and the antivirus test file refused', () async {
       final b = DemoBackend();
       await b.verifyOtp(OtpChannel.phone, '+919876543210', '123456');
       await b.setDob(DateTime(1998, 3, 3));
       await b.createProfile(fullName: 'Asha Menon', city: 'Kochi', details: const ProfilePatch({}));
       expect(await why(b, _jpg, 'image/jpeg'), isNull);
       expect(await why(b, _png, 'image/png'), isNull);
-      expect(await why(b, _jpg, 'image/webp'), UploadRejection.unsupportedFormat);
+      expect(await why(b, _jpg, 'image/webp'), isNull);
+      expect(await why(b, _jpg, 'image/gif'), UploadRejection.unsupportedFormat);
       expect(await why(b, _file([0xff, 0xd8, 0xff], UploadRules.maxBytes + 1), 'image/jpeg'), UploadRejection.tooLarge);
       final eicar = Uint8List.fromList(r'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'.codeUnits);
       expect(await why(b, eicar, 'image/jpeg'), UploadRejection.securityThreat);
@@ -98,7 +99,7 @@ void main() {
     for (final line in UploadRules.requirements) {
       expect(find.text(line), findsOneWidget);
     }
-    expect(find.text('Only JPG and PNG images are supported.'), findsOneWidget);
+    expect(find.text('JPG, PNG and WebP images are supported. Photos are converted to WebP.'), findsOneWidget);
     expect(find.text('Maximum file size: 5 MB.'), findsOneWidget);
   });
 }

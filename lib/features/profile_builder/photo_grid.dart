@@ -16,8 +16,8 @@ import '../../models/security.dart';
 import '../../models/profile_catalog.dart';
 import '../../providers.dart';
 
-/// Six photo slots. Only JPG and PNG are accepted; photos are resized on this device (≤1080 px) before upload and the
-/// server validates, scans, moderates and re-encodes every one. Long-press and drag to reorder; tap a photo to
+/// Six photo slots. JPG, PNG and WebP are accepted and converted to WebP on this device (≤1080 px, <100 KB); the
+/// server validates, scans, moderates and re-encodes every one into its own WebP. Long-press and drag to reorder; tap a photo to
 /// replace or remove it (the old file is deleted from storage right away).
 class PhotoGrid extends ConsumerStatefulWidget {
   const PhotoGrid({super.key});
@@ -74,7 +74,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
     final backend = ref.read(backendProvider);
     final original = await media.pickOriginalPhoto();
     if (original == null || !mounted) return;
-    // Checked before anything leaves the phone: real JPG or PNG (by content, not name), at most 5 MB.
+    // Checked before anything leaves the phone: real JPG, PNG, WebP or HEIC (by content, not name), at most 5 MB.
     final refusal = ImageOptimizer.checkPick(original);
     if (refusal != null) {
       await _showRefusal(refusal);

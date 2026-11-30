@@ -467,8 +467,8 @@ class DemoBackend implements FinderBackend {
   @override
   Future<ImageUploadStatus> uploadPhoto(Uint8List bytes, {required String mime, String? replaces}) async {
     await _latency();
-    // Same rules as the server: JPG/PNG only, 5 MB, and the antivirus test string is a threat.
-    if (mime != 'image/jpeg' && mime != 'image/png') {
+    // Same rules as the server: JPG, PNG or WebP, 5 MB, and the antivirus test string is a threat.
+    if (mime != 'image/jpeg' && mime != 'image/png' && mime != 'image/webp') {
       throw AppException(
         AppErrorCode.imageRejected,
         UploadRejection.unsupportedFormat.message,

@@ -30,13 +30,15 @@ class ImageOptimizer {
     scales: const [1.0, 0.85, 0.72, 0.6, 0.5, 0.4, 0.3, 0.2],
   );
 
-  /// Profile photos: only a real JPEG or PNG (by content, not file name) up to 5 MB may be chosen. Returns the reason
-  /// when not, so the screen can say exactly why before anything is uploaded.
+  /// Profile photos: only a real JPEG, PNG, WebP (or an iPhone HEIC, converted here) up to 5 MB may be chosen. Judged by
+  /// content, not file name. Returns the reason when not, so the screen can say exactly why before anything is uploaded.
   static UploadRejection? checkPick(Uint8List bytes) {
     if (bytes.isEmpty) return UploadRejection.invalidImage;
     if (bytes.lengthInBytes > UploadRules.maxBytes) return UploadRejection.tooLarge;
     final f = sniff(bytes);
-    if (f != ImageFormat.jpeg && f != ImageFormat.png) return UploadRejection.unsupportedFormat;
+    if (f != ImageFormat.jpeg && f != ImageFormat.png && f != ImageFormat.webp && f != ImageFormat.heic) {
+      return UploadRejection.unsupportedFormat;
+    }
     return null;
   }
 

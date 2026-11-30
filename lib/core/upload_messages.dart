@@ -4,7 +4,7 @@ class UploadRules {
   static const maxBytes = 5 * 1024 * 1024;
   static const title = 'Profile Photo Requirements';
   static const requirements = <String>[
-    'Only JPG and PNG images are supported.',
+    'JPG, PNG and WebP images are supported. Photos are converted to WebP.',
     'Maximum file size: 5 MB.',
     'No nudity or sexually explicit content.',
     'No offensive or prohibited imagery.',
@@ -22,13 +22,13 @@ class UploadRules {
 }
 
 enum UploadRejection {
-  unsupportedFormat('Unsupported image format. Only JPG and PNG images are supported.'),
+  unsupportedFormat('Unsupported image format. Only JPG, PNG and WebP images are supported.'),
   tooLarge('Image exceeds the maximum file size of 5 MB.'),
   invalidImage('Invalid or corrupted image.'),
   securityThreat('Potential security threat detected.'),
   explicitContent(
     'Your profile picture contains content that does not meet our community guidelines. '
-    'Please upload an appropriate JPG or PNG image.',
+    'Please upload an appropriate image.',
   ),
   manualReview('Image requires manual review.');
 

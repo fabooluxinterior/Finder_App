@@ -4,16 +4,16 @@ Every uploaded photo is untrusted until the server has validated, scanned, moder
 it become visible. This is the deployment and operations guide.
 
 ## The pipeline (one request, `process-image`)
-1. **App check**: only a real JPG or PNG (by content), at most 5 MB, is sent. The app resizes it to a JPEG inside 1080 px.
+1. **App check**: only a real JPG, PNG or WebP (an iPhone HEIC is accepted and converted), judged by content, at most 5 MB. The app converts it to a WebP inside 1080 px and under 100 KB.
 2. **Authentication and limits**: signed-in user only; 20 uploads per hour and 60 per day; a cooldown after repeated
    refusals (a malware hit counts as eight).
 3. **Private quarantine**: the file lands in the private bucket `uploads_quarantine` (insert-only for its owner, 5 MB,
-   JPEG/PNG only). The server copies it, deletes it at once, and the cleanup job removes any leftover after one hour.
+   JPEG/PNG/WebP only). The server copies it, deletes it at once, and the cleanup job removes any leftover after one hour.
 4. **Format and structure** (`_shared/upload_guard.ts`): magic bytes decide the format; extension and storage MIME must
    agree; width, height and pixel count are read from the header before decoding (decompression bombs are refused);
    PNG chunks (with CRC) and JPEG segments are walked; data hidden after the image or inside metadata that looks like an
-   executable, archive, PDF or script (a polyglot) is refused. WebP, GIF, SVG, PDF, ZIP, EXE, APK, HTML, JS, PHP and
-   everything else are refused.
+   executable, archive, PDF or script (a polyglot) is refused. GIF, SVG, PDF, ZIP, EXE, APK, HTML, JS, PHP and
+   everything else are refused. A WebP is walked chunk by chunk too.
 5. **Malware scan** (`_shared/malware.ts`): a built-in check (EICAR, executable and script markers) always runs, then
    ClamAV through the scanner service in `ops/clamav/`.
 6. **Decode and re-encode**: the pixels are decoded and a brand-new WebP is written (EXIF, GPS, thumbnails, ICC, any
@@ -44,9 +44,7 @@ requires manual review"). The app maps each code to its fixed sentence. Scanner 
    `MODERATION_REVIEW_SEXUAL` (0.3).
 6. Optional: `UPLOAD_MAX_BYTES` (5 MB), `UPLOAD_MAX_SIDE` (12000), `UPLOAD_MAX_PIXELS` (25000000),
    `UPLOAD_AUDIT_RETENTION_DAYS` (180).
-7. Older installed app versions send WebP and will be refused until updated. To allow them briefly set
-   `LEGACY_WEBP_UNTIL=YYYY-MM-DD` **and** add `image/webp` to the `uploads_quarantine` bucket's allowed types; remove both
-   afterwards.
+7. WebP is accepted (it is what the app sends), so installed older app versions keep working.
 
 ## Retention
 Quarantine files: deleted immediately and swept after one hour. Rejected uploads store nothing but an audit row (user,
@@ -55,7 +53,7 @@ encrypted and removed when the owner deletes them or their account.
 
 ## Staging test plan
 Use a staging project only. With `ops/clamav` running:
-valid JPG and PNG (approved); EXE, HTML, PHP renamed to .jpg/.png; SVG, GIF, WebP, PDF, ZIP; oversized file; truncated
+valid JPG, PNG and WebP (approved, stored as WebP); EXE, HTML, PHP renamed to .jpg/.png; SVG, GIF, PDF, ZIP; oversized file; truncated
 file; a JPEG with a ZIP appended; a PNG with a script in a text chunk; a tiny file claiming 30000x30000 pixels; the
 **EICAR** string (the built-in layer catches it even without ClamAV; with ClamAV it is caught twice); explicit and
 everyday photos (use the provider's approved test content); 21 uploads in an hour (429); a request with no token (401);

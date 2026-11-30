@@ -1,6 +1,6 @@
 // First line of defence for every uploaded image. Pure functions, no I/O, so each rule is unit-tested.
 // Runs on the untrusted bytes BEFORE anything decodes them:
-//   * only JPEG and PNG are accepted (WebP only during an owner-set legacy window);
+//   * only JPEG, PNG and WebP are accepted; whatever arrives is decoded and stored as a new WebP;
 //   * the real format comes from the magic bytes; the file extension and the storage MIME type must agree with it;
 //   * size and pixel limits are read from the header, so a decompression bomb is refused before it is decoded;
 //   * the container is walked (PNG chunks with CRC, JPEG segments) so a malformed file or one with data hidden after the
@@ -21,7 +21,6 @@ export interface GuardConfig {
   maxBytes: number;
   maxSide: number;
   maxPixels: number;
-  legacyWebp: boolean;
 }
 
 const num = (v: string | undefined, d: number, lo: number, hi: number) => {
@@ -29,14 +28,11 @@ const num = (v: string | undefined, d: number, lo: number, hi: number) => {
   return Number.isFinite(n) && n >= lo && n <= hi ? Math.floor(n) : d;
 };
 
-export function guardConfig(env: Env, now: Date = new Date()): GuardConfig {
-  const until = (env("LEGACY_WEBP_UNTIL") ?? "").trim();
-  const end = /^\d{4}-\d{2}-\d{2}$/.test(until) ? Date.parse(`${until}T23:59:59Z`) : NaN;
+export function guardConfig(env: Env): GuardConfig {
   return {
     maxBytes: num(env("UPLOAD_MAX_BYTES"), 5 * 1024 * 1024, 50_000, 8 * 1024 * 1024),
     maxSide: num(env("UPLOAD_MAX_SIDE"), 12_000, 200, 30_000),
     maxPixels: num(env("UPLOAD_MAX_PIXELS"), 25_000_000, 40_000, 40_000_000),
-    legacyWebp: Number.isFinite(end) && now.getTime() <= end,
   };
 }
 
@@ -101,6 +97,7 @@ export function crc32(b: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
+const SUPPORTED = "Only JPG, PNG and WebP images are supported.";
 const bad = (msg = "The file could not be read as an image.") => new UploadRejected("invalid_image", msg);
 const threat = (why: string) => new UploadRejected("security_threat", `Hidden content refused (${why}).`);
 
@@ -140,6 +137,44 @@ function inspectPng(b: Uint8Array): { width: number; height: number; trailing: n
   const trailing = b.length - i;
   if (trailing > 0) {
     const why = findDangerous(b.subarray(i));
+    if (why) throw threat(why);
+  }
+  return { width, height, trailing };
+}
+
+function inspectWebp(b: Uint8Array): { width: number; height: number; trailing: number } {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const riffEnd = 8 + v.getUint32(4, true);
+  if (riffEnd > b.length || riffEnd < 20) throw bad();
+  let i = 12, width = 0, height = 0, chunks = 0;
+  while (i + 8 <= riffEnd) {
+    if (++chunks > 4096) throw bad();
+    const type = ascii(b, i, 4);
+    const size = v.getUint32(i + 4, true);
+    const end = i + 8 + size + (size & 1);
+    if (end > riffEnd) throw bad();
+    const d = i + 8;
+    if (type === "VP8X" && size >= 10) {
+      width = 1 + (b[d + 4] | (b[d + 5] << 8) | (b[d + 6] << 16));
+      height = 1 + (b[d + 7] | (b[d + 8] << 8) | (b[d + 9] << 16));
+    } else if (type === "VP8 " && width === 0 && size >= 10) {
+      width = (b[d + 6] | (b[d + 7] << 8)) & 0x3fff;
+      height = (b[d + 8] | (b[d + 9] << 8)) & 0x3fff;
+    } else if (type === "VP8L" && width === 0 && size >= 5) {
+      const bits = b[d + 1] | (b[d + 2] << 8) | (b[d + 3] << 16) | (b[d + 4] << 24);
+      width = (bits & 0x3fff) + 1;
+      height = ((bits >>> 14) & 0x3fff) + 1;
+    } else if (!["ALPH", "VP8 ", "VP8L", "VP8X", "ANIM", "ANMF"].includes(type)) {
+      // EXIF, XMP, ICC and unknown chunks are dropped by the re-encode; nothing executable may hide in them.
+      const why = findDangerous(b.subarray(d, d + size));
+      if (why) throw threat(why);
+    }
+    i = end;
+  }
+  if (i !== riffEnd || width < 1 || height < 1) throw bad();
+  const trailing = b.length - riffEnd;
+  if (trailing > 0) {
+    const why = findDangerous(b.subarray(riffEnd));
     if (why) throw threat(why);
   }
   return { width, height, trailing };
@@ -207,14 +242,11 @@ export function inspectUpload(bytes: Uint8Array, opts: { ext: string; mime?: str
   if (!kind) {
     const head = bytes.subarray(0, 2048);
     if (has(head, 0, enc("%PDF-")) || has(head, 0, enc("GIF8"))) {
-      throw new UploadRejected("unsupported_format", "Only JPG and PNG images are supported.");
+      throw new UploadRejected("unsupported_format", SUPPORTED);
     }
     const why = findDangerous(head);
     if (why) throw threat(why);
-    throw new UploadRejected("unsupported_format", "Only JPG and PNG images are supported.");
-  }
-  if (kind === "webp" && !cfg.legacyWebp) {
-    throw new UploadRejected("unsupported_format", "Only JPG and PNG images are supported.");
+    throw new UploadRejected("unsupported_format", SUPPORTED);
   }
   const ext = opts.ext.toLowerCase().replace(/^\./, "");
   const extKind = ext === "jpg" || ext === "jpeg" ? "jpeg" : ext === "png" ? "png" : ext === "webp" ? "webp" : null;
@@ -227,8 +259,8 @@ export function inspectUpload(bytes: Uint8Array, opts: { ext: string; mime?: str
   let r: { width: number; height: number; trailing: number };
   if (kind === "png") r = inspectPng(bytes);
   else if (kind === "jpeg") r = inspectJpeg(bytes);
-  else r = { width: 0, height: 0, trailing: 0 }; // legacy WebP: sanitizeImage walks and checks its container
-  if (kind !== "webp" && (r.width > cfg.maxSide || r.height > cfg.maxSide || r.width * r.height > cfg.maxPixels)) {
+  else r = inspectWebp(bytes);
+  if (r.width > cfg.maxSide || r.height > cfg.maxSide || r.width * r.height > cfg.maxPixels) {
     throw new UploadRejected("too_large", "The picture has too many pixels.");
   }
   return { kind, ...r };

@@ -71,10 +71,6 @@ Deno.test("guard: other formats are refused, whatever the name", () => {
   assertEquals(code(() => run(enc("%PDF-1.7 hello"), "jpg")), "unsupported_format");
   assertEquals(code(() => run(enc('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), "png")), "security_threat"); // svg: markup refused
   assertEquals(code(() => run(enc("GIF89a....."), "png")), "unsupported_format");
-  assertEquals(
-    code(() => run(cat(enc("RIFF"), new Uint8Array(4), enc("WEBPVP8 "), new Uint8Array(30)), "webp")),
-    "unsupported_format",
-  );
   assertEquals(code(() => run(cat(new Uint8Array([0x50, 0x4b, 3, 4]), new Uint8Array(50)), "jpg")), "security_threat"); // zip
   assertEquals(code(() => run(cat(new Uint8Array([0x4d, 0x5a, 0x90, 0]), new Uint8Array(50)), "jpg")), "security_threat"); // exe as jpg
   assertEquals(code(() => run(enc("<html><script>alert(1)</script></html>"), "png")), "security_threat"); // html as png
@@ -89,12 +85,33 @@ Deno.test("guard: extension or MIME that disagrees with the content is refused",
   assertEquals(code(() => run(jpeg(), "jpg", "text/html")), "invalid_image");
 });
 
-Deno.test("guard: legacy WebP only inside the owner's window", () => {
-  const webp = cat(enc("RIFF"), new Uint8Array(4), enc("WEBPVP8 "), new Uint8Array(30));
-  const open = guardConfig((k) => (k === "LEGACY_WEBP_UNTIL" ? "2026-12-31" : undefined), new Date("2026-12-01T00:00:00Z"));
-  const closed = guardConfig((k) => (k === "LEGACY_WEBP_UNTIL" ? "2026-12-31" : undefined), new Date("2027-01-02T00:00:00Z"));
-  assertEquals(inspectUpload(webp, { ext: "webp", cfg: open }).kind, "webp");
-  assertThrows(() => inspectUpload(webp, { ext: "webp", cfg: closed }), UploadRejected);
+function webp(w = 300, h = 300, extra: Uint8Array[] = [], tail: Uint8Array = new Uint8Array(0)) {
+  const chunk = (t: string, d: Uint8Array) => {
+    const pad = d.length & 1 ? 1 : 0;
+    const out = new Uint8Array(8 + d.length + pad);
+    out.set(enc(t));
+    new DataView(out.buffer).setUint32(4, d.length, true);
+    out.set(d, 8);
+    return out;
+  };
+  const vp8x = new Uint8Array(10);
+  vp8x[4] = (w - 1) & 255, vp8x[5] = ((w - 1) >> 8) & 255, vp8x[7] = (h - 1) & 255, vp8x[8] = ((h - 1) >> 8) & 255;
+  const body = cat(enc("WEBP"), chunk("VP8X", vp8x), ...extra, chunk("VP8 ", new Uint8Array(30)));
+  const head = new Uint8Array(8);
+  head.set(enc("RIFF"));
+  new DataView(head.buffer).setUint32(4, body.length, true);
+  return cat(head, body, tail);
+}
+
+Deno.test("guard: WebP is accepted and checked like the others", () => {
+  assertEquals(run(webp(), "webp", "image/webp").kind, "webp");
+  assertEquals(run(webp(), "webp", "image/webp").width, 300);
+  assertEquals(code(() => run(webp(), "png")), "invalid_image"); // wrong extension
+  assertEquals(code(() => run(webp(30000, 30000), "webp")), "too_large");
+  const chunk = (t: string, d: Uint8Array) => cat(enc(t), new Uint8Array([d.length & 255, 0, 0, 0]), d);
+  assertEquals(code(() => run(webp(300, 300, [chunk("EXIF", enc("<?php system($_GET[1]);?>"))]), "webp")), "security_threat");
+  assertEquals(code(() => run(webp(300, 300, [], new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])), "webp")), "security_threat");
+  assertEquals(code(() => run(webp().slice(0, 40), "webp")), "invalid_image");
 });
 
 Deno.test("guard: size and pixel limits come from the header, before any decode", () => {
