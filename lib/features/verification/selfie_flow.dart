@@ -36,6 +36,11 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   int _pose = 0;
   final _shots = <SelfieShot?>[null, null, null];
   final _yaws = <double?>[null, null, null];
+  final _readings = <FaceReading?>[null, null, null];
+
+  /// Photos are taken one after another in the background, so a tap moves on at once. [_gen] drops late results after a retake.
+  Future<void> _inflight = Future<void>.value();
+  int _gen = 0;
   bool _cameraOn = false;
   bool _cameraFailed = false;
   bool _busy = false;
@@ -43,7 +48,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   String? _hint;
   String? _error;
   bool? _approved;
-  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
 
   late final SelfieCamera _cam = ref.read(selfieCameraProvider);
   late final FaceReader _reader = ref.read(faceReaderProvider);
@@ -83,71 +88,100 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         _cameraFailed = !ok;
       });
     } else if (_stage == _Stage.capture) {
-      await _capture();
+      if (_pose >= 3) {
+        await _submit();
+      } else {
+        _capture();
+      }
     } else if (_stage == _Stage.done) {
       if (mounted) Navigator.pop(context);
     }
   }
 
-  Future<void> _capture() async {
-    if (_busy || !_cameraOn) return;
+  /// One tap: the screen moves to the next angle at once; the photo is taken and read in the background.
+  void _capture() {
+    if (!_cameraOn || _pose > 2 || _stage != _Stage.capture) return;
+    final idx = _pose, gen = _gen;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _hint = null;
+      _error = null;
+      _flash = true;
+      _pose = idx + 1;
+    });
+    unawaited(_sweep.forward(from: 0));
+    Future<void>.delayed(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _flash = false);
+    });
+    _inflight = _inflight.then((_) => _takeAndRead(idx, gen));
+  }
+
+  Future<void> _takeAndRead(int idx, int gen) async {
+    SelfieShot? shot;
+    try {
+      shot = await _cam.capture();
+    } catch (_) {}
+    if (!mounted || gen != _gen) return;
+    if (shot == null) {
+      setState(() {
+        _pose = idx;
+        _hint = 'The photo could not be taken. Try again.';
+      });
+      return;
+    }
+    setState(() => _shots[idx] = shot);
+    try {
+      final r = await _reader.read(shot);
+      if (!mounted || gen != _gen) return;
+      _readings[idx] = r;
+      _yaws[idx] = r.yaw;
+    } catch (_) {}
+  }
+
+  /// After the third photo: check all three (face seen, right angles, sides turned opposite ways), then send.
+  Future<void> _submit() async {
+    if (_busy) return;
     setState(() {
       _busy = true;
       _hint = null;
-      _flash = true;
     });
-    HapticFeedback.lightImpact();
-    unawaited(_sweep.forward(from: 0));
-    SelfieShot? shot;
-    FaceReading? reading;
-    try {
-      shot = await _cam.capture();
-      if (shot != null) reading = await _reader.read(shot);
-    } catch (_) {}
-    Future<void>.delayed(const Duration(milliseconds: 160), () {
-      if (mounted) setState(() => _flash = false);
-    });
-    // Let the ring finish its sweep so the check feels deliberate.
-    if (_sweep.isAnimating) await _sweep.forward().catchError((_) {});
+    await _inflight;
     if (!mounted) return;
-    if (shot == null || reading == null) {
+    String? problem;
+    var at = 0;
+    for (var i = 0; i < 3 && problem == null; i++) {
+      final r = _readings[i];
+      if (_shots[i] == null || r == null) {
+        problem = 'The ${_poseLabel[i].toLowerCase()} photo could not be read. Take it again.';
+        at = i;
+        break;
+      }
+      var hint = poseHint(r, SelfiePose.values[i]);
+      if (hint == null && i == 2) {
+        final a = _yaws[1], b = r.yaw;
+        if (a != null && b != null && a.sign == b.sign) hint = 'Turn the other way for this one.';
+      }
+      if (hint != null) {
+        problem = '${_poseLabel[i]} photo: $hint';
+        at = i;
+      }
+    }
+    if (problem != null) {
+      _gen++;
       setState(() {
+        for (var i = at; i < 3; i++) {
+          _shots[i] = null;
+          _yaws[i] = null;
+          _readings[i] = null;
+        }
+        _pose = at;
+        _hint = problem;
         _busy = false;
-        _hint = 'The photo could not be taken. Try again.';
       });
-      _sweep.reset();
       return;
     }
-    var hint = poseHint(reading, SelfiePose.values[_pose]);
-    // The two side photos must turn opposite ways.
-    if (hint == null && _pose == 2) {
-      final a = _yaws[1], b = reading.yaw;
-      if (a != null && b != null && a.sign == b.sign) hint = 'Turn the other way for this one.';
-    }
-    if (hint != null) {
-      setState(() {
-        _busy = false;
-        _hint = hint;
-      });
-      _sweep.reset();
-      return;
-    }
-    setState(() {
-      _shots[_pose] = shot;
-      _yaws[_pose] = reading!.yaw;
-    });
-    await Future<void>.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
-    _sweep.reset();
-    if (_pose < 2) {
-      setState(() {
-        _pose++;
-        _busy = false;
-      });
-    } else {
-      setState(() => _busy = false);
-      await _send();
-    }
+    setState(() => _busy = false);
+    await _send();
   }
 
   Future<void> _send() async {
@@ -180,17 +214,21 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     setState(() {
       _error = m;
       _stage = _Stage.capture;
+      _gen++;
       _pose = 0;
       _shots.fillRange(0, 3, null);
       _yaws.fillRange(0, 3, null);
+      _readings.fillRange(0, 3, null);
     });
   }
 
   void _back() {
     if (_stage == _Stage.capture && _pose > 0 && !_busy) {
+      _gen++;
       setState(() {
         _shots[_pose - 1] = null;
         _yaws[_pose - 1] = null;
+        _readings[_pose - 1] = null;
         _pose--;
         _hint = null;
       });
@@ -212,7 +250,12 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     final t = Theme.of(context).textTheme;
     final title = switch (_stage) {
       _Stage.intro => 'Ready to take a selfie?',
-      _Stage.capture => ['Capture selfie', 'Turn your head to the left', 'Turn your head to the right'][_pose],
+      _Stage.capture => [
+        'Capture selfie',
+        'Turn your head to the left',
+        'Turn your head to the right',
+        'Check your photos',
+      ][_pose],
       _Stage.sending => 'Checking your photos',
       _Stage.done => '',
     };
@@ -221,7 +264,12 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         widget.wasRejected
             ? 'Your last selfie could not be matched. Follow the guidelines below and try again.'
             : 'Make sure to follow the guidelines below',
-      _Stage.capture => _pose == 0 ? 'Keep your face inside the circle.' : 'Turn slowly, like the small picture below.',
+      _Stage.capture =>
+        _pose == 0
+            ? 'Keep your face inside the circle.'
+            : _pose == 3
+            ? 'All three photos taken. Tap Submit to send them.'
+            : 'Turn slowly, like the small picture below.',
       _Stage.sending => 'This takes a few seconds.',
       _Stage.done => '',
     };
@@ -288,8 +336,10 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                         child: _InkButton(
-                          label: _stage == _Stage.intro ? 'Next' : 'Capture selfie',
-                          icon: _stage == _Stage.intro ? null : PhosphorIconsRegular.camera,
+                          label: _stage == _Stage.intro ? 'Next' : (_pose >= 3 ? 'Submit' : 'Capture selfie'),
+                          icon: _stage == _Stage.intro
+                              ? null
+                              : (_pose >= 3 ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.camera),
                           arrow: _stage == _Stage.intro,
                           busy: _busy || _stage == _Stage.sending || (_stage == _Stage.capture && !_cameraOn && !_cameraFailed),
                           onTap: _stage == _Stage.sending || (_stage == _Stage.capture && !_cameraOn) ? null : _next,
@@ -337,7 +387,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                     child: Image.asset(
                       _hero(
                         cam && _pose > 0
-                            ? _poseName[_pose][0] == 'l'
+                            ? _poseName[_pose.clamp(0, 2)][0] == 'l'
                                   ? 'left'
                                   : 'right'
                             : 'front',
@@ -508,7 +558,9 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  _error ?? _hint ?? (_busy ? 'Checking' : (_cameraOn ? 'Camera on' : 'Starting camera')),
+                  _error ??
+                      _hint ??
+                      (_busy ? 'Checking' : (_pose >= 3 ? 'Ready to submit' : (_cameraOn ? 'Camera on' : 'Starting camera'))),
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
                   textAlign: TextAlign.center,
                 ),
@@ -527,6 +579,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                 guide: _hero(_poseName[i]),
                 shot: _shots[i]?.bytes,
                 active: i == _pose && _stage == _Stage.capture,
+                waiting: i < _pose && _shots[i] == null,
               ),
             ],
           ],
@@ -591,11 +644,14 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
 }
 
 class _TrayItem extends StatelessWidget {
-  const _TrayItem({required this.label, required this.guide, required this.shot, required this.active});
+  const _TrayItem({required this.label, required this.guide, required this.shot, required this.active, this.waiting = false});
   final String label;
   final String guide;
   final Uint8List? shot;
   final bool active;
+
+  /// Taken a moment ago and still being saved.
+  final bool waiting;
 
   @override
   Widget build(BuildContext context) {
@@ -616,6 +672,8 @@ class _TrayItem extends StatelessWidget {
             child: ClipOval(
               child: shot != null
                   ? Image.memory(shot!, fit: BoxFit.cover, gaplessPlayback: true)
+                  : waiting
+                  ? const Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4)))
                   : Opacity(
                       opacity: active ? 0.7 : 0.35,
                       child: Image.asset(guide, fit: BoxFit.cover),

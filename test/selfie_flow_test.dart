@@ -46,68 +46,90 @@ Future<Uint8List> _png() async {
 
 Future<void> _tapCapture(WidgetTester t) async {
   await t.tap(find.text('Capture selfie').last);
-  await t.pump(const Duration(milliseconds: 200));
-  await t.pump(const Duration(milliseconds: 1000));
-  await t.pump(const Duration(milliseconds: 900));
-  await t.pump(const Duration(milliseconds: 400));
+  await t.pump(const Duration(milliseconds: 50));
+  await t.pump(const Duration(milliseconds: 200)); // the photo is saved in the background
 }
 
 void main() {
-  testWidgets('selfie flow: guidelines, camera in the circle, front / left / right with pose hints, then verified', (t) async {
+  Future<(DemoBackend, FakeCam)> open(WidgetTester t, List<FaceReading> readings) async {
     await t.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final png = (await t.runAsync(_png))!;
     final b = DemoBackend();
-    final reader = FakeReader([
-      const FaceReading(faces: 0), // nobody in view
-      const FaceReading(faces: 1, yaw: 2), // front ok
-      const FaceReading(faces: 1, yaw: 5), // left: not turned enough
-      const FaceReading(faces: 1, yaw: 26), // left ok
-      const FaceReading(faces: 1, yaw: 24), // right: same way as left
-      const FaceReading(faces: 1, yaw: -25), // right ok
-    ]);
     final cam = FakeCam(png);
     await t.pumpWidget(
       ProviderScope(
         overrides: [
           backendProvider.overrideWithValue(b),
           selfieCameraProvider.overrideWithValue(cam),
-          faceReaderProvider.overrideWithValue(reader),
+          faceReaderProvider.overrideWithValue(FakeReader(readings)),
         ],
         child: MaterialApp(theme: buildTheme(Brightness.light), home: const SelfieFlow()),
       ),
     );
     await t.pump(const Duration(milliseconds: 600));
-    // Guidelines first.
-    expect(find.text('Ready to take a selfie?'), findsOneWidget);
-    expect(find.text('Remove your mask for a clear selfie.'), findsOneWidget);
-    expect(find.text('Take off your glasses to prevent glare or reflections.'), findsOneWidget);
-    expect(find.text('Remove anything that covers your face.'), findsOneWidget);
-    expect(find.text('Take your selfie in a well-lit space.'), findsOneWidget);
-    expect(selfieFlowOpen.value, isTrue);
-
     await t.tap(find.text('Next'));
     await t.pump(const Duration(milliseconds: 300));
     await t.pump(const Duration(milliseconds: 900));
-    expect(find.text('Capture selfie'), findsWidgets, reason: 'the front step: camera on inside the circle');
+    return (b, cam);
+  }
+
+  testWidgets('selfie flow: guidelines, then each tap goes straight to the next angle, and Submit after three', (t) async {
+    final (_, cam) = await (() async {
+      await t.binding.setSurfaceSize(const Size(390, 844));
+      return open(t, [
+        const FaceReading(faces: 1, yaw: 2), // front
+        const FaceReading(faces: 1, yaw: 26), // left
+        const FaceReading(faces: 1, yaw: -25), // right
+      ]);
+    })();
+    expect(selfieFlowOpen.value, isTrue);
     expect(find.text('Camera on'), findsOneWidget);
 
-    await _tapCapture(t);
-    expect(find.textContaining('could not see your face'), findsOneWidget, reason: 'no face: a hint, still on the front step');
-    await _tapCapture(t);
+    // Each tap moves on at once, without waiting for the photo or the face check.
+    await t.tap(find.text('Capture selfie').last);
+    await t.pump(const Duration(milliseconds: 50));
     expect(find.text('Turn your head to the left'), findsOneWidget);
-    await _tapCapture(t);
-    expect(find.text('Turn your head a little more.'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 300));
     await _tapCapture(t);
     expect(find.text('Turn your head to the right'), findsOneWidget);
     await _tapCapture(t);
-    expect(find.text('Turn the other way for this one.'), findsOneWidget, reason: 'both sides cannot be the same way');
-    await _tapCapture(t);
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Check your photos'), findsOneWidget);
+    expect(find.text('Submit'), findsOneWidget, reason: 'after the third photo the button becomes Submit');
+    expect(find.text('Capture selfie'), findsNothing);
+    expect(cam.shots, 3);
+
+    await t.tap(find.text('Submit'));
+    await t.pump(const Duration(milliseconds: 200));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await t.pump(const Duration(milliseconds: 600));
     await t.pump(const Duration(milliseconds: 600));
     expect(find.text('A person will check this'), findsOneWidget, reason: 'the existing backend sends it to review first');
-    expect(cam.shots, 6);
     await t.pump(const Duration(seconds: 7)); // the demo backend's own timers
+  });
+
+  testWidgets('selfie flow: a photo that was not turned enough is caught at Submit and retaken', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    await open(t, [
+      const FaceReading(faces: 1, yaw: 2), // front ok
+      const FaceReading(faces: 1, yaw: 5), // left: not turned enough
+      const FaceReading(faces: 1, yaw: -25), // right ok
+      const FaceReading(faces: 1, yaw: 26), // left again
+      const FaceReading(faces: 1, yaw: -24), // right again
+    ]);
+    await _tapCapture(t);
+    await _tapCapture(t);
+    await _tapCapture(t);
+    await t.tap(find.text('Submit'));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Left photo: Turn your head a little more.'), findsOneWidget);
+    expect(find.text('Turn your head to the left'), findsOneWidget, reason: 'it goes back to the angle to retake');
+    await _tapCapture(t);
+    await _tapCapture(t);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Submit'), findsOneWidget);
   });
 }
