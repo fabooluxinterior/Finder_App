@@ -184,39 +184,6 @@ class MediaItem {
   final String url;
 }
 
-/// One upload attempt in the photo safety history. Labels are the safety scores only (never antivirus output).
-class UploadAuditRow {
-  const UploadAuditRow({
-    required this.id,
-    required this.userId,
-    required this.name,
-    required this.kind,
-    required this.outcome,
-    required this.reason,
-    required this.scan,
-    required this.labels,
-    required this.createdAt,
-  });
-  final int id;
-  final String userId;
-  final String name;
-  final String kind;
-
-  /// approved, pending, held, rejected or malware.
-  final String outcome;
-  final String? reason;
-  final String? scan;
-  final Map<String, dynamic> labels;
-  final DateTime createdAt;
-}
-
-class UploadStat {
-  const UploadStat(this.outcome, this.last24h, this.total);
-  final String outcome;
-  final int last24h;
-  final int total;
-}
-
 class VerificationQueueItem {
   const VerificationQueueItem({
     required this.requestId,
@@ -226,21 +193,13 @@ class VerificationQueueItem {
     required this.submittedAt,
     this.selfieUrl,
     this.profileUrl,
-    this.leftUrl,
-    this.rightUrl,
-    this.poseOk,
   });
   final String requestId;
   final String userId;
   final String name;
   final String pose;
   final String? selfieUrl;
-  final String? leftUrl;
-  final String? rightUrl;
   final String? profileUrl;
-
-  /// The phone's own face check passed for all three photos (null for older single-selfie requests).
-  final bool? poseOk;
   final DateTime submittedAt;
 }
 

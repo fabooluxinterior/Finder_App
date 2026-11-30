@@ -33,8 +33,6 @@ android {
     // `demo`: offline sample data (built with --dart-define=DEMO=true) and the
     // assets/demo/ portraits. `prod`: the real app; demo code and assets are
     // excluded. Both can be installed side by side.
-    // Screenshots stay blocked unless the build sets ALLOW_SCREENSHOTS=true (test builds only).
-    val allowScreenshots = if (System.getenv("ALLOW_SCREENSHOTS") == "true") "true" else "false"
     flavorDimensions += "mode"
     productFlavors {
         create("demo") {
@@ -42,12 +40,10 @@ android {
             applicationIdSuffix = ".demo"
             versionNameSuffix = "-demo"
             manifestPlaceholders["appName"] = "Vouby Demo"
-            manifestPlaceholders["allowScreenshots"] = allowScreenshots
         }
         create("prod") {
             dimension = "mode"
             manifestPlaceholders["appName"] = "Vouby"
-            manifestPlaceholders["allowScreenshots"] = allowScreenshots
         }
     }
 

@@ -41,7 +41,7 @@ Future<DemoBackend> _newUser() async {
     }),
   );
   for (var i = 0; i < 4; i++) {
-    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/jpeg');
+    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/webp');
   }
   return b;
 }

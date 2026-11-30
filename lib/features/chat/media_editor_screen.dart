@@ -60,7 +60,6 @@ class MediaEditorScreen extends StatefulWidget {
 class _MediaEditorScreenState extends State<MediaEditorScreen> {
   ui.Image? _image;
   var _tool = _Tool.none;
-  List<_Stroke> _drawSnapshot = const [];
   Color _color = Colors.white;
   final _strokes = <_Stroke>[];
   final _caption = TextEditingController();
@@ -99,30 +98,6 @@ class _MediaEditorScreenState extends State<MediaEditorScreen> {
     _crop.dispose();
     super.dispose();
   }
-
-  // ------------------------------------------------------ tool: cancel / done ----
-  void _startDraw() => setState(() {
-    _drawSnapshot = [for (final st in _strokes) _Stroke(st.color, st.width)..points.addAll(st.points)];
-    _tool = _Tool.draw;
-  });
-
-  /// Keep what was drawn and go back to the picture.
-  void _doneDraw() => setState(() {
-    _current = null;
-    _tool = _Tool.none;
-  });
-
-  /// Leave the current tool without changing the picture (a drawing made in this visit is thrown away).
-  void _cancelTool() => setState(() {
-    if (_tool == _Tool.draw) {
-      _strokes
-        ..clear()
-        ..addAll(_drawSnapshot);
-      _current = null;
-    }
-    _crop.value = const Rect.fromLTWH(0.05, 0.05, 0.9, 0.9);
-    _tool = _Tool.none;
-  });
 
   // ---------------------------------------------------------------- crop ----
   Future<void> _applyCrop() async {
@@ -237,252 +212,219 @@ class _MediaEditorScreenState extends State<MediaEditorScreen> {
         ),
       );
     }
-    return PopScope(
-      // The phone's back button leaves crop / pencil first; only the cross at the top closes the editor.
-      canPop: _tool == _Tool.none,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _tool != _Tool.none) _cancelTool();
-      },
-      child: Scaffold(
-        backgroundColor: bg,
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    tooltip: 'Cancel',
+                    icon: const Icon(Icons.close, color: Colors.white),
+                  ),
+                  const Spacer(),
+                  _ToolButton(
+                    icon: Icons.crop,
+                    label: 'Crop',
+                    on: _tool == _Tool.crop,
+                    onTap: () => setState(() => _tool = _tool == _Tool.crop ? _Tool.none : _Tool.crop),
+                  ),
+                  _ToolButton(
+                    icon: Icons.edit,
+                    label: 'Pencil',
+                    on: _tool == _Tool.draw,
+                    onTap: () => setState(() => _tool = _tool == _Tool.draw ? _Tool.none : _Tool.draw),
+                  ),
+                  IconButton(
+                    onPressed: _strokes.isEmpty ? null : _undo,
+                    tooltip: 'Undo',
+                    icon: Icon(Icons.undo, color: _strokes.isEmpty ? Colors.white30 : Colors.white),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _image == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : LayoutBuilder(
+                      builder: (context, box) {
+                        // The picture, fitted inside the free space.
+                        var w = box.maxWidth, h = w / _aspect;
+                        if (h > box.maxHeight) {
+                          h = box.maxHeight;
+                          w = h * _aspect;
+                        }
+                        final size = Size(w, h);
+                        return Center(
+                          child: SizedBox(
+                            width: w,
+                            height: h,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onPanStart: _tool == _Tool.draw
+                                  ? (d) => setState(() {
+                                      _current = _Stroke(_color, 0.012)..points.add(_frac(d.localPosition, size));
+                                      _strokes.add(_current!);
+                                    })
+                                  : null,
+                              onPanUpdate: _tool == _Tool.draw
+                                  ? (d) => setState(() => _current?.points.add(_frac(d.localPosition, size)))
+                                  : null,
+                              onPanEnd: _tool == _Tool.draw ? (_) => _current = null : null,
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  RepaintBoundary(
+                                    child: Stack(
+                                      fit: StackFit.expand,
+                                      children: [
+                                        RawImage(image: _image, fit: BoxFit.fill),
+                                        CustomPaint(painter: _OverlayPainter(this)),
+                                      ],
+                                    ),
+                                  ),
+                                  if (_tool == _Tool.crop)
+                                    ValueListenableBuilder<Rect>(
+                                      valueListenable: _crop,
+                                      builder: (_, r, _) => _CropOverlay(rect: r, size: size, onChanged: (n) => _crop.value = n),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            if (_tool == _Tool.draw)
+              SizedBox(
+                height: 44,
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      tooltip: 'Cancel',
-                      icon: const Icon(Icons.close, color: Colors.white),
-                    ),
-                    const Spacer(),
-                    _ToolButton(
-                      icon: Icons.crop,
-                      label: 'Crop',
-                      on: _tool == _Tool.crop,
-                      onTap: () => _tool == _Tool.crop ? _cancelTool() : setState(() => _tool = _Tool.crop),
-                    ),
-                    _ToolButton(
-                      icon: Icons.edit,
-                      label: 'Pencil',
-                      on: _tool == _Tool.draw,
-                      onTap: () => _tool == _Tool.draw ? _doneDraw() : _startDraw(),
-                    ),
-                    IconButton(
-                      onPressed: _strokes.isEmpty ? null : _undo,
-                      tooltip: 'Undo',
-                      icon: Icon(Icons.undo, color: _strokes.isEmpty ? Colors.white30 : Colors.white),
-                    ),
+                    for (final col in _palette)
+                      GestureDetector(
+                        onTap: () => setState(() => _color = col),
+                        child: Container(
+                          width: 28,
+                          height: 28,
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          decoration: BoxDecoration(
+                            color: col,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _color == col ? Colors.white : Colors.white24,
+                              width: _color == col ? 3 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
-              Expanded(
-                child: _image == null
-                    ? const Center(child: CircularProgressIndicator())
-                    : LayoutBuilder(
-                        builder: (context, box) {
-                          // The picture, fitted inside the free space.
-                          var w = box.maxWidth, h = w / _aspect;
-                          if (h > box.maxHeight) {
-                            h = box.maxHeight;
-                            w = h * _aspect;
-                          }
-                          final size = Size(w, h);
-                          return Center(
-                            child: SizedBox(
-                              width: w,
-                              height: h,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onPanStart: _tool == _Tool.draw
-                                    ? (d) => setState(() {
-                                        _current = _Stroke(_color, 0.012)..points.add(_frac(d.localPosition, size));
-                                        _strokes.add(_current!);
-                                      })
-                                    : null,
-                                onPanUpdate: _tool == _Tool.draw
-                                    ? (d) => setState(() => _current?.points.add(_frac(d.localPosition, size)))
-                                    : null,
-                                onPanEnd: _tool == _Tool.draw ? (_) => _current = null : null,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    RepaintBoundary(
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          RawImage(image: _image, fit: BoxFit.fill),
-                                          CustomPaint(painter: _OverlayPainter(this)),
-                                        ],
-                                      ),
+            if (_tool != _Tool.crop)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: TextField(
+                  controller: _caption,
+                  minLines: 1,
+                  maxLines: 3,
+                  maxLength: 700,
+                  textCapitalization: TextCapitalization.sentences,
+                  style: const TextStyle(color: Colors.white),
+                  cursorColor: Colors.white,
+                  decoration: InputDecoration(
+                    hintText: 'Add a caption…',
+                    hintStyle: const TextStyle(color: Colors.white54),
+                    counterText: '',
+                    filled: true,
+                    fillColor: Colors.white12,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+              child: _tool == _Tool.crop
+                  ? Row(
+                      children: [
+                        TextButton(
+                          onPressed: () => setState(() => _tool = _Tool.none),
+                          child: const Text('Cancel crop', style: TextStyle(color: Colors.white)),
+                        ),
+                        const Spacer(),
+                        FilledButton(onPressed: _applyCrop, child: const Text('Apply crop')),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: widget.positionLabel == null
+                                ? null
+                                : Text(widget.positionLabel!, style: const TextStyle(color: Colors.white70, fontSize: 14)),
+                          ),
+                        ),
+                        if (widget.allowOnce)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 10),
+                            child: Semantics(
+                              button: true,
+                              toggled: _once,
+                              label: 'View once',
+                              child: Tooltip(
+                                message: 'View once',
+                                child: InkResponse(
+                                  onTap: () => setState(() => _once = !_once),
+                                  radius: 26,
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    alignment: Alignment.center,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: _once ? Colors.white24 : Colors.transparent,
                                     ),
-                                    if (_tool == _Tool.crop)
-                                      ValueListenableBuilder<Rect>(
-                                        valueListenable: _crop,
-                                        builder: (_, r, _) =>
-                                            _CropOverlay(rect: r, size: size, onChanged: (n) => _crop.value = n),
-                                      ),
-                                  ],
+                                    child: ViewOnceIcon(size: 28, color: Colors.white, filled: _once),
+                                  ),
                                 ),
                               ),
                             ),
-                          );
-                        },
-                      ),
-              ),
-              if (_tool == _Tool.draw)
-                SizedBox(
-                  height: 44,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      for (final col in _palette)
+                          ),
                         GestureDetector(
-                          onTap: () => setState(() => _color = col),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            decoration: BoxDecoration(
-                              color: col,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: _color == col ? Colors.white : Colors.white24,
-                                width: _color == col ? 3 : 1,
+                          onLongPress: widget.allowSchedule ? () => _send(later: true) : null,
+                          child: Tooltip(
+                            message: widget.allowSchedule ? 'Send (hold to send later)' : 'Send',
+                            child: Material(
+                              color: const Color(0xFFFF5A3D),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: _busy ? null : _send,
+                                child: SizedBox(
+                                  width: 56,
+                                  height: 56,
+                                  child: _busy
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(16),
+                                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                        )
+                                      : const Icon(PhosphorIconsFill.paperPlaneTilt, color: Colors.white),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                    ],
-                  ),
-                ),
-              if (_tool == _Tool.none)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                  child: TextField(
-                    controller: _caption,
-                    minLines: 1,
-                    maxLines: 3,
-                    maxLength: 700,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: const TextStyle(color: Colors.white),
-                    cursorColor: Colors.white,
-                    decoration: InputDecoration(
-                      hintText: 'Add a caption…',
-                      hintStyle: const TextStyle(color: Colors.white54),
-                      counterText: '',
-                      filled: true,
-                      fillColor: Colors.white12,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: BorderSide.none),
+                      ],
                     ),
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                child: _tool != _Tool.none
-                    ? Row(
-                        children: [
-                          OutlinedButton(
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.white,
-                              side: const BorderSide(color: Colors.white38),
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(horizontal: 22),
-                              shape: const StadiumBorder(),
-                            ),
-                            onPressed: _cancelTool,
-                            child: const Text('Cancel', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                          ),
-                          Expanded(
-                            child: Center(
-                              child: Text(
-                                _tool == _Tool.crop ? 'Crop' : 'Draw',
-                                style: const TextStyle(color: Colors.white70, fontSize: 15, fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ),
-                          FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFFFF5A3D),
-                              foregroundColor: Colors.white,
-                              minimumSize: const Size(0, 48),
-                              padding: const EdgeInsets.symmetric(horizontal: 22),
-                              shape: const StadiumBorder(),
-                            ),
-                            onPressed: _tool == _Tool.crop ? _applyCrop : _doneDraw,
-                            icon: const Icon(Icons.check_rounded, size: 20),
-                            label: const Text('Done', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                          ),
-                        ],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: widget.positionLabel == null
-                                  ? null
-                                  : Text(widget.positionLabel!, style: const TextStyle(color: Colors.white70, fontSize: 14)),
-                            ),
-                          ),
-                          if (widget.allowOnce)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 10),
-                              child: Semantics(
-                                button: true,
-                                toggled: _once,
-                                label: 'View once',
-                                child: Tooltip(
-                                  message: 'View once',
-                                  child: InkResponse(
-                                    onTap: () => setState(() => _once = !_once),
-                                    radius: 26,
-                                    child: Container(
-                                      width: 44,
-                                      height: 44,
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: _once ? Colors.white24 : Colors.transparent,
-                                      ),
-                                      child: ViewOnceIcon(size: 28, color: Colors.white, filled: _once),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          GestureDetector(
-                            onLongPress: widget.allowSchedule ? () => _send(later: true) : null,
-                            child: Tooltip(
-                              message: widget.allowSchedule ? 'Send (hold to send later)' : 'Send',
-                              child: Material(
-                                color: const Color(0xFFFF5A3D),
-                                shape: const CircleBorder(),
-                                child: InkWell(
-                                  customBorder: const CircleBorder(),
-                                  onTap: _busy ? null : _send,
-                                  child: SizedBox(
-                                    width: 56,
-                                    height: 56,
-                                    child: _busy
-                                        ? const Padding(
-                                            padding: EdgeInsets.all(16),
-                                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                                          )
-                                        : const Icon(PhosphorIconsFill.paperPlaneTilt, color: Colors.white),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

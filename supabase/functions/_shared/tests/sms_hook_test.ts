@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { explainMsg91, indianMobile, maskNumber, sendMsg91Otp, sendMsg91OtpDetailed, verifyHookSignature } from "../sms_hook.ts";
+import { indianMobile, maskNumber, sendMsg91Otp, verifyHookSignature } from "../sms_hook.ts";
 
 const raw = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(24)));
 const secret = "v1,whsec_" + btoa(String.fromCharCode(...raw));
@@ -76,21 +76,4 @@ Deno.test("sms hook: the MSG91 request, and failures never leak the key or the c
     "failed",
   );
   assertEquals(await sendMsg91Otp("919188774739", "12", env, ok), "refused", "not a valid code");
-});
-
-Deno.test("sms hook: a refusal is explained in plain words without secrets", async () => {
-  assertEquals(explainMsg91(401, "AuthenticationFailure"), "MSG91 auth key is wrong or missing");
-  assert(explainMsg91(200, "Template is not approved by DLT").includes("DLT"));
-  assertEquals(explainMsg91(200, "Insufficient balance"), "MSG91 balance is too low");
-  assertEquals(explainMsg91(500, "x"), "MSG91 refused (HTTP 500)");
-  const env = (k: string) => (k === "MSG91_AUTHKEY" ? "secretkey" : "tpl");
-  const d = await sendMsg91OtpDetailed(
-    "919188774739",
-    "123456",
-    env,
-    async () => new Response(JSON.stringify({ type: "error", message: "DLT template mismatch" }), { status: 200 }),
-  );
-  assertEquals(d.result, "failed");
-  assert(d.reason?.includes("DLT"));
-  assert(!JSON.stringify(d).includes("secretkey") && !JSON.stringify(d).includes("123456"));
 });

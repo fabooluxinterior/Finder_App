@@ -42,14 +42,6 @@ abstract class AdminApi {
   Future<List<MediaItem>> pendingMedia();
   Future<void> reviewMedia(String id, {required bool approve});
   Future<List<VerificationQueueItem>> verificationQueue();
-
-  /// Photo safety history (every upload attempt) and counts. [outcome] null = all.
-  Future<List<UploadAuditRow>> uploadAudit({String? outcome});
-  Future<List<UploadStat>> uploadStats();
-
-  /// Automatic approval of the three-photo selfie check: on/off and the share still sent to a person.
-  Future<({bool auto, int spotCheckPercent, bool profilePhotosAuto})> verificationSettings();
-  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent, required bool profilePhotosAuto});
   Future<void> reviewVerification(String requestId, {required bool approve});
   Map<String, String> get mediaHeaders;
 
@@ -511,33 +503,6 @@ class SupabaseAdminApi extends AdminApi {
   Map<String, String> get mediaHeaders => {'Authorization': 'Bearer ${_db.auth.currentSession?.accessToken ?? ''}'};
 
   @override
-  Future<List<UploadAuditRow>> uploadAudit({String? outcome}) => _guard(() async {
-    final rows = (await _db.rpc('mod_upload_audit', params: {'p_outcome': outcome, 'p_limit': 200}) as List).cast<Map>();
-    return [
-      for (final r in rows)
-        UploadAuditRow(
-          id: (r['id'] as num).toInt(),
-          userId: r['user_id'] as String,
-          name: (r['full_name'] as String?) ?? '',
-          kind: r['kind'] as String,
-          outcome: r['outcome'] as String,
-          reason: r['reason'] as String?,
-          scan: r['scan'] as String?,
-          labels: ((r['labels'] as Map?) ?? const {}).cast<String, dynamic>(),
-          createdAt: DateTime.parse(r['created_at'] as String),
-        ),
-    ];
-  });
-
-  @override
-  Future<List<UploadStat>> uploadStats() => _guard(() async {
-    final rows = (await _db.rpc('mod_upload_stats') as List).cast<Map>();
-    return [
-      for (final r in rows) UploadStat(r['outcome'] as String, (r['last_24h'] as num).toInt(), (r['total'] as num).toInt()),
-    ];
-  });
-
-  @override
   Future<List<MediaItem>> pendingMedia() => _guard(() async {
     final rows = (await _db.rpc('mod_pending_media') as List).cast<Map>();
     return [
@@ -557,7 +522,7 @@ class SupabaseAdminApi extends AdminApi {
 
   @override
   Future<List<VerificationQueueItem>> verificationQueue() => _guard(() async {
-    final rows = (await _db.rpc('mod_verification_queue_v2') as List).cast<Map>();
+    final rows = (await _db.rpc('mod_verification_queue') as List).cast<Map>();
     return [
       for (final r in rows)
         VerificationQueueItem(
@@ -565,9 +530,6 @@ class SupabaseAdminApi extends AdminApi {
           userId: r['user_id'] as String,
           name: r['full_name'] as String,
           pose: r['pose'] as String,
-          poseOk: r['pose_ok'] as bool?,
-          leftUrl: r['left_media'] == null ? null : _media(r['left_media'] as String),
-          rightUrl: r['right_media'] == null ? null : _media(r['right_media'] as String),
           selfieUrl: r['selfie_media'] == null ? null : _media(r['selfie_media'] as String),
           profileUrl: r['profile_media'] == null ? null : _media(r['profile_media'] as String),
           submittedAt: DateTime.parse(r['submitted_at'] as String).toLocal(),
@@ -578,24 +540,4 @@ class SupabaseAdminApi extends AdminApi {
   @override
   Future<void> reviewVerification(String requestId, {required bool approve}) =>
       _guard(() => _db.rpc('mod_review_verification', params: {'p_request': requestId, 'p_approve': approve}));
-
-  @override
-  Future<({bool auto, int spotCheckPercent, bool profilePhotosAuto})> verificationSettings() => _guard(() async {
-    final rows = (await _db.rpc('verification_settings_get') as List).cast<Map>();
-    if (rows.isEmpty) return (auto: false, spotCheckPercent: 25, profilePhotosAuto: true);
-    return (
-      auto: rows.first['auto_approve'] as bool,
-      spotCheckPercent: (rows.first['spot_check_percent'] as num).toInt(),
-      profilePhotosAuto: rows.first['profile_photos_auto'] as bool? ?? true,
-    );
-  });
-
-  @override
-  Future<void> setVerificationSettings({required bool auto, required int spotCheckPercent, required bool profilePhotosAuto}) =>
-      _guard(
-        () => _db.rpc(
-          'admin_set_verification_settings',
-          params: {'p_auto': auto, 'p_percent': spotCheckPercent, 'p_profile_auto': profilePhotosAuto},
-        ),
-      );
 }

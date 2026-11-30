@@ -40,10 +40,7 @@ Deno.serve((req) =>
       if (role === "moderator" || role === "admin") {
         allowed = true;
         await admin.from("access_audit_log").insert({
-          actor_id: user.id,
-          action: "view_media",
-          target_type: "media",
-          target_id: id,
+          actor_id: user.id, action: "view_media", target_type: "media", target_id: id,
         });
       }
     }
@@ -65,7 +62,6 @@ Deno.serve((req) =>
         // Authorization header, which a plain <img> embed can't send.
         "Cross-Origin-Resource-Policy": "cross-origin",
         "Content-Type": "image/webp",
-        "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline",
         "Cache-Control": "private, max-age=300, no-transform",
         "Content-Security-Policy": "default-src 'none'; sandbox",

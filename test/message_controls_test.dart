@@ -34,7 +34,7 @@ Future<(DemoBackend, String)> _chat() async {
     }),
   );
   for (var i = 0; i < 4; i++) {
-    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/jpeg');
+    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/webp');
   }
   await b.completeOnboarding();
   return (b, (await b.connections()).first.profile.id);

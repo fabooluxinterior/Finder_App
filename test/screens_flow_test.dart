@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/backend.dart';
@@ -47,7 +46,7 @@ Future<(DemoBackend, List<Connection>)> _world() async {
     }),
   );
   for (var i = 0; i < 4; i++) {
-    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/jpeg');
+    await b.uploadPhoto(_bytes(1000 + i), mime: 'image/webp');
   }
   await b.completeOnboarding();
   final reqs = (await b.incomingRequests()).requests;
@@ -66,34 +65,8 @@ Future<void> _settle(WidgetTester t, [int ms = 600]) async {
   await t.pump(const Duration(milliseconds: 300));
 }
 
-Future<Uint8List> _pngBytes() async {
-  final rec = ui.PictureRecorder();
-  Canvas(rec).drawRect(const Rect.fromLTWH(0, 0, 40, 50), Paint()..color = Colors.teal);
-  final img = await rec.endRecording().toImage(40, 50);
-  return (await img.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List();
-}
-
 void main() {
   setUp(() => TestWidgetsFlutterBinding.ensureInitialized());
-
-  testWidgets('Chat: a photo fills its bubble (no border, no padding); a caption sits in a band under it', (t) async {
-    await t.binding.setSurfaceSize(const Size(400, 900));
-    addTearDown(() => t.binding.setSurfaceSize(null));
-    final (b, all) = (await t.runAsync(_world))!;
-    final peer = all.firstWhere((c) => c.hasChat).profile;
-    final png = (await t.runAsync(_pngBytes))!;
-    await t.runAsync(() async {
-      await b.sendImage(peer.id, png, width: 40, height: 50);
-      await b.sendImage(peer.id, png, width: 40, height: 50, caption: 'Sunset at Kovalam');
-    });
-    await t.pumpWidget(_app(b, ChatScreen(peer: peer)));
-    await _settle(t, 800);
-    expect(find.text('Sunset at Kovalam'), findsOneWidget, reason: 'the caption is shown with the photo');
-    final photos = find.byType(Image);
-    expect(photos, findsWidgets);
-    final bubbleW = t.getSize(find.ancestor(of: photos.first, matching: find.byType(Container)).first).width;
-    expect(bubbleW, closeTo(t.getSize(photos.first).width, 0.5), reason: 'the picture runs edge to edge in its bubble');
-  });
 
   testWidgets('You: People and Blocked open their screens; no duplicate followers cards, settings icon or Bio card', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 1000));

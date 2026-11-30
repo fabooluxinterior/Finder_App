@@ -79,16 +79,6 @@ abstract class FinderBackend {
   Future<VerificationStart> startVerification();
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg);
 
-  /// The guided check: three live photos (front, head turned left, head turned right). [poseOk] says the phone's own
-  /// face check found the right pose in each. The server may approve at once or send them to a person.
-  Future<void> submitVerificationSelfies(
-    String requestId, {
-    required Uint8List front,
-    required Uint8List left,
-    required Uint8List right,
-    required bool poseOk,
-  });
-
   Future<PublicProfile?> myProfile();
   Future<PrivateProfile> myPrivateProfile();
 

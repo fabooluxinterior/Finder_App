@@ -247,29 +247,4 @@ void main() {
     expect(friendlyAuthMessage('mfa_verification_failed', 'x'), contains('30 seconds'));
     expect(friendlyAuthMessage('something_else', 'Original'), 'Original');
   });
-
-  test('verification: three photos are shown and automatic approval can be switched and tuned', () async {
-    final api = DemoAdminApi();
-    expect(await api.verificationSettings(), (auto: false, spotCheckPercent: 25, profilePhotosAuto: true));
-    await api.setVerificationSettings(auto: true, spotCheckPercent: 40, profilePhotosAuto: false);
-    expect(await api.verificationSettings(), (auto: true, spotCheckPercent: 40, profilePhotosAuto: false));
-    await expectLater(
-      api.setVerificationSettings(auto: true, spotCheckPercent: 150, profilePhotosAuto: true),
-      throwsA(isA<AdminException>()),
-    );
-    final q = await api.verificationQueue();
-    expect(q, isNotEmpty);
-  });
-
-  test('photo safety: history by outcome and counts, malware alerts listed', () async {
-    final api = DemoAdminApi();
-    final all = await api.uploadAudit();
-    expect(all.map((r) => r.outcome).toSet(), containsAll(['approved', 'pending', 'rejected', 'malware']));
-    final malware = await api.uploadAudit(outcome: 'malware');
-    expect(malware, hasLength(1));
-    expect(malware.single.reason, 'security_threat');
-    expect(malware.single.labels, isEmpty, reason: 'no scanner output is ever shown');
-    final stats = await api.uploadStats();
-    expect(stats.firstWhere((s) => s.outcome == 'rejected').total, 1);
-  });
 }

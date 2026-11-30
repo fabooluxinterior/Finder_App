@@ -10,7 +10,6 @@ import 'package:uuid/uuid.dart';
 
 import '../core/config.dart';
 import '../core/errors.dart';
-import '../core/upload_messages.dart';
 import '../core/sanitizer.dart';
 import '../models/access.dart';
 import '../models/follow_request.dart';
@@ -467,23 +466,8 @@ class DemoBackend implements FinderBackend {
   @override
   Future<ImageUploadStatus> uploadPhoto(Uint8List bytes, {required String mime, String? replaces}) async {
     await _latency();
-    // Same rules as the server: JPG, PNG or WebP, 5 MB, and the antivirus test string is a threat.
-    if (mime != 'image/jpeg' && mime != 'image/png' && mime != 'image/webp') {
-      throw AppException(
-        AppErrorCode.imageRejected,
-        UploadRejection.unsupportedFormat.message,
-        reason: UploadRejection.unsupportedFormat,
-      );
-    }
-    if (bytes.lengthInBytes > UploadRules.maxBytes) {
-      throw AppException(AppErrorCode.imageRejected, UploadRejection.tooLarge.message, reason: UploadRejection.tooLarge);
-    }
-    if (String.fromCharCodes(bytes).contains('EICAR-STANDARD-ANTIVIRUS-TEST-FILE')) {
-      throw AppException(
-        AppErrorCode.imageRejected,
-        UploadRejection.securityThreat.message,
-        reason: UploadRejection.securityThreat,
-      );
+    if (bytes.lengthInBytes > 100 * 1024) {
+      throw const AppException(AppErrorCode.imageRejected, 'Photos must be optimised below 100 KB before upload.');
     }
     final slot = PhotoSlot(mediaId: _uuid.v4(), url: MemoryImages.put(bytes));
     final i = replaces == null ? -1 : _photos.indexWhere((p) => p.mediaId == replaces);
@@ -1841,22 +1825,6 @@ class DemoBackend implements FinderBackend {
       throw const AppException(AppErrorCode.verificationPending, 'Your verification is being reviewed.');
     }
     return VerificationStart(requestId: _uuid.v4(), pose: _poses[_rand.nextInt(_poses.length)]);
-  }
-
-  @override
-  Future<void> submitVerificationSelfies(
-    String requestId, {
-    required Uint8List front,
-    required Uint8List left,
-    required Uint8List right,
-    required bool poseOk,
-  }) async {
-    await submitVerificationSelfie(requestId, front);
-    // The demo has no staff: the check "approves automatically" right away so the flow can be seen end to end.
-    _verification = VerificationStatus.approved;
-    _me = _me?.copyWith(isVerified: true);
-    _persist();
-    _social.add(null);
   }
 
   @override

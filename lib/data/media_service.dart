@@ -26,13 +26,7 @@ class MediaService {
   /// Picks a photo and returns the original bytes (JPEG, PNG, HEIC or WebP),
   /// for [ImageOptimizer] to convert into a ≤100 KB WebP on the device.
   Future<Uint8List?> pickOriginalPhoto({bool camera = false}) async {
-    final file = await _picker.pickImage(
-      source: camera ? ImageSource.camera : ImageSource.gallery,
-      requestFullMetadata: false,
-      // Very large camera photos are scaled down by the picker first, so they fit the 5 MB limit (HEIC becomes JPEG).
-      maxWidth: camera ? null : 4096,
-      maxHeight: camera ? null : 4096,
-    );
+    final file = await _picker.pickImage(source: camera ? ImageSource.camera : ImageSource.gallery, requestFullMetadata: false);
     return file?.readAsBytes();
   }
 

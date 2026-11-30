@@ -26,7 +26,6 @@ import '../profile_builder/profile_update_banner.dart';
 import '../subscription/trial_banner.dart';
 import '../update/update_banner.dart';
 import '../verification/verification_screen.dart';
-import '../verification/selfie_flow.dart' show selfieFlowOpen;
 import '../verification/verified_celebration.dart';
 import '../requests/requests_screen.dart';
 import '../suggestions/suggestions_screen.dart';
@@ -57,8 +56,6 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _beat();
-      // Once more shortly after: the connection is often still settling when the app comes back from a call.
-      Future<void>.delayed(const Duration(seconds: 3), _beat);
     } else {
       // Screen locked, another app in front or app closed: no longer online, like WhatsApp.
       ref.read(backendProvider).presenceOffline();
@@ -70,7 +67,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _beat();
-    _presenceTimer = Timer.periodic(const Duration(seconds: 20), (_) => _beat());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) => _beat());
     // The phone's normal notification popup for every new notification, also while the app is open.
     // (In the background the server's push shows it; without push configured the app raises it itself.)
     _noteSub = ref.read(backendProvider).newNotifications().listen((n) async {
@@ -156,7 +153,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       if (next.value == VerificationStatus.approved && was != null && was != VerificationStatus.approved) {
         ref.invalidate(myProfileProvider);
         ref.invalidate(connectionsProvider);
-        if (!selfieFlowOpen.value) showVerifiedCelebration(context);
+        showVerifiedCelebration(context);
       }
     });
 

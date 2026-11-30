@@ -8,7 +8,6 @@ import 'package:uuid/uuid.dart';
 import '../core/config.dart';
 import '../core/app_info.dart';
 import '../core/errors.dart';
-import '../core/upload_messages.dart';
 import '../core/media_auth.dart';
 import '../core/media_cache.dart';
 import '../models/access.dart';
@@ -637,8 +636,6 @@ class SupabaseBackend implements FinderBackend {
     String? requestId,
     String mime = 'image/jpeg',
     String? replaces,
-    String? slot,
-    bool? poseOk,
   }) async {
     final ext = switch (mime) {
       'image/webp' => 'webp',
@@ -652,23 +649,19 @@ class SupabaseBackend implements FinderBackend {
     try {
       final res = await _db.functions.invoke(
         'process-image',
-        body: {'path': path, 'kind': kind, 'request_id': ?requestId, 'replaces': ?replaces, 'slot': ?slot, 'pose_ok': ?poseOk},
+        body: {'path': path, 'kind': kind, 'request_id': ?requestId, 'replaces': ?replaces},
       );
       final status = (res.data as Map)['status'];
       return status == 'approved' ? ImageUploadStatus.approved : ImageUploadStatus.pending;
     } on FunctionException catch (e) {
-      final map = e.details is Map ? e.details as Map : const {};
-      final reason = UploadRejection.fromCode(map['error'] as String?);
-      // Only the known, safe sentences are shown; anything else becomes a plain generic line.
-      final other = e.status == 429 || e.status == 409;
+      final details = e.details is Map ? (e.details as Map)['message'] as String? : null;
       throw AppException(
         e.status == 429
             ? AppErrorCode.rateLimited
             : e.status == 409
             ? AppErrorCode.photoSlotsFull
             : AppErrorCode.imageRejected,
-        reason?.message ?? (other ? (map['message'] as String? ?? 'Try again later.') : 'This photo couldn’t be uploaded.'),
-        reason: reason,
+        details ?? 'This photo couldn’t be uploaded.',
       );
     }
   }
@@ -709,20 +702,6 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg) =>
       _guard(() => _uploadPhoto(jpeg, 'selfie', requestId: requestId));
-
-  @override
-  Future<void> submitVerificationSelfies(
-    String requestId, {
-    required Uint8List front,
-    required Uint8List left,
-    required Uint8List right,
-    required bool poseOk,
-  }) => _guard(() async {
-    // One at a time: the request completes when the third arrives.
-    await _uploadPhoto(front, 'selfie', requestId: requestId, slot: 'front', poseOk: poseOk);
-    await _uploadPhoto(left, 'selfie', requestId: requestId, slot: 'left', poseOk: poseOk);
-    await _uploadPhoto(right, 'selfie', requestId: requestId, slot: 'right', poseOk: poseOk);
-  });
 
   @override
   Future<PrivateProfile> privateProfileOf(String userId) => _guard(() async {
@@ -1405,32 +1384,16 @@ class SupabaseBackend implements FinderBackend {
     } catch (_) {}
   }
 
-  // "I left" and "I'm back" go through one queue, so they always reach the server in the order they happened
-  // (a quick pause and resume, for example around a phone call, can no longer leave the person looking offline).
-  Future<void> _presenceChain = Future.value();
-  Future<void> _queuePresence(Future<void> Function() job) {
-    final f = _presenceChain.then((_) => job()).catchError((_) {});
-    _presenceChain = f;
-    return f;
-  }
-
   @override
-  Future<void> touchPresence() => _queuePresence(() async {
-    for (var attempt = 0; attempt < 2; attempt++) {
+  Future<void> touchPresence() async {
+    try {
+      await _db.rpc('presence_ping');
+    } catch (_) {
       try {
-        await _db.rpc('presence_ping');
-        return;
-      } catch (_) {
-        try {
-          await _db.rpc('touch_presence');
-          return;
-        } catch (_) {
-          // The network may still be coming back (for example right after a call): once more shortly.
-          if (attempt == 0) await Future<void>.delayed(const Duration(seconds: 2));
-        }
-      }
+        await _db.rpc('touch_presence');
+      } catch (_) {}
     }
-  });
+  }
 
   @override
   Stream<PeerPresence?> watchPeerPresence(String peerId) {
@@ -1496,11 +1459,11 @@ class SupabaseBackend implements FinderBackend {
   });
 
   @override
-  Future<void> presenceOffline() => _queuePresence(() async {
+  Future<void> presenceOffline() async {
     try {
       await _db.rpc('presence_offline');
     } catch (_) {}
-  });
+  }
 
   @override
   Future<PeerPresence?> peerPresence(String peerId) async {
