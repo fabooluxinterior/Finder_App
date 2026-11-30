@@ -66,6 +66,10 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   @override
   void initState() {
     super.initState();
+    // These two providers are autoDispose: with only a read they are thrown away a moment later, and a thrown-away camera
+    // refuses to start. Listening keeps them alive exactly as long as this screen is open (and frees the lens after).
+    ref.listenManual(selfieCameraProvider, (_, _) {});
+    ref.listenManual(faceReaderProvider, (_, _) {});
     _cam = ref.read(selfieCameraProvider);
     _reader = ref.read(faceReaderProvider);
     WidgetsBinding.instance.addObserver(this);

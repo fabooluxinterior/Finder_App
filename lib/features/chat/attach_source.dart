@@ -80,6 +80,9 @@ class DeviceAttachSource implements AttachSource {
   /// it opened, so it never stays on after the screen is gone.
   int _epoch = 0;
   bool _disposed = false;
+
+  /// True once this camera was thrown away (tests check it stays false while its screen is open).
+  bool get isDisposed => _disposed;
   List<CameraDescription> _cams = const [];
   int _camIndex = 0;
   bool _gallery = false;

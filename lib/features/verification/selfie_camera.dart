@@ -73,6 +73,9 @@ class DeviceSelfieCamera implements SelfieCamera {
   int _epoch = 0;
   bool _disposed = false;
 
+  /// True once this camera was thrown away (tests check it stays false while its screen is open).
+  bool get isDisposed => _disposed;
+
   /// A camera that never answers must not freeze the screen: every start step has a time limit.
   static const _stepLimit = Duration(seconds: 7);
 

@@ -49,6 +49,9 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    // autoDispose + only a read = thrown away a moment later, and a thrown-away source refuses to open the camera.
+    // Listening keeps it alive exactly as long as this screen is open.
+    ref.listenManual(attachSourceProvider, (_, _) {});
     WidgetsBinding.instance.addObserver(this);
     _grid.addListener(() {
       if (_grid.hasClients && _grid.position.pixels > _grid.position.maxScrollExtent - 600) _loadMore();
