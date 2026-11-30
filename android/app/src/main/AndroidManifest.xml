@@ -16,6 +16,8 @@
         android:usesCleartextTraffic="false"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Test builds only: set ALLOW_SCREENSHOTS=true at build time to allow screenshots. Default (empty): blocked. -->
+        <meta-data android:name="vouby.allow_screenshots" android:value="${allowScreenshots}" />
         <!-- Notifications sent by the server (Firebase): small icon, brand colour and the high-importance channel. -->
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_notification" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:value="#FF5A3D" />
