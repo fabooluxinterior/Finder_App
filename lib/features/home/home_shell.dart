@@ -26,6 +26,7 @@ import '../profile_builder/profile_update_banner.dart';
 import '../subscription/trial_banner.dart';
 import '../update/update_banner.dart';
 import '../verification/verification_screen.dart';
+import '../verification/selfie_flow.dart' show selfieFlowOpen;
 import '../verification/verified_celebration.dart';
 import '../requests/requests_screen.dart';
 import '../suggestions/suggestions_screen.dart';
@@ -153,7 +154,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       if (next.value == VerificationStatus.approved && was != null && was != VerificationStatus.approved) {
         ref.invalidate(myProfileProvider);
         ref.invalidate(connectionsProvider);
-        showVerifiedCelebration(context);
+        if (!selfieFlowOpen.value) showVerifiedCelebration(context);
       }
     });
 
