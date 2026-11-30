@@ -22,8 +22,11 @@ const _red = Color(0xFFE5484D);
 /// Guided selfie check: guidelines, then the camera switches on inside the circle for three photos (front, left,
 /// right). The picture of the person for the profile (man or woman) shows each pose.
 class SelfieFlow extends ConsumerStatefulWidget {
-  const SelfieFlow({super.key, this.wasRejected = false});
+  const SelfieFlow({super.key, this.wasRejected = false, this.notice});
   final bool wasRejected;
+
+  /// The reviewer's own words (re-verification needed, or declined), shown above the guidelines.
+  final VerificationNotice? notice;
 
   @override
   ConsumerState<SelfieFlow> createState() => _SelfieFlowState();
@@ -31,7 +34,7 @@ class SelfieFlow extends ConsumerStatefulWidget {
 
 enum _Stage { intro, capture, sending, done }
 
-class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProviderStateMixin {
+class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   _Stage _stage = _Stage.intro;
   int _pose = 0;
   final _shots = <SelfieShot?>[null, null, null];
@@ -53,20 +56,64 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   bool? _approved;
   late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
 
-  late final SelfieCamera _cam = ref.read(selfieCameraProvider);
-  late final FaceReader _reader = ref.read(faceReaderProvider);
+  late final SelfieCamera _cam;
+  late final FaceReader _reader;
+
+  bool _starting = false;
 
   @override
   void initState() {
     super.initState();
+    _cam = ref.read(selfieCameraProvider);
+    _reader = ref.read(faceReaderProvider);
+    WidgetsBinding.instance.addObserver(this);
     selfieFlowOpen.value = true;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     selfieFlowOpen.value = false;
     _sweep.dispose();
+    unawaited(_cam.release()); // the camera is also released when the provider goes away; this makes it immediate
     super.dispose();
+  }
+
+  /// The camera is only on while a photo can still be taken and the app is in front.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_startCamera());
+    } else {
+      unawaited(_stopCamera());
+    }
+  }
+
+  Future<void> _startCamera() async {
+    if (_starting || _cameraOn || _stage != _Stage.capture || _pose >= 3) return;
+    _starting = true;
+    try {
+      final ok = await _cam.init();
+      if (!mounted) {
+        await _cam.release();
+        return;
+      }
+      if (_stage != _Stage.capture || _pose >= 3) {
+        await _cam.release(); // the person moved on while it was starting
+        return;
+      }
+      setState(() {
+        _cameraOn = ok;
+        _cameraFailed = !ok;
+      });
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _stopCamera() async {
+    if (mounted && _cameraOn) setState(() => _cameraOn = false); // take the preview off the screen first
+    await _cam.release();
   }
 
   bool get _woman => (ref.read(myProfileProvider).value?.gender ?? '').toLowerCase().startsWith('w');
@@ -84,12 +131,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         _pose = 0;
         _hint = null;
       });
-      final ok = await _cam.init();
-      if (!mounted) return;
-      setState(() {
-        _cameraOn = ok;
-        _cameraFailed = !ok;
-      });
+      await _startCamera();
     } else if (_stage == _Stage.capture) {
       if (_pose >= 3) {
         await _submit();
@@ -116,7 +158,10 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     Future<void>.delayed(const Duration(milliseconds: 140), () {
       if (mounted) setState(() => _flash = false);
     });
-    _inflight = _inflight.then((_) => _take(idx, gen));
+    _inflight = _inflight.then((_) => _take(idx, gen)).then((_) {
+      // The third photo is in: the camera is no longer needed, so the green dot goes out before the check and send.
+      if (mounted && gen == _gen && _pose >= 3 && _shots[2] != null) unawaited(_stopCamera());
+    });
   }
 
   /// Only the picture is taken in line (so shots never overlap); the face check runs on its own, in the background.
@@ -171,6 +216,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       _pose = i;
       _hint = null;
     });
+    unawaited(_startCamera());
   }
 
   /// After the third photo: check all three (face seen, right angles, sides turned opposite ways), then send.
@@ -214,9 +260,11 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         _hint = problem;
         _busy = false;
       });
+      unawaited(_startCamera()); // something has to be taken again
       return;
     }
     setState(() => _busy = false);
+    await _stopCamera();
     await _send();
   }
 
@@ -257,6 +305,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       _readings.fillRange(0, 3, null);
       _ok.fillRange(0, 3, null);
     });
+    unawaited(_startCamera());
   }
 
   void _back() {
@@ -270,11 +319,13 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         _pose--;
         _hint = null;
       });
+      unawaited(_startCamera()); // coming back from the last step: the camera is needed again
     } else if (_stage == _Stage.capture && _pose == 0 && !_busy) {
       setState(() {
         _stage = _Stage.intro;
         _hint = null;
       });
+      unawaited(_stopCamera()); // back on the guidelines: no camera
     } else if (_stage == _Stage.intro || _stage == _Stage.done) {
       Navigator.pop(context);
     }
@@ -299,7 +350,9 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     };
     final subtitle = switch (_stage) {
       _Stage.intro =>
-        widget.wasRejected
+        widget.notice != null
+            ? (widget.notice!.asksAgain ? 'Please take your selfie again.' : 'You can try again whenever you are ready.')
+            : widget.wasRejected
             ? 'Your last selfie could not be matched. Follow the guidelines below and try again.'
             : 'Make sure to follow the guidelines below',
       _Stage.capture =>
@@ -379,8 +432,11 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                               ? null
                               : (_pose >= 3 ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.camera),
                           arrow: _stage == _Stage.intro,
-                          busy: _busy || _stage == _Stage.sending || (_stage == _Stage.capture && !_cameraOn && !_cameraFailed),
-                          onTap: _stage == _Stage.sending || (_stage == _Stage.capture && !_cameraOn) ? null : _next,
+                          busy:
+                              _busy ||
+                              _stage == _Stage.sending ||
+                              (_stage == _Stage.capture && _pose < 3 && !_cameraOn && !_cameraFailed),
+                          onTap: _stage == _Stage.sending || (_stage == _Stage.capture && _pose < 3 && !_cameraOn) ? null : _next,
                         ),
                       ),
                     ],
@@ -494,6 +550,40 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     );
   }
 
+  /// The reviewer's typed reason, in their own words.
+  Widget _noticeCard(FinderColors c, VerificationNotice n) {
+    return Container(
+      key: const ValueKey('verification-notice'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(
+        color: c.accentSoft,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: c.accent.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline_rounded, size: 18, color: c.accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  n.title,
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: c.ink),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(n.reason, style: TextStyle(fontSize: 15, height: 1.4, color: c.ink)),
+        ],
+      ),
+    );
+  }
+
   Widget _guidelines(FinderColors c) {
     final items = [
       ('mask', 'Remove your mask for a clear selfie.'),
@@ -504,6 +594,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     return Column(
       key: const ValueKey('guidelines'),
       children: [
+        if (widget.notice != null) _noticeCard(c, widget.notice!),
         for (final (name, text) in items)
           Container(
             margin: const EdgeInsets.only(bottom: 10),

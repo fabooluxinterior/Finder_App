@@ -30,6 +30,11 @@ class GalleryAlbum {
 abstract class AttachSource {
   /// Starts the camera and asks for gallery access. False when neither is usable.
   Future<bool> init();
+
+  /// Turns the camera off at once (the phone's green dot goes out) while the screen stays open, e.g. when the app is
+  /// sent to the background, and turns it back on.
+  Future<void> pauseCamera();
+  Future<bool> resumeCamera();
   bool get hasCamera;
   bool get hasGallery;
   bool get flashOn;
@@ -63,6 +68,11 @@ final attachSourceProvider = Provider.autoDispose<AttachSource>((ref) {
 /// The real camera (`camera`) and gallery (`photo_manager`).
 class DeviceAttachSource implements AttachSource {
   CameraController? _cam;
+
+  /// Moves on with every start and every pause: a start that finishes late sees a newer number and closes the camera
+  /// it opened, so it never stays on after the screen is gone.
+  int _epoch = 0;
+  bool _disposed = false;
   List<CameraDescription> _cams = const [];
   int _camIndex = 0;
   bool _gallery = false;
@@ -102,18 +112,43 @@ class DeviceAttachSource implements AttachSource {
   }
 
   Future<bool> _open(CameraDescription d) async {
+    if (_disposed) return false;
+    final mine = ++_epoch;
     final old = _cam;
     final c = CameraController(d, ResolutionPreset.high, enableAudio: false);
     try {
       await c.initialize();
       await c.setFlashMode(_flash ? FlashMode.auto : FlashMode.off);
+      if (_disposed || mine != _epoch) {
+        await c.dispose();
+        return false;
+      }
       _cam = c;
       await old?.dispose();
       return true;
     } catch (_) {
-      await c.dispose();
+      try {
+        await c.dispose();
+      } catch (_) {}
       return false;
     }
+  }
+
+  @override
+  Future<void> pauseCamera() async {
+    _epoch++;
+    final c = _cam;
+    _cam = null;
+    if (c == null) return;
+    try {
+      await c.dispose();
+    } catch (_) {}
+  }
+
+  @override
+  Future<bool> resumeCamera() async {
+    if (_disposed || _cam != null || _cams.isEmpty) return hasCamera;
+    return _open(_cams[_camIndex.clamp(0, _cams.length - 1)]);
   }
 
   Future<bool> _initGallery() async {
@@ -230,7 +265,7 @@ class DeviceAttachSource implements AttachSource {
 
   @override
   void dispose() {
-    _cam?.dispose();
-    _cam = null;
+    _disposed = true;
+    unawaited(pauseCamera());
   }
 }

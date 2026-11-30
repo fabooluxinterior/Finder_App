@@ -803,4 +803,19 @@ class DemoAdminApi extends AdminApi {
 
   @override
   Future<void> reviewVerification(String requestId, {required bool approve}) async => _reviewed.add(requestId);
+
+  /// What the demo's reviewer sent to people: decision and typed reason, newest last.
+  final verificationNotices = <({String requestId, String decision, String? reason})>[];
+
+  @override
+  Future<void> reviewVerificationWithReason(String requestId, {required String decision, String? reason}) async {
+    if (!const {'verify', 'decline', 'reverify'}.contains(decision)) {
+      throw const AdminException('Choose Verify, Decline or Re-verify.');
+    }
+    final r = reason?.trim() ?? '';
+    if (decision != 'verify' && r.length < 3) throw const AdminException('Write a reason for the person.');
+    if (r.length > 500) throw const AdminException('The reason is too long (500 characters).');
+    _reviewed.add(requestId);
+    verificationNotices.add((requestId: requestId, decision: decision, reason: r.isEmpty ? null : r));
+  }
 }

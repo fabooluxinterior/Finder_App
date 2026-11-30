@@ -19,6 +19,12 @@ final verificationStatusProvider = FutureProvider<VerificationStatus>((ref) asyn
   return ref.watch(backendProvider).verificationStatus();
 });
 
+/// The reviewer's typed reason, shown in the verification window after a decline or a re-verification request.
+final verificationNoticeProvider = FutureProvider<VerificationNotice?>((ref) async {
+  ref.watch(socialTickProvider);
+  return ref.watch(backendProvider).verificationNotice();
+});
+
 /// Selfie verification: the server picks a random pose, the user takes a
 /// live front-camera photo (no gallery), it goes through the secure upload
 /// pipeline, and staff compare it with the profile photo.
@@ -77,7 +83,11 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     final status = ref.watch(verificationStatusProvider).value ?? VerificationStatus.none;
     // Not verified yet: the guided selfie check (guidelines, then three photos).
     if (status == VerificationStatus.none || status == VerificationStatus.rejected) {
-      return SelfieFlow(key: const ValueKey('selfie-flow'), wasRejected: status == VerificationStatus.rejected);
+      return SelfieFlow(
+        key: const ValueKey('selfie-flow'),
+        wasRejected: status == VerificationStatus.rejected,
+        notice: status == VerificationStatus.rejected ? ref.watch(verificationNoticeProvider).value : null,
+      );
     }
 
     Widget body;

@@ -296,27 +296,7 @@ class VerificationPage extends StatelessWidget {
                         children: [
                           _photo(v.selfieUrl, 'Selfie'),
                           _photo(v.profileUrl, 'Profile photo'),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              FilledButton(
-                                onPressed: () async {
-                                  await api.reviewVerification(v.requestId, approve: true);
-                                  reload();
-                                },
-                                child: const Text('Approve'),
-                              ),
-                              const SizedBox(height: 8),
-                              OutlinedButton(
-                                onPressed: () async {
-                                  await api.reviewVerification(v.requestId, approve: false);
-                                  reload();
-                                },
-                                child: const Text('Reject'),
-                              ),
-                            ],
-                          ),
+                          _ReviewBox(api: api, requestId: v.requestId, onDone: reload),
                         ],
                       ),
                     ),
@@ -324,5 +304,91 @@ class VerificationPage extends StatelessWidget {
               ),
       ),
     ],
+  );
+}
+
+/// The three choices for one selfie, with the reason typed by the reviewer. Decline and Re-verify need a reason; the
+/// person gets it as a notification and sees it in their verification window.
+class _ReviewBox extends StatefulWidget {
+  const _ReviewBox({required this.api, required this.requestId, required this.onDone});
+  final AdminApi api;
+  final String requestId;
+  final VoidCallback onDone;
+
+  @override
+  State<_ReviewBox> createState() => _ReviewBoxState();
+}
+
+class _ReviewBoxState extends State<_ReviewBox> {
+  final _reason = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(String decision) async {
+    final text = _reason.text.trim();
+    if (decision != 'verify' && text.length < 3) {
+      setState(() => _error = 'Write a reason for the person first.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.api.reviewVerificationWithReason(widget.requestId, decision: decision, reason: text.isEmpty ? null : text);
+      if (mounted) {
+        toast(context, switch (decision) {
+          'verify' => 'Verified.',
+          'decline' => 'Declined. The person was told why.',
+          _ => 'Asked to verify again. The person was told why.',
+        });
+        widget.onDone();
+      }
+    } on AdminException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 320,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TextField(
+          controller: _reason,
+          minLines: 2,
+          maxLines: 4,
+          maxLength: 500,
+          decoration: InputDecoration(
+            labelText: 'Reason (the person will read this)',
+            hintText: 'Needed for Decline and Re-verify',
+            errorText: _error,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            FilledButton(onPressed: _busy ? null : () => _send('verify'), child: const Text('Verify')),
+            OutlinedButton(onPressed: _busy ? null : () => _send('reverify'), child: const Text('Re-verify')),
+            OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFFD93636)),
+              onPressed: _busy ? null : () => _send('decline'),
+              child: const Text('Decline'),
+            ),
+          ],
+        ),
+      ],
+    ),
   );
 }

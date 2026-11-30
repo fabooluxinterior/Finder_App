@@ -247,4 +247,16 @@ void main() {
     expect(friendlyAuthMessage('mfa_verification_failed', 'x'), contains('30 seconds'));
     expect(friendlyAuthMessage('something_else', 'Original'), 'Original');
   });
+
+  test('selfie review: verify, decline and re-verify, with the typed reason', () async {
+    final api = DemoAdminApi();
+    await api.reviewVerificationWithReason('r1', decision: 'verify');
+    await expectLater(api.reviewVerificationWithReason('r2', decision: 'decline'), throwsA(isA<AdminException>()));
+    await expectLater(api.reviewVerificationWithReason('r2', decision: 'reverify', reason: '  '), throwsA(isA<AdminException>()));
+    await expectLater(api.reviewVerificationWithReason('r2', decision: 'maybe', reason: 'x'), throwsA(isA<AdminException>()));
+    await api.reviewVerificationWithReason('r2', decision: 'reverify', reason: 'Your face was cut off. Sit in good light.');
+    await api.reviewVerificationWithReason('r3', decision: 'decline', reason: 'Photos do not match your profile.');
+    expect(api.verificationNotices.map((n) => n.decision), ['verify', 'reverify', 'decline']);
+    expect(api.verificationNotices[1].reason, 'Your face was cut off. Sit in good light.');
+  });
 }

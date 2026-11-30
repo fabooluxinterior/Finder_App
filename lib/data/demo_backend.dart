@@ -1828,6 +1828,9 @@ class DemoBackend implements FinderBackend {
   }
 
   @override
+  Future<VerificationNotice?> verificationNotice() async => null;
+
+  @override
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg) async {
     await _latency();
     _verification = VerificationStatus.pending;

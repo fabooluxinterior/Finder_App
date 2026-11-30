@@ -151,6 +151,16 @@ enum ImageUploadStatus { approved, pending }
 
 enum VerificationStatus { none, pending, approved, rejected }
 
+/// Why a selfie was not accepted, in the reviewer's own words. [decision] is 'decline' or 'reverify'.
+class VerificationNotice {
+  const VerificationNotice({required this.decision, required this.reason});
+  final String decision;
+  final String reason;
+
+  bool get asksAgain => decision == 'reverify';
+  String get title => asksAgain ? 'Re-verification needed' : 'Verification declined';
+}
+
 class VerificationStart {
   const VerificationStart({required this.requestId, required this.pose});
   final String requestId;

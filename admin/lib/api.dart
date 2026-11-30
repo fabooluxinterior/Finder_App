@@ -43,6 +43,10 @@ abstract class AdminApi {
   Future<void> reviewMedia(String id, {required bool approve});
   Future<List<VerificationQueueItem>> verificationQueue();
   Future<void> reviewVerification(String requestId, {required bool approve});
+
+  /// Verify, decline or ask for a new selfie. [decision]: 'verify' | 'decline' | 'reverify'. The typed [reason] is
+  /// required for decline and reverify and goes to the person (notification and verification window).
+  Future<void> reviewVerificationWithReason(String requestId, {required String decision, String? reason});
   Map<String, String> get mediaHeaders;
 
   // Dashboard: overview, reports, users, restricted accounts, audit, staff
@@ -540,4 +544,9 @@ class SupabaseAdminApi extends AdminApi {
   @override
   Future<void> reviewVerification(String requestId, {required bool approve}) =>
       _guard(() => _db.rpc('mod_review_verification', params: {'p_request': requestId, 'p_approve': approve}));
+
+  @override
+  Future<void> reviewVerificationWithReason(String requestId, {required String decision, String? reason}) => _guard(
+    () => _db.rpc('mod_review_verification_v2', params: {'p_request': requestId, 'p_decision': decision, 'p_reason': reason}),
+  );
 }

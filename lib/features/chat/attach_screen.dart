@@ -28,7 +28,7 @@ class AttachScreen extends ConsumerStatefulWidget {
   ConsumerState<AttachScreen> createState() => _AttachScreenState();
 }
 
-class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerProviderStateMixin {
+class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AttachSource _src = ref.read(attachSourceProvider);
   // 0 = camera with a row of pictures, 1 = the whole gallery. Follows the finger while dragging, then settles.
   late final AnimationController _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 300));
@@ -48,14 +48,32 @@ class _AttachScreenState extends ConsumerState<AttachScreen> with SingleTickerPr
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _grid.addListener(() {
       if (_grid.hasClients && _grid.position.pixels > _grid.position.maxScrollExtent - 600) _loadMore();
     });
     _start();
   }
 
+  /// The camera is only on while this screen is in front: sent to the background, it is released at once.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_ready) return;
+    if (state == AppLifecycleState.resumed) {
+      _src.resumeCamera().then((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      _src.pauseCamera().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_src.pauseCamera());
     _t.dispose();
     _grid.dispose();
     super.dispose();

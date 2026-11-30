@@ -25,8 +25,19 @@ class FakeAttachSource implements AttachSource {
   final Uint8List png;
   final int count;
   bool shot = false;
+
+  /// True while the (fake) lens is held: the phone's green dot.
+  bool cameraOn = false;
   @override
-  Future<bool> init() async => allowed;
+  Future<bool> init() async {
+    cameraOn = allowed;
+    return allowed;
+  }
+
+  @override
+  Future<void> pauseCamera() async => cameraOn = false;
+  @override
+  Future<bool> resumeCamera() async => cameraOn = allowed;
   @override
   bool get hasCamera => allowed;
   @override
@@ -68,7 +79,7 @@ class FakeAttachSource implements AttachSource {
   @override
   Future<Uint8List?> original(GalleryItem item) async => png;
   @override
-  void dispose() {}
+  void dispose() => cameraOn = false;
 }
 
 Widget _host(FakeAttachSource src, void Function(AttachResult?) onResult) => ProviderScope(
@@ -239,5 +250,26 @@ void main() {
     await open(false, '2 of 3');
     expect(find.byType(ViewOnceIcon), findsNothing, reason: 'view once is single-photo only');
     expect(find.text('2 of 3'), findsOneWidget);
+  });
+
+  testWidgets('the camera goes off in the background and when the screen is left', (t) async {
+    final png = (await t.runAsync(() => _png(40, 40, Colors.teal)))!;
+    final src = FakeAttachSource(png: png);
+    await t.pumpWidget(_host(src, (_) {}));
+    await t.tap(find.text('open'));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await t.pump(const Duration(milliseconds: 500));
+    expect(src.cameraOn, isTrue);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(src.cameraOn, isFalse, reason: 'background: released at once');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(milliseconds: 200));
+    expect(src.cameraOn, isTrue, reason: 'back in front: on again');
+    // Leave the screen (the window closes): the camera is released.
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(milliseconds: 100));
+    expect(src.cameraOn, isFalse);
   });
 }

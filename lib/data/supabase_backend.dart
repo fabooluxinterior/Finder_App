@@ -693,6 +693,20 @@ class SupabaseBackend implements FinderBackend {
   });
 
   @override
+  Future<VerificationNotice?> verificationNotice() async {
+    try {
+      final rows = (await _db.rpc('my_verification_notice') as List).cast<Map>();
+      if (rows.isEmpty) return null;
+      final decision = rows.first['decision'] as String?;
+      final reason = (rows.first['reason'] as String?)?.trim() ?? '';
+      if ((decision != 'decline' && decision != 'reverify') || reason.isEmpty) return null;
+      return VerificationNotice(decision: decision!, reason: reason);
+    } catch (_) {
+      return null; // an older server without this function: the generic message is shown
+    }
+  }
+
+  @override
   Future<VerificationStart> startVerification() => _guard(() async {
     final rows = await _db.rpc('start_verification') as List;
     final r = (rows.first as Map).cast<String, dynamic>();

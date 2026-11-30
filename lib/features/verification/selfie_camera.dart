@@ -31,6 +31,9 @@ class FaceReading {
 abstract class SelfieCamera {
   /// Starts the camera. False when permission is refused or there is no front camera.
   Future<bool> init();
+
+  /// Turns the camera off right now (the phone's green dot goes out). [init] can be called again later.
+  Future<void> release();
   Widget preview(BuildContext context);
   Future<SelfieShot?> capture();
   void dispose();
@@ -57,19 +60,46 @@ final faceReaderProvider = Provider.autoDispose<FaceReader>((ref) {
 class DeviceSelfieCamera implements SelfieCamera {
   CameraController? _c;
 
+  /// Every start and every release moves this on. A start that finishes after a release (or after the screen is gone)
+  /// sees a newer number and closes what it just opened, so the camera never stays on by accident.
+  int _epoch = 0;
+  bool _disposed = false;
+
   @override
   Future<bool> init() async {
+    if (_disposed) return false;
+    final mine = ++_epoch;
+    CameraController? c;
     try {
       final cams = await availableCameras();
       final front = cams.where((d) => d.lensDirection == CameraLensDirection.front).toList();
-      if (front.isEmpty) return false;
-      final c = CameraController(front.first, ResolutionPreset.medium, enableAudio: false);
+      if (front.isEmpty || _disposed || mine != _epoch) return false;
+      c = CameraController(front.first, ResolutionPreset.medium, enableAudio: false);
       await c.initialize();
+      if (_disposed || mine != _epoch) {
+        await c.dispose();
+        return false;
+      }
+      await _c?.dispose();
       _c = c;
       return true;
     } catch (_) {
+      try {
+        await c?.dispose(); // a camera that failed half way still holds the lens
+      } catch (_) {}
       return false;
     }
+  }
+
+  @override
+  Future<void> release() async {
+    _epoch++;
+    final c = _c;
+    _c = null;
+    if (c == null) return;
+    try {
+      await c.dispose();
+    } catch (_) {}
   }
 
   @override
@@ -95,8 +125,8 @@ class DeviceSelfieCamera implements SelfieCamera {
 
   @override
   void dispose() {
-    _c?.dispose();
-    _c = null;
+    _disposed = true;
+    unawaited(release());
   }
 }
 

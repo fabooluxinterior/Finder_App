@@ -6,17 +6,37 @@ import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/features/verification/selfie_camera.dart';
 import 'package:finder_app/features/verification/selfie_flow.dart';
+import 'package:finder_app/models/security.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class FakeCam implements SelfieCamera {
-  FakeCam(this.png);
+  FakeCam(this.png, {this.startGate});
   final Uint8List png;
   int shots = 0;
+
+  /// True while the (fake) lens is held: the phone's green dot.
+  bool on = false;
+  int releases = 0;
+
+  /// When set, starting the camera waits for it (a slow start).
+  final Completer<void>? startGate;
+
   @override
-  Future<bool> init() async => true;
+  Future<bool> init() async {
+    await startGate?.future;
+    on = true;
+    return true;
+  }
+
+  @override
+  Future<void> release() async {
+    on = false;
+    releases++;
+  }
+
   @override
   Widget preview(BuildContext context) => const ColoredBox(color: Color(0xFF223344));
   @override
@@ -26,7 +46,9 @@ class FakeCam implements SelfieCamera {
   }
 
   @override
-  void dispose() {}
+  void dispose() {
+    on = false;
+  }
 }
 
 class FakeReader implements FaceReader {
@@ -172,6 +194,116 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Turn your head to the right'), findsOneWidget, reason: 'tapping the red picture retakes it');
     await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('selfie flow: the reviewer\'s reason is shown above the guidelines', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          selfieCameraProvider.overrideWithValue(FakeCam(Uint8List(0))),
+          faceReaderProvider.overrideWithValue(FakeReader([])),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.light),
+          home: const SelfieFlow(
+            wasRejected: true,
+            notice: VerificationNotice(decision: 'reverify', reason: 'Your face was cut off. Please sit in good light.'),
+          ),
+        ),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Re-verification needed'), findsOneWidget);
+    expect(find.text('Your face was cut off. Please sit in good light.'), findsOneWidget);
+    expect(find.text('Please take your selfie again.'), findsOneWidget);
+    expect(find.text('Ready to take a selfie?'), findsOneWidget);
+  });
+
+  testWidgets('selfie flow: the camera is released after the third photo, in the background, and on the guidelines', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final png = (await t.runAsync(_png))!;
+    final cam = FakeCam(png);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          selfieCameraProvider.overrideWithValue(cam),
+          faceReaderProvider.overrideWithValue(
+            FakeReader([
+              const FaceReading(faces: 1, yaw: 1),
+              const FaceReading(faces: 1, yaw: 27),
+              const FaceReading(faces: 1, yaw: -27),
+              const FaceReading(faces: 1, yaw: 1),
+            ]),
+          ),
+        ],
+        child: MaterialApp(theme: buildTheme(Brightness.light), home: const SelfieFlow()),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    expect(cam.on, isFalse, reason: 'the guidelines screen does not use the camera');
+    await t.tap(find.text('Next'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.pump(const Duration(milliseconds: 900));
+    expect(cam.on, isTrue);
+
+    // The app goes to the background and comes back.
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(cam.on, isFalse, reason: 'sent to the background: the green dot goes out');
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(cam.on, isTrue, reason: 'back in front: the camera is on again');
+
+    await _tapCapture(t);
+    await _tapCapture(t);
+    expect(cam.on, isTrue, reason: 'still taking photos');
+    await _tapCapture(t);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(cam.on, isFalse, reason: 'all three taken: the camera is released before Submit');
+    expect(find.text('Submit'), findsOneWidget, reason: 'Submit still works without the camera');
+
+    // Back to the last step: the camera is needed again; back to the guidelines: it is released.
+    await t.tap(find.bySemanticsLabel('Back'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(cam.on, isTrue);
+    for (var i = 0; i < 3; i++) {
+      await t.tap(find.bySemanticsLabel('Back'));
+      await t.pump(const Duration(milliseconds: 150));
+    }
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Ready to take a selfie?'), findsOneWidget);
+    expect(cam.on, isFalse, reason: 'back on the guidelines: no camera');
+  });
+
+  testWidgets('selfie flow: leaving while the camera is still starting never leaves it on', (t) async {
+    await t.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final png = (await t.runAsync(_png))!;
+    final gate = Completer<void>();
+    final cam = FakeCam(png, startGate: gate);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          selfieCameraProvider.overrideWithValue(cam),
+          faceReaderProvider.overrideWithValue(FakeReader([])),
+        ],
+        child: MaterialApp(theme: buildTheme(Brightness.light), home: const SelfieFlow()),
+      ),
+    );
+    await t.pump(const Duration(milliseconds: 600));
+    await t.tap(find.text('Next'));
+    await t.pump(const Duration(milliseconds: 300)); // the camera is still starting
+    await t.pumpWidget(const SizedBox()); // the person leaves the screen
+    gate.complete(); // the camera finishes starting after they left
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(cam.on, isFalse, reason: 'it was closed as soon as it finished starting');
   });
 
   test('faceFitHint: a centred, big enough face fits; off to the side, too small or cut off does not', () {

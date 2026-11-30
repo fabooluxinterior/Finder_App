@@ -76,6 +76,9 @@ abstract class FinderBackend {
 
   // Selfie verification
   Future<VerificationStatus> verificationStatus();
+
+  /// The reviewer's decision and typed reason after a selfie was declined or re-verification was asked; null when none.
+  Future<VerificationNotice?> verificationNotice();
   Future<VerificationStart> startVerification();
   Future<void> submitVerificationSelfie(String requestId, Uint8List jpeg);
 
