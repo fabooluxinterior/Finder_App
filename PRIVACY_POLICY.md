@@ -42,7 +42,7 @@ Vouby ("we", "us") is operated by **<FILL: Company name>**, **<FILL: Registered 
 
 ## 2. How we store your photos
 
-- Photos go into a private quarantine area first. We check they're real images, remove hidden metadata, and screen them automatically for nudity and violence. An image-safety service (OpenAI Moderation, or Google Cloud Vision) receives the photo only to return a safety rating; we send nothing else with it. Some photos are reviewed by a person before they appear.
+- Photos go into a private quarantine area first. We check they're real images, remove hidden metadata, and screen them automatically for nudity and violence. An image-safety service (Microsoft Azure AI Content Safety, with OpenAI Moderation or Google Cloud Vision as backups) receives the photo only to return a safety rating; we send nothing else with it. Some photos are reviewed by a person before they appear.
 - Every stored photo is encrypted with its own key (AES-256-GCM). Those keys are themselves encrypted with a master key kept outside our database.
 - Photos are never available at a public link. Each view checks that the viewer is signed in and allowed to see it, so a copied link doesn't work for anyone else.
 - **Verification selfies** go through the same pipeline but are never shown on your profile. Only verification staff can view them, every view is logged, and they're deleted 30 days after the review.
@@ -96,7 +96,7 @@ Because chats are end-to-end encrypted, moderators can't see them unless **you c
 - **Edit or remove** your profile, photos and interests at any time. Your date of birth can't be changed after sign-up; contact <FILL: Privacy email> if it's wrong.
 - **Unmatch or block** anyone. This ends the chat for both of you and deletes the conversation data on our servers. We can't delete copies already on the other person's phone.
 - **Two-step verification, devices and sessions:** in *You → Privacy & security* you can turn on an authenticator app, see every signed-in session and device, and remove any of them.
-- **Delete your account** in *Privacy & security*. We delete your profile, photos, date of birth, encryption keys, connections and server-side message data immediately. Backups are overwritten within <FILL: Backup retention> days. Messages already delivered to other people's phones stay on their phones.
+- **Delete your account** in *Privacy & security*. We delete your profile, photos, date of birth, encryption keys, connections and server-side message data immediately. Backups are overwritten within <FILL: Backup retention> days. Messages already delivered to other people's phones stay on their phones: the people you chatted with keep their copy of the conversation, shown as coming from a deleted account, and can remove it from their own phone at any time. If you choose a reason for leaving, it is stored without your name or account id.
 - Under the DPDP Act you may request access to, correction of, or erasure of your data, withdraw consent, and nominate someone to act for you. Email <FILL: Privacy email>. We respond within 30 days. If you're unhappy with our response, contact our Grievance Officer, and then the Data Protection Board of India.
 
 ## 7. Sharing
