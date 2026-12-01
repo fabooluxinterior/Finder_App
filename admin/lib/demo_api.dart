@@ -289,6 +289,23 @@ class DemoAdminApi extends AdminApi {
     );
   }
 
+  @override
+  Future<List<DailyCount>> dailyCounts({int days = 14}) async {
+    final today = DateTime.now();
+    return [
+      for (var i = days - 1; i >= 0; i--)
+        DailyCount(
+          day: DateTime(today.year, today.month, today.day).subtract(Duration(days: i)),
+          newUsers: 2 + (i * 7 % 5) + (i % 3),
+          reports: (i * 3 % 4),
+          tickets: (i * 5 % 3),
+          staffActions: 1 + (i * 2 % 4),
+          photoUploads: 3 + (i * 11 % 7),
+          premiumGrants: i % 4 == 0 ? 1 : 0,
+        ),
+    ];
+  }
+
   // ----- Premium management (sample data; follows the same rules as the server) -----
   final List<_Grant> _grants = [];
   final List<PremiumEvent> _premiumLog = [];

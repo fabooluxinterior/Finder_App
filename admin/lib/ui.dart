@@ -405,6 +405,100 @@ class StatusChip extends StatelessWidget {
   );
 }
 
+/// Daily bars with a faint grid, the newest day highlighted and a total in the corner. Tap or hover a bar for its value.
+class BarChartCard extends StatelessWidget {
+  const BarChartCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.days,
+    required this.values,
+    this.color = accent,
+  });
+  final String title, subtitle;
+  final List<DateTime> days;
+  final List<int> values;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = values.fold<int>(0, (a, b) => a + b);
+    final peak = values.isEmpty ? 0 : values.reduce((a, b) => a > b ? a : b);
+    String d(DateTime x) =>
+        '${x.day} ${const ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][x.month - 1]}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                      Text(subtitle, style: TextStyle(color: context.mutedColor, fontSize: 12.5)),
+                    ],
+                  ),
+                ),
+                Text(
+                  '$total',
+                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700, color: color),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 110,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final n = values.length;
+                  final gap = 4.0;
+                  final w = n == 0 ? 0.0 : (box.maxWidth - gap * (n - 1)) / n;
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < n; i++) ...[
+                        if (i > 0) SizedBox(width: gap),
+                        Tooltip(
+                          message: '${d(days[i])}: ${values[i]}',
+                          child: Container(
+                            width: w,
+                            height: peak == 0 ? 3 : (3 + (104 * values[i] / peak)),
+                            decoration: BoxDecoration(
+                              color: color.withValues(alpha: i == n - 1 ? 1 : 0.55),
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              spacing: 12,
+              children: [
+                Text(
+                  days.isEmpty ? '' : '${d(days.first)} to today',
+                  style: TextStyle(color: context.mutedColor, fontSize: 11.5),
+                ),
+                Text('Highest day: $peak', style: TextStyle(color: context.mutedColor, fontSize: 11.5)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A compact dropdown for filter bars (fits narrow screens).
 class FilterDrop extends StatelessWidget {
   const FilterDrop({super.key, required this.value, required this.items, required this.onChanged});

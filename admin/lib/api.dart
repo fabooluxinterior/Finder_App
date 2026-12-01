@@ -56,6 +56,7 @@ abstract class AdminApi {
 
   // Dashboard: overview, reports, users, restricted accounts, audit, staff
   Future<Overview> overview();
+  Future<List<DailyCount>> dailyCounts({int days = 14});
   Future<List<ReportRow>> reports({String status = 'open'});
 
   /// A decision on a report. [restriction]: warning, restricted, suspended, banned. [days]: null = no end date.
@@ -338,6 +339,12 @@ class SupabaseAdminApi extends AdminApi {
   @override
   Future<void> revokePremium(String userId, String reason) =>
       _guard(() => _db.rpc('admin_revoke_premium', params: {'p_user': userId, 'p_reason': reason}));
+
+  @override
+  Future<List<DailyCount>> dailyCounts({int days = 14}) => _guard(() async {
+    final rows = _rows(await _db.rpc('admin_daily_counts', params: {'p_days': days}));
+    return [for (final r in rows) DailyCount.fromJson(r)];
+  });
 
   @override
   Future<Overview> overview() => _guard(() async => Overview((await _db.rpc('mod_overview') as Map).cast<String, dynamic>()));

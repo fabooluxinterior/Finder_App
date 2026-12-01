@@ -408,3 +408,28 @@ const funSlots = <String, String>{
   'call_started': 'Call started',
   'empty_chat': 'Empty chat',
 };
+
+/// One day of counts for the dashboard charts (UTC days, newest last).
+class DailyCount {
+  const DailyCount({
+    required this.day,
+    this.newUsers = 0,
+    this.reports = 0,
+    this.tickets = 0,
+    this.staffActions = 0,
+    this.photoUploads = 0,
+    this.premiumGrants = 0,
+  });
+  final DateTime day;
+  final int newUsers, reports, tickets, staffActions, photoUploads, premiumGrants;
+
+  factory DailyCount.fromJson(Map<String, dynamic> j) => DailyCount(
+    day: DateTime.parse(j['day'] as String),
+    newUsers: (j['new_users'] as num?)?.toInt() ?? 0,
+    reports: (j['reports'] as num?)?.toInt() ?? 0,
+    tickets: (j['tickets'] as num?)?.toInt() ?? 0,
+    staffActions: (j['staff_actions'] as num?)?.toInt() ?? 0,
+    photoUploads: (j['photo_uploads'] as num?)?.toInt() ?? 0,
+    premiumGrants: (j['premium_grants'] as num?)?.toInt() ?? 0,
+  );
+}

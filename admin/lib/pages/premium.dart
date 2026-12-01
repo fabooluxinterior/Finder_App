@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../models_mod.dart';
 import '../models_premium.dart';
 import '../ui.dart';
 
@@ -65,6 +66,17 @@ class _PremiumPageState extends State<PremiumPage> {
             StatTile(label: 'Expiring in 30 days', value: '${o.expiringSoon}', color: warnAmber),
             StatTile(label: 'Granted in 7 days', value: '${o.recent}'),
           ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Loader<List<DailyCount>>(
+        key: ValueKey('ch$_gen'),
+        load: () => widget.api.dailyCounts(days: 30),
+        builder: (context, d, _) => BarChartCard(
+          title: 'Premium granted',
+          subtitle: 'Last 30 days',
+          days: [for (final x in d) x.day],
+          values: [for (final x in d) x.premiumGrants],
         ),
       ),
       const SizedBox(height: 18),

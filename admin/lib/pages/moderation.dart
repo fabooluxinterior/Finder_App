@@ -180,6 +180,54 @@ class OverviewPage extends StatelessWidget {
             ),
             const SizedBox(height: 18),
             Text(
+              'Last 14 days',
+              style: TextStyle(color: context.mutedColor, fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Loader<List<DailyCount>>(
+              load: () => api.dailyCounts(days: 14),
+              builder: (context, d, _) => CardGrid(
+                minWidth: 340,
+                children: [
+                  BarChartCard(
+                    title: 'New users',
+                    subtitle: 'People who joined each day',
+                    days: [for (final x in d) x.day],
+                    values: [for (final x in d) x.newUsers],
+                  ),
+                  BarChartCard(
+                    title: 'Photo uploads',
+                    subtitle: 'Profile photos sent each day',
+                    days: [for (final x in d) x.day],
+                    values: [for (final x in d) x.photoUploads],
+                    color: infoBlue,
+                  ),
+                  BarChartCard(
+                    title: 'Reports',
+                    subtitle: 'Reports filed each day',
+                    days: [for (final x in d) x.day],
+                    values: [for (final x in d) x.reports],
+                    color: dangerRed,
+                  ),
+                  BarChartCard(
+                    title: 'Support tickets',
+                    subtitle: 'Tickets raised each day',
+                    days: [for (final x in d) x.day],
+                    values: [for (final x in d) x.tickets],
+                    color: okGreen,
+                  ),
+                  BarChartCard(
+                    title: 'Staff actions',
+                    subtitle: 'Moderation actions each day',
+                    days: [for (final x in d) x.day],
+                    values: [for (final x in d) x.staffActions],
+                    color: warnAmber,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
               'Today',
               style: TextStyle(color: context.mutedColor, fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w600),
             ),
