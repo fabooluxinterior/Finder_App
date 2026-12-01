@@ -114,7 +114,25 @@ class PublicProfile {
     this.prefAgeMin = 18,
     this.prefAgeMax = 60,
     this.prefGenders = const [],
+    this.isDeleted = false,
   });
+
+  /// Someone whose account was deleted, kept only as the other end of a chat that stays on this phone. [name] is the name
+  /// this phone remembered (null: shown as "Deleted account"); there is never a photo or any other detail.
+  factory PublicProfile.deleted(String id, {String? name}) => PublicProfile(
+    id: id,
+    fullName: (name ?? '').trim().isEmpty ? 'Deleted account' : name!.trim(),
+    age: 0,
+    city: '',
+    bio: '',
+    primaryPhoto: null,
+    isPremium: false,
+    photoCount: 0,
+    isDeleted: true,
+  );
+
+  /// True when this person deleted their account (the chat stays, but nobody can write, call or open a profile).
+  final bool isDeleted;
 
   final String id;
   final String fullName;

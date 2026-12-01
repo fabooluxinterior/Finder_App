@@ -3,6 +3,8 @@ import '../profile/blocked_users_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'delete_reason.dart';
+
 import '../../core/theme.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -174,6 +176,9 @@ class SecurityCenterScreen extends ConsumerWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    // First, why (one tap, anonymous); then the final confirmation.
+    final why = await showDeletionReason(context);
+    if (why == null || !context.mounted) return;
     final ctl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
@@ -186,7 +191,8 @@ class SecurityCenterScreen extends ConsumerWidget {
             children: [
               const Text(
                 'This removes your profile, photos, encryption keys, connections and server-side message data right away. '
-                'Encrypted backups are overwritten within 7 days. Messages already on other people’s phones stay there.',
+                'Encrypted backups are overwritten within 7 days. Messages already on other people’s phones stay there: the people '
+                'you chatted with keep that chat and see that you deleted your account, but they can’t message you.',
               ),
               const SizedBox(height: 12),
               TextField(
@@ -208,7 +214,7 @@ class SecurityCenterScreen extends ConsumerWidget {
     );
     if (ok != true || !context.mounted) return;
     await _run(context, () async {
-      await ref.read(backendProvider).deleteAccount();
+      await ref.read(backendProvider).deleteAccount(reason: why.reason, details: why.details);
       if (context.mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     }, 'Your account has been deleted');
   }

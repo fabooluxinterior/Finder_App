@@ -1055,7 +1055,7 @@ class DemoBackend implements FinderBackend {
   Future<List<Connection>> connections() async {
     final rows = _swipes.values.where((s) => s.action == 'accepted' && (s.sender == meId || s.receiver == meId)).toList()
       ..sort((a, b) => (b.respondedAt ?? b.createdAt).compareTo(a.respondedAt ?? a.createdAt));
-    return [
+    final live = [
       for (final r in rows)
         () {
           final peer = r.sender == meId ? r.receiver : r.sender;
@@ -1083,6 +1083,28 @@ class DemoBackend implements FinderBackend {
           ).withCalls(CallSummary.of(_calls[peer] ?? const [], _callsSeen[peer]));
         }(),
     ];
+    // Chats with people who deleted their account stay (their history is already here).
+    for (final id in _deletedPeers) {
+      final thread = _threads[id] ?? const <ChatMessage>[];
+      if (thread.isEmpty) continue;
+      final last = thread.last;
+      live.add(
+        Connection(
+          profile: PublicProfile.deleted(id, name: _people[id]?.profile.firstName),
+          connectedAt: last.createdAt,
+          lastAt: last.createdAt,
+          lastMessage: last.isImage
+              ? '📷 Photo'
+              : last.isVoice
+              ? '🎤 Voice note'
+              : last.deleted
+              ? 'Message deleted'
+              : last.content,
+          unread: thread.where((m) => m.receiverId == meId && !m.isRead).length,
+        ),
+      );
+    }
+    return live;
   }
 
   @override
@@ -1972,10 +1994,31 @@ class DemoBackend implements FinderBackend {
   }
 
   @override
-  Future<void> deleteAccount() async {
+  Future<void> deleteAccount({String? reason, String? details}) async {
     await _latency();
+    deletionReasons.add((reason ?? 'no_answer', details));
     _me = null;
     await signOut();
+  }
+
+  /// Tests: the reasons given by accounts deleted in this demo (anonymous, like on the server).
+  final deletionReasons = <(String, String?)>[];
+
+  /// People whose account was deleted while the chat with them stays.
+  final _deletedPeers = <String>{};
+
+  /// Tests and the demo: [peerId] deleted their account. The connection ends, the chat history stays.
+  void simulatePeerDeleted(String peerId) {
+    _swipes.removeWhere((k, v) => (k.$1 == peerId && k.$2 == meId) || (k.$2 == peerId && k.$1 == meId));
+    _deletedPeers.add(peerId);
+    _social.add(null);
+  }
+
+  @override
+  Future<void> removeDeletedChat(String peerId) async {
+    _deletedPeers.remove(peerId);
+    _threads.remove(peerId);
+    _social.add(null);
   }
 
   /// Demo builds made with --dart-define=DEMO_STAFF=true show the staff

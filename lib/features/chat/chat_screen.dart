@@ -372,6 +372,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   StreamSubscription<PeerPresence?>? _presenceSub;
 
   Future<void> _refreshPresence() async {
+    if (widget.peer.isDeleted) return;
     final p = await _backend.peerPresence(widget.peer.id);
     if (!mounted) return;
     if (p?.lastActive != _lastActive || (p?.online ?? false) != _online) {
@@ -379,6 +380,29 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         _lastActive = p?.lastActive;
         _online = p?.online ?? false;
       });
+    }
+  }
+
+  /// Removes a chat with a deleted account from this phone (asks first: the messages go with it).
+  Future<bool> _confirmRemoveDeleted() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Remove this chat?'),
+        content: Text('The messages with ${widget.peer.firstName} will be removed from this phone. This can’t be undone.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Remove')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    try {
+      await _backend.removeDeletedChat(widget.peer.id);
+      return true;
+    } catch (_) {
+      if (mounted) showSnack(context, 'Couldn’t remove the chat. Try again.');
+      return false;
     }
   }
 
@@ -916,6 +940,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (messages.hasValue) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _markReadIfNeeded(thread, me) : null);
 
     final conn = ref.watch(connectionsProvider).value?.where((x) => x.profile.id == widget.peer.id).firstOrNull;
+    // The other person deleted their account: the chat stays to read, but nobody can write, call or open a profile.
+    final gone = widget.peer.isDeleted || (conn?.profile.isDeleted ?? false);
     final intro = conn?.introText == null
         ? null
         : IntroQuote(
@@ -946,10 +972,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                   child: Pressable(
                     scale: 0.98,
                     haptic: false,
-                    onTap: _openProfile,
+                    onTap: gone ? null : _openProfile,
                     child: Row(
                       children: [
-                        Avatar(url: widget.peer.primaryPhoto, name: widget.peer.fullName, size: 44),
+                        Avatar(url: gone ? null : widget.peer.primaryPhoto, name: widget.peer.fullName, size: 44),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
@@ -976,7 +1002,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
                                 layoutBuilder: (current, previous) =>
                                     Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                                child: theirState != PeerState.idle
+                                child: gone
+                                    ? Text(
+                                        'Account deleted',
+                                        key: const ValueKey('gone'),
+                                        style: TextStyle(fontSize: 13, height: 18 / 13, color: c.muted),
+                                      )
+                                    : theirState != PeerState.idle
                                     ? SizedBox(
                                         key: ValueKey(theirState),
                                         height: 18,
@@ -999,13 +1031,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     ),
                   ),
                 ),
-                CallButton(peer: widget.peer, connectedAt: conn?.connectedAt),
+                if (!gone) CallButton(peer: widget.peer, connectedAt: conn?.connectedAt),
                 PopupMenuButton<String>(
                   icon: VIcon(VIcons.more, size: 24, color: c.ink),
                   color: c.surface,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                   onSelected: (v) async {
                     switch (v) {
+                      case 'remove':
+                        if (await _confirmRemoveDeleted() && context.mounted) Navigator.pop(context);
                       case 'scheduled':
                         Navigator.push(context, MaterialPageRoute(builder: (_) => ScheduledMessagesScreen(peer: widget.peer)));
                       case 'disappearing':
@@ -1022,14 +1056,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                         if (await confirmUnmatch(context, ref, widget.peer) && context.mounted) Navigator.pop(context);
                     }
                   },
-                  itemBuilder: (_) => [
-                    _menuItem('scheduled', Icons.schedule, 'Scheduled messages'),
-                    _menuItem('disappearing', Icons.timer_outlined, 'Disappearing messages'),
-                    if (backend.isEndToEndEncrypted) _menuItem('verify', PhosphorIconsRegular.shieldCheck, 'Verify encryption'),
-                    _menuItem('report', PhosphorIconsRegular.flag, 'Report'),
-                    _menuItem('block', PhosphorIconsRegular.prohibit, 'Block'),
-                    _menuItem('unmatch', PhosphorIconsRegular.userMinus, 'Unmatch'),
-                  ],
+                  itemBuilder: (_) => gone
+                      ? [_menuItem('remove', PhosphorIconsRegular.trash, 'Remove chat')]
+                      : [
+                          _menuItem('scheduled', Icons.schedule, 'Scheduled messages'),
+                          _menuItem('disappearing', Icons.timer_outlined, 'Disappearing messages'),
+                          if (backend.isEndToEndEncrypted)
+                            _menuItem('verify', PhosphorIconsRegular.shieldCheck, 'Verify encryption'),
+                          _menuItem('report', PhosphorIconsRegular.flag, 'Report'),
+                          _menuItem('block', PhosphorIconsRegular.prohibit, 'Block'),
+                          _menuItem('unmatch', PhosphorIconsRegular.userMinus, 'Unmatch'),
+                        ],
                 ),
               ],
             ),
@@ -1154,7 +1191,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                   ),
                                 );
                                 final swipable = _SwipeToReply(
-                                  enabled: !m.deleted && _selected.isEmpty,
+                                  enabled: !m.deleted && _selected.isEmpty && !gone,
                                   onReply: () => _startReply(m),
                                   child: bubble,
                                 );
@@ -1202,7 +1239,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                       key: const ValueKey('compose'),
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_editing != null)
+                        if (gone) _DeletedAccountBar(name: widget.peer.fullName),
+                        if (!gone && _editing != null)
                           Container(
                             margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                             padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
@@ -1229,27 +1267,28 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                               ],
                             ),
                           ),
-                        if (_replying != null)
+                        if (!gone && _replying != null)
                           _ReplyBar(
                             name: _replying!.senderId == me ? 'You' : widget.peer.firstName,
                             preview: _previewOf(_replying!),
                             onClose: () => setState(() => _replying = null),
                           ),
-                        _Composer(
-                          controller: _text,
-                          sending: _sending,
-                          editing: _editing != null,
-                          onSend: () => _sendText(thread),
-                          onMic: _startRecording,
-                          onPhoto: _sendPhoto,
-                          emojiOpen: _emojiOpen,
-                          onEmoji: _toggleEmoji,
-                          onSchedule: () => _scheduleText(thread),
-                          onFieldTap: () {
-                            if (_emojiOpen) setState(() => _emojiOpen = false);
-                          },
-                        ),
-                        if (_emojiOpen) EmojiPanel(onPick: _insertEmoji, onBackspace: _emojiBackspace),
+                        if (!gone)
+                          _Composer(
+                            controller: _text,
+                            sending: _sending,
+                            editing: _editing != null,
+                            onSend: () => _sendText(thread),
+                            onMic: _startRecording,
+                            onPhoto: _sendPhoto,
+                            emojiOpen: _emojiOpen,
+                            onEmoji: _toggleEmoji,
+                            onSchedule: () => _scheduleText(thread),
+                            onFieldTap: () {
+                              if (_emojiOpen) setState(() => _emojiOpen = false);
+                            },
+                          ),
+                        if (!gone && _emojiOpen) EmojiPanel(onPick: _insertEmoji, onBackspace: _emojiBackspace),
                       ],
                     ),
             ),
@@ -1289,6 +1328,59 @@ class _Arrive extends StatelessWidget {
     ),
     child: child,
   );
+}
+
+/// Shown instead of the message bar when the other person deleted their account: a plain note and a switched-off text bar.
+class _DeletedAccountBar extends StatelessWidget {
+  const _DeletedAccountBar({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              color: c.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: c.hair),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.person_off_outlined, size: 20, color: c.muted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'This user deleted their account. You can read this chat, but you can’t send messages or call.',
+                    style: TextStyle(fontSize: 14, height: 1.35, color: c.ink2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            enabled: false,
+            decoration: InputDecoration(
+              hintText: 'Messaging is turned off',
+              filled: true,
+              fillColor: c.surface.withValues(alpha: 0.6),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
+              disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(99), borderSide: BorderSide.none),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Composer extends StatelessWidget {

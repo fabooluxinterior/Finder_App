@@ -830,11 +830,24 @@ class SupabaseBackend implements FinderBackend {
     }
     final calls = await _callsByPeer(me);
     final prefs = await _prefs();
+    String? previewOf(ChatMessage? last) => last == null
+        ? null
+        : (last.isImage
+              ? ((last.content ?? '').trim().isEmpty || last.viewOnce ? '📷 Photo' : '📷 ${last.content!.trim()}')
+              : last.isVoice
+              ? '🎤 Voice note'
+              : last.deleted
+              ? 'Message deleted'
+              : last.content);
     final out = <Connection>[];
     for (final entry in first.entries) {
       final r = entry.value;
       final peerRow = (r['sender_id'] == me ? r['receiver'] : r['sender']) as Map<String, dynamic>;
       final peer = PublicProfile.fromProfileRow(peerRow, resolve: _mediaUrl);
+      // Remember the first name on this phone: if the person deletes their account later, the kept chat still shows it.
+      if (prefs != null && prefs.getString(_nameKey(me, peer.id)) != peer.firstName) {
+        await prefs.setString(_nameKey(me, peer.id), peer.firstName);
+      }
       final thread = await _vault.load(me, peer.id);
       final last = thread.isEmpty ? null : thread.last;
       out.add(
@@ -860,7 +873,52 @@ class SupabaseBackend implements FinderBackend {
         ).withCalls(CallSummary.of(calls[peer.id] ?? const [], _callsSeenAt(prefs, me, peer.id))),
       );
     }
+    out.addAll(await _deletedConnections(me, prefs, {for (final c in out) c.profile.id}, previewOf));
     return out;
+  });
+
+  static String _nameKey(String me, String peer) => 'peer_name_${me}_$peer';
+
+  /// Chats with people who deleted their account: the history is on this phone, so it stays. Only when there is a history
+  /// to keep (a person deleted before you ever chatted leaves nothing to show).
+  Future<List<Connection>> _deletedConnections(
+    String me,
+    SharedPreferences? prefs,
+    Set<String> shown,
+    String? Function(ChatMessage?) previewOf,
+  ) async {
+    try {
+      final rows = await _db.from('deleted_peers').select('peer_id, deleted_at').eq('owner_id', me);
+      final out = <Connection>[];
+      for (final r in rows) {
+        final id = r['peer_id'] as String;
+        if (shown.contains(id)) continue;
+        final thread = await _vault.load(me, id);
+        if (thread.isEmpty) continue;
+        final last = thread.last;
+        out.add(
+          Connection(
+            profile: PublicProfile.deleted(id, name: prefs?.getString(_nameKey(me, id))),
+            connectedAt: DateTime.parse(r['deleted_at'] as String).toLocal(),
+            lastAt: last.createdAt,
+            lastMessage: previewOf(last),
+            unread: thread.where((m) => m.receiverId == me && !m.isRead).length,
+          ),
+        );
+      }
+      return out;
+    } catch (_) {
+      return const []; // the table is not there yet (older server) or the network failed: the chat list shows what it can
+    }
+  }
+
+  @override
+  Future<void> removeDeletedChat(String peerId) => _guard(() async {
+    final me = _me;
+    await _db.from('deleted_peers').delete().eq('owner_id', me).eq('peer_id', peerId);
+    await _vault.deleteThread(me, peerId);
+    _threads.remove(peerId);
+    _social.add(null);
   });
 
   // ------------------------------------------------------------- call logs ----
@@ -1019,6 +1077,14 @@ class SupabaseBackend implements FinderBackend {
       schema: 'public',
       table: 'user_notifications',
       filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'user_id', value: me),
+      callback: (_) => controller.add(null),
+    );
+    // Someone I chatted with deleted their account: the chat switches to its "deleted account" view at once.
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.insert,
+      schema: 'public',
+      table: 'deleted_peers',
+      filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'owner_id', value: me),
       callback: (_) => controller.add(null),
     );
     // A photo deleted anywhere (its owner, staff, account deletion, cleanup): drop the copy kept on this phone now.
@@ -1995,9 +2061,9 @@ class SupabaseBackend implements FinderBackend {
   });
 
   @override
-  Future<void> deleteAccount() => _guard(() async {
+  Future<void> deleteAccount({String? reason, String? details}) => _guard(() async {
     try {
-      await _db.functions.invoke('delete-account');
+      await _db.functions.invoke('delete-account', body: {'reason': ?reason, 'details': ?details});
     } on FunctionException catch (e) {
       throw AppException(
         e.status == 403 ? AppErrorCode.mfaRequired : AppErrorCode.unknown,

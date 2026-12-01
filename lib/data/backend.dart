@@ -358,7 +358,14 @@ abstract class FinderBackend {
   Future<TotpEnrollment> enrollTotp();
   Future<void> verifyTotp(String factorId, String code);
   Future<void> removeTotp(String factorId);
-  Future<void> deleteAccount();
+
+  /// Permanently deletes my account. [reason] (found_match, taking_break, not_enjoying, privacy, too_many_notifications,
+  /// other, no_answer) and [details] say why; the server keeps them anonymously. The people I chatted with keep the chat
+  /// on their phones and are told the account was deleted.
+  Future<void> deleteAccount({String? reason, String? details});
+
+  /// Removes a chat with a person whose account was deleted, from this phone and from my list.
+  Future<void> removeDeletedChat(String peerId);
 
   // Staff (moderator / admin); every call is authorised server-side.
 
