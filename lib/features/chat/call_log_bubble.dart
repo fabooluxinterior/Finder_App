@@ -94,12 +94,12 @@ class CallLogBubble extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.ink),
                             ),
+                            // The time sits at the end of the second line, so the title keeps the whole width.
                             Row(
-                              mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(arrow, size: 14, color: arrowInk),
                                 const SizedBox(width: 4),
-                                Flexible(
+                                Expanded(
                                   child: Text(
                                     text,
                                     maxLines: 1,
@@ -107,18 +107,14 @@ class CallLogBubble extends StatelessWidget {
                                     style: TextStyle(fontSize: 13, height: 18 / 13, color: c.ink3),
                                   ),
                                 ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  DateFormat('h:mm a').format(call.createdAt),
+                                  style: TextStyle(fontSize: 11, height: 1, color: c.ink3),
+                                ),
                               ],
                             ),
                           ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        heightFactor: 1.55,
-                        child: Text(
-                          DateFormat('h:mm a').format(call.createdAt),
-                          style: TextStyle(fontSize: 11, height: 1, color: c.ink3),
                         ),
                       ),
                     ],
