@@ -47,8 +47,16 @@ export const SERVICES: ServiceSpec[] = [
       "Generate a long random string; set it in RevenueCat (webhook Authorization) and with supabase secrets set REVENUECAT_WEBHOOK_AUTH=...",
   },
   {
+    service: "moderation_azure",
+    label: "Image moderation (Azure AI Content Safety, free tier, tried first)",
+    required: false,
+    vars: ["AZURE_CONTENT_SAFETY_ENDPOINT", "AZURE_CONTENT_SAFETY_KEY"],
+    setup:
+      "Azure portal → create a Content Safety resource on the Free (F0) tier; copy its Endpoint and Key into Supabase → Edge Functions → Secrets as AZURE_CONTENT_SAFETY_ENDPOINT and AZURE_CONTENT_SAFETY_KEY. The free tier stops at its monthly limit; the next provider, or manual review, then takes over.",
+  },
+  {
     service: "moderation",
-    label: "Image moderation (OpenAI, recommended)",
+    label: "Image moderation (OpenAI, alternative)",
     required: false,
     vars: ["OPENAI_API_KEY"],
     setup:
@@ -68,7 +76,7 @@ export const SERVICES: ServiceSpec[] = [
     required: false,
     vars: ["GOOGLE_VISION_API_KEY"],
     setup:
-      "Google Cloud → Vision API key restricted to the Vision API; set GOOGLE_VISION_API_KEY in Supabase secrets. Used only when no OpenAI key is set (or MODERATION_PROVIDER=google).",
+      "Google Cloud → Vision API key restricted to the Vision API; set GOOGLE_VISION_API_KEY in Supabase secrets. Tried after Azure and OpenAI (or the only one used with MODERATION_PROVIDER=google).",
   },
   {
     service: "sms",

@@ -1,11 +1,13 @@
 // Pre-publication moderation. Runs on the sanitised image before it is
-// encrypted and attached to a profile. Providers (first one configured wins,
-// or force one with MODERATION_PROVIDER=openai|google):
+// encrypted and attached to a profile. Providers, tried in this order (or force
+// exactly one with MODERATION_PROVIDER=azure|openai|google):
+//   * Azure AI Content Safety (AZURE_CONTENT_SAFETY_ENDPOINT + AZURE_CONTENT_SAFETY_KEY) - free tier
 //   * OpenAI Moderation (OPENAI_API_KEY)  - free to use, images supported
 //   * Google Cloud Vision (GOOGLE_VISION_API_KEY) - SafeSearch
-// With neither key set, or when the provider is down, every image waits for
-// manual review (never auto-approved, never lost). Secrets never reach a
-// response, a label or a log line.
+// A provider that errors (limit reached, down, bad answer) hands the image to
+// the next configured one. With none set, or when every one fails, the image
+// waits for manual review (never auto-approved, never lost). Secrets never
+// reach a response, a label or a log line.
 export type Verdict = { status: "approved" | "pending" | "rejected"; labels: Record<string, string> };
 
 const rank: Record<string, number> = { UNKNOWN: 0, VERY_UNLIKELY: 1, UNLIKELY: 2, POSSIBLE: 3, LIKELY: 4, VERY_LIKELY: 5 };
@@ -32,6 +34,18 @@ export function decideOpenAI(scores: Record<string, number>, flagged: Record<str
     s("self-harm") >= 0.5 || s("hate") >= 0.7 ||
     flagged["sexual"] || flagged["sexual/minors"] || flagged["violence/graphic"] || flagged["violence"] || flagged["self-harm"]
   ) return "pending";
+  return "approved";
+}
+
+/**
+ * Azure AI Content Safety severities (0, 2, 4, 6 with "FourSeverityLevels") -> verdict. Conservative like the others:
+ * only clearly explicit or graphic images (severity 6) are rejected outright; medium (4) goes to a person; ordinary
+ * swimwear and shirtless photos score low and pass.
+ */
+export function decideAzure(sev: Record<string, number>): Verdict["status"] {
+  const v = (k: string) => sev[k] ?? 0;
+  if (v("Sexual") >= 6 || v("Violence") >= 6) return "rejected";
+  if (v("Sexual") >= 4 || v("Violence") >= 4 || v("SelfHarm") >= 4 || v("Hate") >= 4) return "pending";
   return "approved";
 }
 
@@ -68,6 +82,44 @@ async function openAI(image: Uint8Array, key: string, f: typeof fetch): Promise<
     if (typeof scores[k] === "number") labels[k] = scores[k].toFixed(3);
   }
   return { status, labels };
+}
+
+/** The endpoint is a server secret, but it must still be https and a Microsoft AI services address. */
+export function azureEndpoint(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.toLowerCase();
+    if (u.protocol !== "https:") return null;
+    if (!host.endsWith(".cognitiveservices.azure.com") && !host.endsWith(".cognitive.microsoft.com")) return null;
+    return `https://${host}`;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function azureContentSafety(image: Uint8Array, endpoint: string, key: string, f: typeof fetch): Promise<Verdict> {
+  const res = await f(`${endpoint}/contentsafety/image:analyze?api-version=2024-09-01`, {
+    method: "POST",
+    headers: { "Ocp-Apim-Subscription-Key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      image: { content: base64(image) },
+      categories: ["Hate", "SelfHarm", "Sexual", "Violence"],
+      outputType: "FourSeverityLevels",
+    }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok) {
+    await res.body?.cancel();
+    // 429 / 403 also covers "free monthly limit reached": the next provider (or a person) takes over.
+    return { status: "pending", labels: { provider: "azure", provider_error: String(res.status) } };
+  }
+  const list = (await res.json())?.categoriesAnalysis;
+  if (!Array.isArray(list)) return { status: "pending", labels: { provider: "azure", provider_error: "bad_response" } };
+  const sev: Record<string, number> = {};
+  for (const c of list) if (typeof c?.category === "string" && typeof c?.severity === "number") sev[c.category] = c.severity;
+  const labels: Record<string, string> = { provider: "azure" };
+  for (const [k, v] of Object.entries(sev)) labels[k.toLowerCase()] = String(v);
+  return { status: decideAzure(sev), labels };
 }
 
 async function googleVision(image: Uint8Array, key: string, f: typeof fetch): Promise<Verdict> {
@@ -120,21 +172,33 @@ export async function moderate(
 ): Promise<Verdict> {
   const openaiKey = (env("OPENAI_API_KEY") ?? "").trim();
   const googleKey = (env("GOOGLE_VISION_API_KEY") ?? "").trim();
+  const azureKey = (env("AZURE_CONTENT_SAFETY_KEY") ?? "").trim();
+  const azureUrl = azureEndpoint(env("AZURE_CONTENT_SAFETY_ENDPOINT") ?? "");
   const forced = (env("MODERATION_PROVIDER") ?? "").trim().toLowerCase();
-  const provider = forced === "openai" && openaiKey
-    ? "openai"
-    : forced === "google" && googleKey
-    ? "google"
-    : openaiKey
-    ? "openai"
-    : googleKey
-    ? "google"
-    : "none";
-  if (provider === "none") return { status: "pending", labels: { provider: "none" } };
-  try {
-    return provider === "openai" ? await openAI(image, openaiKey, f) : await googleVision(image, googleKey, f);
-  } catch (_) {
-    // Network error or timeout: a person reviews it instead of the upload failing.
-    return { status: "pending", labels: { provider, provider_error: "unreachable" } };
+  const configured = [
+    ...(azureKey && azureUrl ? ["azure"] : []),
+    ...(openaiKey ? ["openai"] : []),
+    ...(googleKey ? ["google"] : []),
+  ];
+  // Forcing a provider that is not configured falls back to the normal order.
+  const order = configured.includes(forced) ? [forced] : configured;
+  if (order.length === 0) return { status: "pending", labels: { provider: "none" } };
+
+  let last: Verdict = { status: "pending", labels: { provider: "none" } };
+  for (const provider of order) {
+    try {
+      const v = provider === "azure"
+        ? await azureContentSafety(image, azureUrl!, azureKey, f)
+        : provider === "openai"
+        ? await openAI(image, openaiKey, f)
+        : await googleVision(image, googleKey, f);
+      // A real answer ends the chain; an error hands the image to the next provider.
+      if (!v.labels.provider_error) return v;
+      last = v;
+    } catch (_) {
+      // Network error or timeout: try the next provider, otherwise a person reviews it instead of the upload failing.
+      last = { status: "pending", labels: { provider, provider_error: "unreachable" } };
+    }
   }
+  return last;
 }

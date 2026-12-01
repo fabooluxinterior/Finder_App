@@ -16,7 +16,7 @@ import {
   SpotifyRateLimited,
   topArtists,
 } from "../spotify.ts";
-import { betaAutoApproveActive, decide, decideOpenAI, moderate, profilePhotoVerdict } from "../moderation.ts";
+import { azureEndpoint, betaAutoApproveActive, decide, decideAzure, decideOpenAI, moderate, profilePhotoVerdict } from "../moderation.ts";
 
 const dir = new URL(".", import.meta.url);
 const key = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
@@ -353,4 +353,98 @@ Deno.test("profile photos: approved at once unless flagged; selfies and the manu
   assertEquals(profilePhotoVerdict(noProvider, "photo", manual).status, "pending", "manual switch: waits");
   assertEquals(profilePhotoVerdict(clean, "photo", manual).status, "pending", "manual switch: even a clean photo waits");
   assertEquals(profilePhotoVerdict(explicit, "photo", manual).status, "rejected");
+});
+
+Deno.test("moderation: Azure Content Safety verdicts, request shape and fallback chain", async () => {
+  // Severities (0, 2, 4, 6): swimwear-level passes, medium goes to a person, explicit is rejected.
+  assertEquals(decideAzure({ Sexual: 0, Violence: 0, Hate: 0, SelfHarm: 0 }), "approved");
+  assertEquals(decideAzure({ Sexual: 2 }), "approved", "low severity passes");
+  assertEquals(decideAzure({ Sexual: 4 }), "pending");
+  assertEquals(decideAzure({ Violence: 4 }), "pending");
+  assertEquals(decideAzure({ SelfHarm: 4 }), "pending");
+  assertEquals(decideAzure({ Hate: 4 }), "pending");
+  assertEquals(decideAzure({ Sexual: 6 }), "rejected");
+  assertEquals(decideAzure({ Violence: 6 }), "rejected");
+  assertEquals(decideAzure({}), "approved");
+
+  // Only https Microsoft AI addresses are accepted.
+  assertEquals(azureEndpoint("https://vouby.cognitiveservices.azure.com/"), "https://vouby.cognitiveservices.azure.com");
+  assertEquals(azureEndpoint("https://x.cognitive.microsoft.com/path"), "https://x.cognitive.microsoft.com");
+  assertEquals(azureEndpoint("http://vouby.cognitiveservices.azure.com"), null);
+  assertEquals(azureEndpoint("https://evil.example.com"), null);
+  assertEquals(azureEndpoint("not a url"), null);
+
+  const img = new Uint8Array([1, 2, 3]);
+  const base = { AZURE_CONTENT_SAFETY_ENDPOINT: "https://vouby.cognitiveservices.azure.com", AZURE_CONTENT_SAFETY_KEY: "az-secret" };
+  const env = (extra: Record<string, string> = {}) => (k: string) => ({ ...base, ...extra } as Record<string, string>)[k];
+
+  let url = "";
+  let key = "";
+  let body: Record<string, unknown> = {};
+  const azure = (cats: { category: string; severity: number }[]) => async (u: string | URL | Request, init?: RequestInit) => {
+    url = String(u);
+    key = new Headers(init?.headers).get("Ocp-Apim-Subscription-Key") ?? "";
+    body = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ categoriesAnalysis: cats }), { status: 200 });
+  };
+  const ok = await moderate(img, env(), azure([{ category: "Sexual", severity: 0 }, { category: "Violence", severity: 0 }]));
+  assertEquals(ok.status, "approved");
+  assertEquals(ok.labels.provider, "azure");
+  assertEquals(url, "https://vouby.cognitiveservices.azure.com/contentsafety/image:analyze?api-version=2024-09-01");
+  assertEquals(key, "az-secret");
+  assert(!url.includes("az-secret") && !JSON.stringify(ok).includes("az-secret"), "key never in the url or the verdict");
+  assertEquals((body.image as { content: string }).content, "AQID");
+  assertEquals(body.outputType, "FourSeverityLevels");
+  assertEquals((await moderate(img, env(), azure([{ category: "Sexual", severity: 4 }]))).status, "pending");
+  assertEquals((await moderate(img, env(), azure([{ category: "Sexual", severity: 6 }]))).status, "rejected");
+
+  // Azure first: with all three configured the first call goes to Azure.
+  const all = env({ OPENAI_API_KEY: "a", GOOGLE_VISION_API_KEY: "b" });
+  await moderate(img, all, azure([]));
+  assert(url.includes("cognitiveservices.azure.com"));
+
+  // Free limit reached (429), a bad answer, or being offline: the next provider answers instead.
+  const googleOk = async (u: string | URL | Request) => {
+    url = String(u);
+    return new Response(
+      JSON.stringify({ responses: [{ safeSearchAnnotation: { adult: "VERY_UNLIKELY", racy: "UNLIKELY", violence: "VERY_UNLIKELY" } }] }),
+      { status: 200 },
+    );
+  };
+  const azureDownThenGoogle = (azureReply: () => Promise<Response>) => async (u: string | URL | Request, init?: RequestInit) => {
+    if (String(u).includes("azure.com")) return await azureReply();
+    return await googleOk(u);
+  };
+  const g = env({ GOOGLE_VISION_API_KEY: "b" });
+  for (
+    const reply of [
+      async () => new Response("", { status: 429 }),
+      async () => new Response("{}", { status: 200 }),
+      async () => {
+        throw new Error("offline");
+      },
+    ]
+  ) {
+    const v = await moderate(img, g, azureDownThenGoogle(reply));
+    assertEquals(v.status, "approved");
+    assertEquals(v.labels.provider, "google");
+  }
+
+  // Every provider failing waits for a person; nothing is approved blindly and nothing throws.
+  const allDown = await moderate(img, g, async () => new Response("", { status: 500 }));
+  assertEquals(allDown.status, "pending");
+  assert(allDown.labels.provider_error);
+
+  // Forcing a provider uses only that one; forcing one that is not configured falls back to the normal order.
+  await moderate(img, env({ OPENAI_API_KEY: "a", MODERATION_PROVIDER: "openai" }), async (u) => {
+    url = String(u);
+    return new Response(JSON.stringify({ results: [{ category_scores: {}, categories: {} }] }), { status: 200 });
+  });
+  assert(url.includes("openai.com"));
+  await moderate(img, env({ MODERATION_PROVIDER: "google" }), azure([]));
+  assert(url.includes("azure.com"), "google is not configured, so the normal order applies");
+
+  // A wrong endpoint address means Azure is treated as not configured.
+  const bad = (k: string) => ({ AZURE_CONTENT_SAFETY_ENDPOINT: "https://evil.example.com", AZURE_CONTENT_SAFETY_KEY: "k" } as Record<string, string>)[k];
+  assertEquals(await moderate(img, bad), { status: "pending", labels: { provider: "none" } });
 });
