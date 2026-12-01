@@ -30,6 +30,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // The ZEGOCLOUD package bundles web-only scripts (about 6 MB) that an Android app never runs.
+    androidResources {
+        ignoreAssetsPattern =
+            "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:" +
+                "!ZegoExpressWebFlutterWrapper.js:!copyrighted-music.js:!voice-changer.js"
+    }
+
     // `demo`: offline sample data (built with --dart-define=DEMO=true) and the
     // assets/demo/ portraits. `prod`: the real app; demo code and assets are
     // excluded. Both can be installed side by side.
@@ -44,6 +51,9 @@ android {
         create("prod") {
             dimension = "mode"
             manifestPlaceholders["appName"] = "Vouby"
+            // The live APK is built for 64-bit phones only. Without this, plugins (ZEGOCLOUD calls, face detection) ship
+            // their 32-bit and x86 copies as well, which made the file about twice as big.
+            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
