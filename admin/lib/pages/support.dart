@@ -69,13 +69,14 @@ class _SupportPageState extends State<SupportPage> {
 
   void _refresh() => setState(() => _gen++);
 
-  Widget _count(String label, int? n, String status, Color color) => InkWell(
-    borderRadius: BorderRadius.circular(14),
+  Widget _count(String label, int? n, String status, Color color) => StatTile(
+    label: label,
+    value: '${n ?? 0}',
+    color: _status == status ? color : null,
     onTap: () => setState(() {
       _status = status;
       _gen++;
     }),
-    child: StatTile(label: label, value: '${n ?? 0}', color: _status == status ? color : null),
   );
 
   @override
@@ -87,9 +88,7 @@ class _SupportPageState extends State<SupportPage> {
       Loader<Map<String, int>>(
         key: ValueKey('c$_gen'),
         load: widget.api.ticketCounts,
-        builder: (context, c, _) => Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        builder: (context, c, _) => TileGrid(
           children: [
             _count('Total tickets', c['total'], 'all', accent),
             _count('New', c['new'], 'new', accent),
@@ -153,38 +152,30 @@ class _SupportPageState extends State<SupportPage> {
       Loader<List<TicketRow>>(
         key: ValueKey('l$_gen'),
         load: () => widget.api.tickets(status: _status, category: _category, priority: _priority, query: _q.text),
-        builder: (context, rows, reload) => rows.isEmpty
-            ? const SectionCard(
-                title: 'No tickets',
-                child: Text('Nothing matches.', style: TextStyle(color: muted)),
-              )
-            : Card(
-                child: Column(
-                  children: [
-                    for (final (i, t) in rows.indexed) ...[
-                      if (i > 0) const Divider(),
-                      ListTile(
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => TicketDialog(api: widget.api, ticketId: t.id, onChanged: _refresh),
-                        ),
-                        title: Row(
-                          children: [
-                            Flexible(child: Text('${t.ticketNo} · ${t.subject}', overflow: TextOverflow.ellipsis)),
-                            const SizedBox(width: 8),
-                            if (t.priority == 'urgent' || t.priority == 'high')
-                              StatusChip(t.priority, color: priorityColor(t.priority)),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${t.userName ?? 'Unknown'} · ${categoryLabel(t.category)} · ${fmtDate(t.updatedAt)}${t.assignee == null ? '' : ' · ${t.assignee}'}',
-                        ),
-                        trailing: StatusChip(statusLabel(t.status), color: statusColor(t.status)),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+        builder: (context, rows, reload) => AdminTable(
+          empty: 'No tickets. Nothing matches.',
+          columns: const [
+            Col('Ticket', flex: 5),
+            Col('Status', flex: 2),
+            Col('Priority', flex: 2, tablet: false),
+            Col('Assigned', flex: 2, tablet: false),
+            Col('Updated', flex: 2),
+          ],
+          onTapRow: (i) => showDialog<void>(
+            context: context,
+            builder: (_) => TicketDialog(api: widget.api, ticketId: rows[i].id, onChanged: _refresh),
+          ),
+          rows: [
+            for (final t in rows)
+              [
+                PersonCell(name: t.userName ?? 'Unknown', sub: '${t.ticketNo} · ${t.subject} · ${categoryLabel(t.category)}'),
+                StatusChip(statusLabel(t.status), color: statusColor(t.status)),
+                StatusChip(t.priority, color: priorityColor(t.priority)),
+                Text(t.assignee ?? 'Unassigned', style: TextStyle(color: context.mutedColor)),
+                Text(fmtDate(t.updatedAt).split(' ').first),
+              ],
+          ],
+        ),
       ),
     ],
   );

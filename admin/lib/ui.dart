@@ -357,6 +357,26 @@ class TileGrid extends StatelessWidget {
   );
 }
 
+/// Cards in equal columns: as many as fit with [minWidth] each (1 on a phone, 2 on a tablet, 3 on desktop).
+class CardGrid extends StatelessWidget {
+  const CardGrid({super.key, required this.children, this.minWidth = 330});
+  final List<Widget> children;
+  final double minWidth;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      const gap = 14.0;
+      final cols = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, 4);
+      final each = (box.maxWidth - gap * (cols - 1)) / cols;
+      return Wrap(
+        spacing: gap,
+        children: [for (final c in children) SizedBox(width: each, child: c)],
+      );
+    },
+  );
+}
+
 class StatusChip extends StatelessWidget {
   const StatusChip(this.text, {super.key, required this.color, this.icon});
   final String text;

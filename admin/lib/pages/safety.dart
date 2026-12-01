@@ -38,9 +38,7 @@ class SecurityPage extends StatelessWidget {
               SectionCard(
                 title: 'Now',
                 trailing: IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
-                child: Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                child: TileGrid(
                   children: [for (final e in scalars.entries) StatTile(label: e.key.replaceAll('_', ' '), value: '${e.value}')],
                 ),
               ),

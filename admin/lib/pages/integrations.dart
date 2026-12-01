@@ -83,7 +83,12 @@ class _IntegrationsPageState extends State<IntegrationsPage> {
                   ),
                 ),
               ),
-            for (final i in items) _ServiceCard(i, validating: _validating == i.service, onValidate: () => _validate(i.service)),
+            CardGrid(
+              children: [
+                for (final i in items)
+                  _ServiceCard(i, validating: _validating == i.service, onValidate: () => _validate(i.service)),
+              ],
+            ),
             const SectionCard(
               title: 'Adding or changing a credential',
               child: Text(
