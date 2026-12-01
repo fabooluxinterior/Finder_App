@@ -92,7 +92,10 @@ void main() {
     await t.pumpWidget(_host(b, e, const LiveCallScreen.outgoing(peer: _peer)));
     await t.pump();
     expect(find.text('Ringing…'), findsOneWidget);
-    expect(find.textContaining('not end-to-end encrypted'), findsOneWidget, reason: 'honest about the call privacy');
+    expect(find.textContaining('end-to-end'), findsNothing, reason: 'no privacy pill on the call card');
+    // Centred on the screen while ringing (no button row to widen the column).
+    expect(t.getCenter(find.byType(Avatar)).dx, t.getCenter(find.byType(Scaffold)).dx);
+    expect(t.getCenter(find.byIcon(Icons.call_end_rounded)).dx, t.getCenter(find.byType(Scaffold)).dx);
     expect(e.joined, isEmpty, reason: 'no audio before the other person answers');
 
     b.state = 'accepted';

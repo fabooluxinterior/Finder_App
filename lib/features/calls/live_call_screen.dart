@@ -233,88 +233,84 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 28),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                const SizedBox(height: 24),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(color: Colors.white12, borderRadius: BorderRadius.circular(99)),
-                  child: const Text(
-                    'Voice call · not end-to-end encrypted',
+            // Full width, always: a Column is only as wide as its widest child, and without a button row (the caller
+            // while ringing) everything was centred on that narrow strip and sat to the left of the screen.
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const SizedBox(height: 24),
+                  const Spacer(),
+                  Avatar(url: widget.peer?.primaryPhoto, name: _name, size: 132),
+                  const SizedBox(height: 28),
+                  Text(
+                    _name,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white70, fontSize: 12.5),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
                   ),
-                ),
-                const Spacer(),
-                Avatar(url: widget.peer?.primaryPhoto, name: _name, size: 132),
-                const SizedBox(height: 28),
-                Text(
-                  _name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 12),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  child: Text(
-                    _status,
-                    key: ValueKey(_status),
-                    style: TextStyle(
-                      color: _phase == _Phase.ended && _message != null ? const Color(0xFFFF8A80) : Colors.white70,
-                      fontSize: 16,
+                  const SizedBox(height: 12),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 200),
+                    child: Text(
+                      _status,
+                      key: ValueKey(_status),
+                      style: TextStyle(
+                        color: _phase == _Phase.ended && _message != null ? const Color(0xFFFF8A80) : Colors.white70,
+                        fontSize: 16,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
-                    textAlign: TextAlign.center,
                   ),
-                ),
-                const Spacer(),
-                if (_phase == _Phase.live || _phase == _Phase.connecting)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _Round(
-                        icon: _muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
-                        label: 'Mute',
-                        on: _muted,
-                        onTap: () {
-                          setState(() => _muted = !_muted);
-                          unawaited(_engine.setMuted(_muted));
-                        },
-                      ),
-                      _Round(
-                        icon: _speaker ? Icons.volume_up_rounded : Icons.volume_down_rounded,
-                        label: 'Speaker',
-                        on: _speaker,
-                        onTap: () {
-                          setState(() => _speaker = !_speaker);
-                          unawaited(_engine.setSpeaker(_speaker));
-                        },
-                      ),
-                    ],
-                  ),
-                const SizedBox(height: 48),
-                if (ringingIn)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _Action(
-                        color: const Color(0xFFE5484D),
-                        icon: Icons.call_end_rounded,
-                        label: 'Decline',
-                        onTap: () async {
-                          await _decline();
-                          await _finish('Call declined');
-                        },
-                      ),
-                      _Action(color: const Color(0xFF30A46C), icon: Icons.call_rounded, label: 'Accept', onTap: _accept),
-                    ],
-                  )
-                else if (_phase != _Phase.ended)
-                  _Action(color: const Color(0xFFE5484D), icon: Icons.call_end_rounded, label: 'End call', onTap: _hangUp),
-                const SizedBox(height: 48),
-              ],
+                  const Spacer(),
+                  if (_phase == _Phase.live || _phase == _Phase.connecting)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _Round(
+                          icon: _muted ? Icons.mic_off_rounded : Icons.mic_none_rounded,
+                          label: 'Mute',
+                          on: _muted,
+                          onTap: () {
+                            setState(() => _muted = !_muted);
+                            unawaited(_engine.setMuted(_muted));
+                          },
+                        ),
+                        _Round(
+                          icon: _speaker ? Icons.volume_up_rounded : Icons.volume_down_rounded,
+                          label: 'Speaker',
+                          on: _speaker,
+                          onTap: () {
+                            setState(() => _speaker = !_speaker);
+                            unawaited(_engine.setSpeaker(_speaker));
+                          },
+                        ),
+                      ],
+                    ),
+                  const SizedBox(height: 48),
+                  if (ringingIn)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        _Action(
+                          color: const Color(0xFFE5484D),
+                          icon: Icons.call_end_rounded,
+                          label: 'Decline',
+                          onTap: () async {
+                            await _decline();
+                            await _finish('Call declined');
+                          },
+                        ),
+                        _Action(color: const Color(0xFF30A46C), icon: Icons.call_rounded, label: 'Accept', onTap: _accept),
+                      ],
+                    )
+                  else if (_phase != _Phase.ended)
+                    _Action(color: const Color(0xFFE5484D), icon: Icons.call_end_rounded, label: 'End call', onTap: _hangUp),
+                  const SizedBox(height: 48),
+                ],
+              ),
             ),
           ),
         ),
