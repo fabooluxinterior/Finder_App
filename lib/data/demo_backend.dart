@@ -2008,6 +2008,24 @@ class DemoBackend implements FinderBackend {
   final _deletedPeers = <String>{};
 
   /// Tests and the demo: [peerId] deleted their account. The connection ends, the chat history stays.
+  /// Test/demo helper: the other person sends a photo.
+  @visibleForTesting
+  void simulatePeerPhoto(String peerId, Uint8List webp) {
+    _push(
+      peerId,
+      ChatMessage(
+        id: _uuid.v4(),
+        senderId: peerId,
+        receiverId: meId,
+        content: null,
+        localImageUrl: MemoryImages.put(webp),
+        isRead: false,
+        createdAt: DateTime.now(),
+        deliveredAt: DateTime.now(),
+      ),
+    );
+  }
+
   void simulatePeerDeleted(String peerId) {
     _swipes.removeWhere((k, v) => (k.$1 == peerId && k.$2 == meId) || (k.$2 == peerId && k.$1 == meId));
     _deletedPeers.add(peerId);

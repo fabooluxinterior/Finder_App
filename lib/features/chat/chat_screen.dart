@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/phosphor.dart';
+import '../../core/sensitive_scan.dart';
 
 import '../../core/app_settings.dart';
 import '../../core/config.dart';
@@ -894,6 +895,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     }
   }
 
+  /// Reports one received photo straight from its warning overlay.
+  Future<void> _reportPhoto(ChatMessage m) async {
+    final thread = ref.read(messagesProvider(widget.peer.id)).value ?? const <ChatMessage>[];
+    await showReportSheet(context, widget.peer, thread: thread, selected: [m]);
+  }
+
   void _toggle(ChatMessage m) => setState(() => _selected.contains(m.id) ? _selected.remove(m.id) : _selected.add(m.id));
 
   Future<void> _reportSelected(List<ChatMessage> thread) async {
@@ -1187,6 +1194,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                       meId: me ?? '',
                                       peerName: widget.peer.firstName,
                                       onQuoteTap: (id) => _jumpTo(id),
+                                      onReportPhoto: mine ? null : () => _reportPhoto(m),
                                     ),
                                   ),
                                 );
@@ -1541,7 +1549,9 @@ class _Bubble extends StatelessWidget {
     this.meId = '',
     this.peerName = '',
     this.onQuoteTap,
+    this.onReportPhoto,
   });
+  final VoidCallback? onReportPhoto;
   final String meId;
   final String peerName;
   final ValueChanged<String>? onQuoteTap;
@@ -1648,7 +1658,14 @@ class _Bubble extends StatelessWidget {
                 ),
               Stack(
                 children: [
-                  _PhotoContent(message: message, openable: !selecting, width: width, radius: 0),
+                  _PhotoContent(
+                    message: message,
+                    openable: !selecting,
+                    width: width,
+                    radius: 0,
+                    mine: mine,
+                    onReport: onReportPhoto,
+                  ),
                   if (caption.isEmpty)
                     Positioned(
                       right: 8,
@@ -1722,7 +1739,7 @@ class _Bubble extends StatelessWidget {
                   openable: !selecting,
                 )
               else if (message.isImage) ...[
-                _PhotoContent(message: message, openable: !selecting),
+                _PhotoContent(message: message, openable: !selecting, mine: mine, onReport: onReportPhoto),
                 if ((message.content ?? '').trim().isNotEmpty)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -1784,8 +1801,17 @@ class _Bubble extends StatelessWidget {
 
 /// End-to-end encrypted photo: downloaded and decrypted on this device.
 class _PhotoContent extends ConsumerStatefulWidget {
-  const _PhotoContent({required this.message, this.openable = true, this.width = 220, this.radius = 16});
+  const _PhotoContent({
+    required this.message,
+    this.openable = true,
+    this.width = 220,
+    this.radius = 16,
+    this.mine = true,
+    this.onReport,
+  });
   final ChatMessage message;
+  final bool mine;
+  final VoidCallback? onReport;
   final bool openable;
   final double width;
   final double radius;
@@ -1797,6 +1823,10 @@ class _PhotoContent extends ConsumerStatefulWidget {
 class _PhotoContentState extends ConsumerState<_PhotoContent> {
   // Fetched and decrypted once per bubble, so rebuilds never reload or flash the photo.
   late final Future<Uint8List> _future = ref.read(backendProvider).imageBytes(widget.message);
+
+  // Photos from the other person are checked on this phone before they are shown (never your own photos).
+  Future<SensitiveVerdict>? _verdict;
+  bool _revealed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1829,9 +1859,25 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                     child: const Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))),
                   );
                 }
-                return GestureDetector(
+                final photo = GestureDetector(
                   onTap: !openable ? null : () => Navigator.push(context, chatPhotoRoute(s.data!)),
                   child: Image.memory(s.data!, fit: BoxFit.cover, gaplessPlayback: true),
+                );
+                if (widget.mine || _revealed) return photo;
+                final bytes = s.data!;
+                return FutureBuilder<SensitiveVerdict>(
+                  future: _verdict ??= ref.read(sensitiveScannerProvider).scan(bytes),
+                  builder: (context, v) {
+                    final verdict = v.data;
+                    if (verdict == SensitiveVerdict.clear) return photo;
+                    return _SensitiveCover(
+                      bytes: bytes,
+                      checking: verdict == null,
+                      flagged: verdict == SensitiveVerdict.flagged,
+                      onView: () => setState(() => _revealed = true),
+                      onReport: widget.onReport,
+                    );
+                  },
                 );
               },
             ),
@@ -2405,6 +2451,92 @@ class _OnceTileState extends ConsumerState<_OnceTile> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// A received photo that may contain nudity (or has not been checked yet): blurred, with a semi-transparent label,
+/// a Report button and a way to look anyway.
+class _SensitiveCover extends StatelessWidget {
+  const _SensitiveCover({
+    required this.bytes,
+    required this.checking,
+    required this.flagged,
+    required this.onView,
+    this.onReport,
+  });
+  final Uint8List bytes;
+  final bool checking;
+  final bool flagged;
+  final VoidCallback onView;
+  final VoidCallback? onReport;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = checking ? 'Checking photo…' : (flagged ? 'Nudity included' : 'Sensitive photo');
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28, tileMode: TileMode.decal),
+          child: Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.28)),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(PhosphorIconsRegular.eyeSlash, color: Colors.white.withValues(alpha: 0.85), size: 26),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white.withValues(alpha: 0.82)),
+                ),
+                if (!checking) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _CoverButton(label: 'View', onTap: onView),
+                      if (onReport != null) _CoverButton(label: 'Report', onTap: onReport!, strong: true),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CoverButton extends StatelessWidget {
+  const _CoverButton({required this.label, required this.onTap, this.strong = false});
+  final String label;
+  final VoidCallback onTap;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Pressable(
+      onTap: onTap,
+      scale: 0.96,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          color: strong ? c.accent : Colors.white.withValues(alpha: 0.2),
+          borderRadius: BorderRadius.circular(999),
+          border: strong ? null : Border.all(color: Colors.white.withValues(alpha: 0.5)),
+        ),
+        child: Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.white, fontSize: 14)),
       ),
     );
   }

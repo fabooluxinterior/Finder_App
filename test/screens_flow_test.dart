@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:finder_app/core/sensitive_scan.dart';
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/backend.dart';
 import 'package:finder_app/data/demo_backend.dart';
@@ -55,8 +56,19 @@ Future<(DemoBackend, List<Connection>)> _world() async {
   return (b, await b.connections());
 }
 
-Widget _app(DemoBackend b, Widget home) => ProviderScope(
-  overrides: [backendProvider.overrideWithValue(b), purchasesProvider.overrideWithValue(DemoPurchases(b))],
+class _FakeScanner implements SensitiveScanner {
+  _FakeScanner(this.verdict);
+  final SensitiveVerdict verdict;
+  @override
+  Future<SensitiveVerdict> scan(Uint8List photo) async => verdict;
+}
+
+Widget _app(DemoBackend b, Widget home, {SensitiveVerdict verdict = SensitiveVerdict.clear}) => ProviderScope(
+  overrides: [
+    backendProvider.overrideWithValue(b),
+    purchasesProvider.overrideWithValue(DemoPurchases(b)),
+    sensitiveScannerProvider.overrideWithValue(_FakeScanner(verdict)),
+  ],
   child: MaterialApp(theme: buildTheme(Brightness.dark), home: home),
 );
 
@@ -508,4 +520,28 @@ void main() {
     await _settle(t);
     expect(find.text('How do I delete my account?'), findsOneWidget);
   });
+
+  for (final v in [SensitiveVerdict.flagged, SensitiveVerdict.unknown, SensitiveVerdict.clear]) {
+    testWidgets('Chat: a received photo is ${v.name}', (t) async {
+      await t.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final (b, all) = (await t.runAsync(_world))!;
+      final peer = all.firstWhere((c) => c.hasChat).profile;
+      final png = (await t.runAsync(_pngBytes))!;
+      b.simulatePeerPhoto(peer.id, png);
+      await t.pumpWidget(_app(b, ChatScreen(peer: peer), verdict: v));
+      await _settle(t, 800);
+      await t.pump(const Duration(milliseconds: 300));
+      if (v == SensitiveVerdict.clear) {
+        expect(find.text('Nudity included'), findsNothing);
+        expect(find.text('Report'), findsNothing);
+        return;
+      }
+      expect(find.text(v == SensitiveVerdict.flagged ? 'Nudity included' : 'Sensitive photo'), findsOneWidget);
+      expect(find.text('Report'), findsOneWidget);
+      await t.tap(find.text('View'));
+      await t.pump(const Duration(milliseconds: 300));
+      expect(find.text('Report'), findsNothing, reason: 'after View the photo is shown plainly');
+    });
+  }
 }

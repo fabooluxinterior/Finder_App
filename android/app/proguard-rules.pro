@@ -4,3 +4,7 @@
 -keep class **.**.zego_effects.** { *; }
 -keep class im.zego.** { *; }
 -dontwarn im.zego.**
+
+# TensorFlow Lite (on-device photo check): optional GPU delegate classes are not bundled.
+-dontwarn org.tensorflow.lite.gpu.**
+-keep class org.tensorflow.lite.** { *; }
