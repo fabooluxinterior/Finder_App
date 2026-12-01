@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { indianMobile, maskNumber, sendMsg91Otp, sendStartMessagingOtp, smsProvider, verifyHookSignature } from "../sms_hook.ts";
+import { indianMobile, maskNumber, sendMsg91Otp, sendStartMessagingOtp, smsProvider, summarizeReply, verifyHookSignature } from "../sms_hook.ts";
 
 const raw = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(24)));
 const secret = "v1,whsec_" + btoa(String.fromCharCode(...raw));
@@ -142,4 +142,22 @@ Deno.test("sms hook: provider selection", () => {
   assertEquals(smsProvider(e({ STARTMESSAGING_API_KEY: "k" })), "startmessaging");
   assertEquals(smsProvider(e({ STARTMESSAGING_API_KEY: "k", SMS_PROVIDER: "msg91" })), "msg91");
   assertEquals(smsProvider(e({ SMS_PROVIDER: "StartMessaging" })), "startmessaging");
+});
+
+Deno.test("sms hook: what the provider answered is logged safely", async () => {
+  const env = (k: string) => ({ STARTMESSAGING_API_KEY: "sm_live_secret" } as Record<string, string>)[k];
+  const seen: Record<string, unknown>[] = [];
+  const f = async () =>
+    new Response(JSON.stringify({ success: true, statusCode: 201, message: "OTP 123456 queued for +919188774739", data: { status: "queued", messageId: "m_abc123" } }), { status: 201 });
+  assertEquals(await sendStartMessagingOtp("919188774739", "123456", env, f, (i) => seen.push(i)), "sent");
+  assertEquals(seen.length, 1);
+  const line = JSON.stringify(seen[0]);
+  assert(line.includes("queued") && line.includes("m_abc123") && line.includes('"http":201'));
+  assert(!line.includes("123456") && !line.includes("919188774739") && !line.includes("sm_live_secret"), "no code, number or key in the log");
+  // Not JSON: a short cleaned excerpt only.
+  assertEquals(summarizeReply(502, "Bad gateway 99999").raw, "Bad gateway #");
+  // A failure is described too.
+  const bad: Record<string, unknown>[] = [];
+  await sendStartMessagingOtp("919188774739", "123456", env, async () => new Response('{"success":false,"message":"Template not approved"}', { status: 400 }), (i) => bad.push(i));
+  assertEquals(bad[0].message, "Template not approved");
 });

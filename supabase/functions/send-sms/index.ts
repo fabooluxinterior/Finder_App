@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     return reply(400, "Only Indian mobile numbers are supported.");
   }
 
-  const result = await sendSmsOtp(mobile, otp, (k) => Deno.env.get(k));
+  const result = await sendSmsOtp(mobile, otp, (k) => Deno.env.get(k), fetch, (i) => console.log(JSON.stringify({ hook: "send-sms", to: maskNumber(mobile), ...i })));
   console.log(JSON.stringify({ hook: "send-sms", to: maskNumber(mobile), result }));
   if (result === "sent") return reply(200);
   return reply(

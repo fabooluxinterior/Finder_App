@@ -58,6 +58,29 @@ export type SendResult = "sent" | "not_configured" | "refused" | "failed";
 
 export type Env = (name: string) => string | undefined;
 
+/** Receives a small, safe description of what the provider answered (never the key, never the code). */
+export type Trace = (info: Record<string, unknown>) => void;
+
+/** What the provider answered, reduced to fields that are safe to log: runs of 4 or more digits (codes, numbers) are
+ *  replaced, text is cut short, and nothing from the request is included. */
+export function summarizeReply(status: number, text: string): Record<string, unknown> {
+  const clean = (v: unknown) => (typeof v === "string" ? v.replace(/\d{4,}/g, "#").slice(0, 160) : undefined);
+  // deno-lint-ignore no-explicit-any
+  let j: any = null;
+  try {
+    j = JSON.parse(text);
+  } catch (_) { /* not JSON */ }
+  return {
+    http: status,
+    success: typeof j?.success === "boolean" ? j.success : undefined,
+    code: typeof j?.statusCode === "number" ? j.statusCode : clean(j?.code),
+    message: clean(j?.message ?? j?.error),
+    status: clean(j?.data?.status),
+    id: typeof j?.data?.messageId === "string" ? j.data.messageId.slice(0, 40) : undefined,
+    raw: j ? undefined : clean(text.slice(0, 120)),
+  };
+}
+
 /** Sends the code Supabase generated through MSG91's OTP API (template with the
  *  DLT-approved text). MSG91 can answer HTTP 200 with {"type":"error"}, so the
  *  body is checked as well. */
@@ -107,6 +130,7 @@ export async function sendStartMessagingOtp(
   otp: string,
   env: Env,
   f: typeof fetch = fetch,
+  trace?: Trace,
 ): Promise<SendResult> {
   const key = (env("STARTMESSAGING_API_KEY") ?? "").trim();
   if (!key) return "not_configured";
@@ -125,6 +149,7 @@ export async function sendStartMessagingOtp(
         signal: AbortSignal.timeout(10_000),
       });
       const text = await res.text();
+      trace?.({ provider: "startmessaging", attempt, ...summarizeReply(res.status, text) });
       if (res.status >= 500) continue;
       if (!res.ok) return "failed";
       try {
@@ -132,6 +157,7 @@ export async function sendStartMessagingOtp(
       } catch (_) { /* non-JSON success body */ }
       return "sent";
     } catch (_) {
+      trace?.({ provider: "startmessaging", attempt, error: "network_or_timeout" });
       /* network error or timeout: retry once */
     }
   }
@@ -146,6 +172,6 @@ export function smsProvider(env: Env): "startmessaging" | "msg91" {
   return (env("STARTMESSAGING_API_KEY") ?? "").trim() ? "startmessaging" : "msg91";
 }
 
-export function sendSmsOtp(mobile: string, otp: string, env: Env, f: typeof fetch = fetch): Promise<SendResult> {
-  return smsProvider(env) === "startmessaging" ? sendStartMessagingOtp(mobile, otp, env, f) : sendMsg91Otp(mobile, otp, env, f);
+export function sendSmsOtp(mobile: string, otp: string, env: Env, f: typeof fetch = fetch, trace?: Trace): Promise<SendResult> {
+  return smsProvider(env) === "startmessaging" ? sendStartMessagingOtp(mobile, otp, env, f, trace) : sendMsg91Otp(mobile, otp, env, f);
 }
