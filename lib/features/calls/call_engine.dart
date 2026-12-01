@@ -61,6 +61,7 @@ class ZegoCallEngine implements CallEngine {
       await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(c.appId, ZegoScenario.StandardVoiceCall));
       _engine = true;
       final engine = ZegoExpressEngine.instance;
+      await _tuneVoice(engine);
       ZegoExpressEngine.onRoomStreamUpdate = (roomID, type, streams, extra) {
         if (roomID != _room) return;
         for (final s in streams) {
@@ -86,11 +87,32 @@ class ZegoCallEngine implements CallEngine {
       if (res.errorCode != 0) throw StateError('login_${res.errorCode}');
       step = 'publish';
       await engine.startPublishingStream(_publishId!);
+      // The screen starts with Speaker off, so start on the earpiece: the sound then matches the button.
+      try {
+        await engine.setAudioRouteToSpeaker(false);
+      } catch (_) {}
     } catch (e) {
       final code = e is StateError ? e.message : '${step}_${e.runtimeType}';
       await leave();
       throw StateError(code);
     }
+  }
+
+  /// Voice-call audio: the phone's own echo cancellation and call volume, plus echo, volume and noise processing.
+  /// Each step is optional: a phone that refuses one still makes the call.
+  Future<void> _tuneVoice(ZegoExpressEngine e) async {
+    Future<void> step(Future<void> Function() f) async {
+      try {
+        await f();
+      } catch (_) {}
+    }
+
+    await step(() => e.setAudioDeviceMode(ZegoAudioDeviceMode.Communication));
+    await step(() => e.enableAEC(true));
+    await step(() => e.setAECMode(ZegoAECMode.Aggressive));
+    await step(() => e.enableAGC(true));
+    await step(() => e.enableANS(true));
+    await step(() => e.setANSMode(ZegoANSMode.Medium));
   }
 
   @override
