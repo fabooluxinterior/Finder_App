@@ -3,10 +3,11 @@
 Last updated: 2026-12-01. No secrets or codes belong in this file.
 
 ## Needs the owner
-1. StartMessaging approval (1-2 business days), then: add the `STARTMESSAGING_API_KEY` secret through the secure form, switch the
-   Send SMS hook on, test one real SMS.
-2. After real SMS works: delete the test phone/OTP entries in Supabase (Authentication, Sign In / Providers, Phone). They are a
-   login shortcut on the live app.
+1. DONE (2026-12-01): StartMessaging real SMS works. The key, the Send SMS hook and an active template
+   (`STARTMESSAGING_TEMPLATE_ID`, "Your {{appName}} OTP is {{otp}}...") are set; a real text was Delivered at Rs 0.25. Remaining:
+   top up the StartMessaging balance, and set a texts-per-hour limit in Supabase (Authentication, Rate Limits).
+2. Delete the remaining test phone/OTP entries in Supabase (Authentication, Sign In / Providers, Phone) once real login is
+   confirmed. They are a login shortcut on the live app. Keep one test number only until Google Play reviewers have tested.
 3. ZEGOCLOUD: confirm in the console that no recording or mixing feature is on; email their privacy officer (dpo@zegocloud.com):
    is call audio recorded or stored, how long is call data kept, is there end-to-end encryption and how is it enabled;
    regenerate the AppSign and callback secret (they were visible in an earlier screenshot).
