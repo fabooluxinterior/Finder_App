@@ -1,3 +1,4 @@
+import 'call_log.dart';
 import 'profile.dart';
 
 enum SwipeOutcome { passed, requested, matched }
@@ -26,6 +27,7 @@ class Connection {
     this.iFollow = false,
     this.followsMe = false,
     this.lastAt,
+    this.lastIsMissedCall = false,
   });
 
   final PublicProfile profile;
@@ -35,6 +37,29 @@ class Connection {
 
   /// When the last message was sent or received (null until you have messaged).
   final DateTime? lastAt;
+
+  /// True when the newest thing in the chat is a call this person did not pick up (the list shows it in the accent colour).
+  final bool lastIsMissedCall;
+
+  /// This connection with the newest call folded in: if the call is newer than the last message it becomes the list preview,
+  /// and calls that rang out here since the chat was last opened count as unread.
+  Connection withCalls(CallSummary? s) {
+    if (s == null) return this;
+    final newer = lastAt == null || s.last.createdAt.isAfter(lastAt!);
+    return Connection(
+      profile: profile,
+      connectedAt: connectedAt,
+      lastMessage: newer ? (s.last.missedIncoming ? '📞 Missed voice call' : s.last.preview) : lastMessage,
+      lastAt: newer ? s.last.createdAt : lastAt,
+      lastIsMissedCall: newer ? s.last.missedIncoming : false,
+      unread: unread + s.missedUnread,
+      introPromptId: introPromptId,
+      introText: introText,
+      introFromMe: introFromMe,
+      iFollow: iFollow,
+      followsMe: followsMe,
+    );
+  }
 
   /// Direction of the accepted request: you sent it (you follow them) and/or they sent it (they follow you).
   /// Only you ever see these.

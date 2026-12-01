@@ -27,6 +27,7 @@ import '../models/suggestion.dart';
 import '../models/support.dart';
 import '../models/suggestion_scoring.dart';
 import '../models/security.dart';
+import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import 'backend.dart';
 import 'memory_images.dart';
@@ -66,6 +67,11 @@ class DemoBackend implements FinderBackend {
   final _rand = Random(7);
   final _auth = StreamController<String?>.broadcast();
   final _social = StreamController<void>.broadcast();
+
+  /// Finished voice calls per person (newest last), and when each chat was last opened (calls before that are not unread).
+  final _calls = <String, List<CallLog>>{};
+  final _callsSeen = <String, DateTime>{};
+  final _callCtl = StreamController<void>.broadcast();
   final _threads = <String, List<ChatMessage>>{};
   final _threadCtl = <String, StreamController<List<ChatMessage>>>{};
 
@@ -1074,7 +1080,7 @@ class DemoBackend implements FinderBackend {
             introPromptId: r.introPromptId,
             introText: r.introText,
             introFromMe: r.sender == meId,
-          );
+          ).withCalls(CallSummary.of(_calls[peer] ?? const [], _callsSeen[peer]));
         }(),
     ];
   }
@@ -1578,6 +1584,28 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<VoiceCall?> callIncoming() async => null;
+
+  @override
+  Future<List<CallLog>> chatCalls(String peerId, {DateTime? before}) async {
+    final all = [...?_calls[peerId]]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return all.where((c) => before == null || c.createdAt.isBefore(before)).take(50).toList();
+  }
+
+  @override
+  Stream<void> callChanges() => _callCtl.stream;
+
+  @override
+  Future<void> markCallsSeen(String peerId) async {
+    _callsSeen[peerId] = DateTime.now();
+    _social.add(null);
+  }
+
+  /// Tests and the demo: a call with [peerId] just ended.
+  void addCall(String peerId, CallLog call) {
+    (_calls[peerId] ??= []).add(call);
+    _callCtl.add(null);
+    _social.add(null);
+  }
 
   @override
   Future<CallCredentials> callCredentials(String callId) => throw UnimplementedError();
@@ -2113,6 +2141,31 @@ class DemoBackend implements FinderBackend {
       _msg(meId, a, content: 'Hi Ananya! Loved your sunset pics', at: now.subtract(const Duration(hours: 18))),
       _msg(a, meId, content: 'Haha thank you! Have you tried Kashi Art Café?', at: now.subtract(const Duration(minutes: 30))),
     ];
+    // Sample calls covering every way a call can end. They happened before this session, so they are already "seen".
+    var n = 0;
+    CallLog call(bool outgoing, String state, Duration ago, {int? talkSeconds}) {
+      final at = now.subtract(ago);
+      return CallLog(
+        id: 'demo-call-${n++}',
+        outgoing: outgoing,
+        state: state,
+        createdAt: at,
+        answeredAt: talkSeconds == null ? null : at.add(const Duration(seconds: 6)),
+        endedAt: talkSeconds == null ? at.add(const Duration(seconds: 40)) : at.add(Duration(seconds: 6 + talkSeconds)),
+      );
+    }
+
+    _calls[a] = [
+      call(true, 'ended', const Duration(hours: 18, minutes: 30), talkSeconds: 272), // answered 4:32
+      call(false, 'ended', const Duration(hours: 17, minutes: 40), talkSeconds: 527), // answered 8:47
+      call(true, 'missed', const Duration(hours: 16), talkSeconds: null), // no answer
+      call(false, 'missed', const Duration(hours: 14)), // missed
+      call(true, 'declined', const Duration(hours: 12)),
+      call(false, 'declined', const Duration(hours: 10)),
+      call(true, 'cancelled', const Duration(hours: 8)),
+      call(true, 'ended', const Duration(hours: 5), talkSeconds: 3735), // answered 1:02:15
+    ];
+    _callsSeen[a] = now;
   }
 }
 

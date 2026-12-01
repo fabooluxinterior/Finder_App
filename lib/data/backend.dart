@@ -10,6 +10,7 @@ import '../models/moderation.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
+import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
@@ -235,6 +236,15 @@ abstract class FinderBackend {
 
   /// The call that is ringing for me right now, if any.
   Future<VoiceCall?> callIncoming();
+
+  /// Finished voice calls with [peerId], newest first (50 per page; pass the oldest call's time as [before] for the next page).
+  Future<List<CallLog>> chatCalls(String peerId, {DateTime? before});
+
+  /// Fires when one of my calls changes (so an open chat shows a call the moment it ends).
+  Stream<void> callChanges();
+
+  /// Remembers on this phone that the chat with [peerId] was opened: calls missed until now stop counting as unread.
+  Future<void> markCallsSeen(String peerId);
 
   /// A token for this call's audio room (only issued while the call is live and I am in it).
   Future<CallCredentials> callCredentials(String callId);

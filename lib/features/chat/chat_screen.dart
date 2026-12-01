@@ -22,11 +22,13 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/backend.dart';
 import '../../data/media_service.dart';
+import '../../models/call_log.dart';
 import '../../models/message.dart';
 import '../../models/presence.dart';
 import '../../models/profile.dart';
 import '../../models/profile_catalog.dart';
 import '../requests/requests_screen.dart' show IntroQuote;
+import 'call_log_bubble.dart';
 import '../../providers.dart';
 import '../paywall/paywall_sheet.dart';
 import '../profile/profile_detail_screen.dart';
@@ -340,7 +342,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _text.addListener(_onTextChanged);
     _scroll.addListener(_onScrolled);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _openChat.open(widget.peer.id);
+      if (!mounted) return;
+      _openChat.open(widget.peer.id);
+      // Opening the chat: calls missed until now stop counting as unread.
+      unawaited(_backend.markCallsSeen(widget.peer.id).catchError((_) {}));
     });
     _refreshPresence();
     // Instant: the server pushes every change of their online / last seen while this chat is open.
@@ -377,6 +382,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     }
   }
 
+  /// Messages and finished calls merged into one list, oldest first (a call sits where it started).
+  static List<Object> _timeline(List<ChatMessage> messages, List<CallLog> calls) {
+    if (calls.isEmpty) return messages;
+    final all = <Object>[...messages, ...calls];
+    // List.sort is not stable: ties keep messages first by comparing the kind.
+    all.sort((a, b) {
+      final t = _timeOf(a).compareTo(_timeOf(b));
+      return t != 0 ? t : (a is ChatMessage ? 0 : 1).compareTo(b is ChatMessage ? 0 : 1);
+    });
+    return all;
+  }
+
+  static DateTime _timeOf(Object o) => o is ChatMessage ? o.createdAt : (o as CallLog).createdAt;
+
   /// True only while the app is in front. A locked screen or another app counts as away: nothing is read then.
   bool get _foreground =>
       WidgetsBinding.instance.lifecycleState == null || WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
@@ -389,6 +408,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
       _openChat.open(widget.peer.id);
       _refreshPresence();
       _markReadIfNeeded(_shown, _backend.currentUserId);
+      unawaited(_backend.markCallsSeen(widget.peer.id).catchError((_) {}));
     } else {
       // Away: alerts for this chat must work again, and the other person stops seeing "typing…".
       _openChat.closeIf(widget.peer.id);
@@ -871,6 +891,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     final messages = visibleMessages;
     final theirState = ref.watch(peerStateProvider(widget.peer.id)).value ?? PeerState.idle;
 
+    final calls = ref.watch(chatCallsProvider(widget.peer.id)).value ?? const <CallLog>[];
+    // A call that just ended appears at the bottom; if the chat is open it is already seen.
+    ref.listen(chatCallsProvider(widget.peer.id), (prev, next) {
+      final before = prev?.value?.length ?? 0, now = next.value?.length ?? 0;
+      if (now > before) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
+        if (_foreground) unawaited(_backend.markCallsSeen(widget.peer.id).catchError((_) {}));
+      }
+    });
+
     ref.listen(messagesProvider(widget.peer.id), (prev, next) {
       final list = next.value ?? const <ChatMessage>[];
       _markReadIfNeeded(list, me);
@@ -1050,75 +1080,96 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     skipLoadingOnReload: true,
                     loading: () => const SizedBox.shrink(),
                     error: (e, _) => Center(child: Text('$e')),
-                    data: (list) => list.isEmpty
-                        ? ListView(
-                            padding: const EdgeInsets.all(16),
-                            children: [
-                              _ThreadIntro(peer: widget.peer, encrypted: backend.isEndToEndEncrypted),
-                              ?intro,
-                            ],
-                          )
-                        : ListView.builder(
-                            controller: _scroll,
-                            reverse: true,
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                            itemCount: list.length + 1,
-                            itemBuilder: (_, i) {
-                              if (i == list.length) {
+                    data: (msgs) {
+                      // Messages and finished calls in one list, oldest first.
+                      final list = _timeline(msgs, calls);
+                      return list.isEmpty
+                          ? ListView(
+                              padding: const EdgeInsets.all(16),
+                              children: [
+                                _ThreadIntro(peer: widget.peer, encrypted: backend.isEndToEndEncrypted),
+                                ?intro,
+                              ],
+                            )
+                          : ListView.builder(
+                              controller: _scroll,
+                              reverse: true,
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                              itemCount: list.length + 1,
+                              itemBuilder: (_, i) {
+                                if (i == list.length) {
+                                  return Column(
+                                    children: [
+                                      _PrivacyPill(encrypted: backend.isEndToEndEncrypted),
+                                      if (intro != null) Padding(padding: const EdgeInsets.only(top: 8), child: intro),
+                                    ],
+                                  );
+                                }
+                                final entry = list[list.length - 1 - i];
+                                final older = i + 1 < list.length ? list[list.length - 2 - i] : null;
+                                final newer = i > 0 ? list[list.length - i] : null;
+                                final showDay = older == null || !DateUtils.isSameDay(_timeOf(older), _timeOf(entry));
+                                if (entry is CallLog) {
+                                  return Column(
+                                    key: _keys.putIfAbsent(entry.id, GlobalKey.new),
+                                    children: [
+                                      if (showDay) _DayChip(entry.createdAt),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(vertical: 3),
+                                        child: CallLogBubble(
+                                          call: entry,
+                                          onTap: () =>
+                                              startVoiceCall(context, ref, peer: widget.peer, connectedAt: conn?.connectedAt),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                }
+                                final m = entry as ChatMessage;
+                                final mine = m.senderId == me;
+                                // Group consecutive bubbles from the same sender (a call in between starts a new group).
+                                final tail = newer is! ChatMessage || newer.senderId != m.senderId;
+                                final picked = _selected.contains(m.id);
+                                final bubble = GestureDetector(
+                                  behavior: HitTestBehavior.translucent,
+                                  onLongPress: () => _selected.isEmpty ? _messageActions(m, mine) : _toggle(m),
+                                  onTap: _selected.isEmpty ? null : () => _toggle(m),
+                                  child: AnimatedContainer(
+                                    duration: Motion.of(context, Motion.fast),
+                                    decoration: BoxDecoration(
+                                      color: picked
+                                          ? c.accent.withValues(alpha: 0.16)
+                                          : (_highlightId == m.id ? c.accent.withValues(alpha: 0.24) : Colors.transparent),
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    child: _Bubble(
+                                      message: m,
+                                      mine: mine,
+                                      tail: tail,
+                                      selecting: _selected.isNotEmpty,
+                                      meId: me ?? '',
+                                      peerName: widget.peer.firstName,
+                                      onQuoteTap: (id) => _jumpTo(id),
+                                    ),
+                                  ),
+                                );
+                                final swipable = _SwipeToReply(
+                                  enabled: !m.deleted && _selected.isEmpty,
+                                  onReply: () => _startReply(m),
+                                  child: bubble,
+                                );
                                 return Column(
+                                  key: _keys.putIfAbsent(m.id, GlobalKey.new),
                                   children: [
-                                    _PrivacyPill(encrypted: backend.isEndToEndEncrypted),
-                                    if (intro != null) Padding(padding: const EdgeInsets.only(top: 8), child: intro),
+                                    if (showDay) _DayChip(m.createdAt),
+                                    _initialIds?.contains(m.id) ?? true
+                                        ? swipable
+                                        : _Arrive(key: ValueKey(m.id), mine: mine, child: swipable),
                                   ],
                                 );
-                              }
-                              final m = list[list.length - 1 - i];
-                              final older = i + 1 < list.length ? list[list.length - 2 - i] : null;
-                              final newer = i > 0 ? list[list.length - i] : null;
-                              final showDay = older == null || !DateUtils.isSameDay(older.createdAt, m.createdAt);
-                              final mine = m.senderId == me;
-                              // Group consecutive bubbles from the same sender.
-                              final tail = newer == null || newer.senderId != m.senderId;
-                              final picked = _selected.contains(m.id);
-                              final bubble = GestureDetector(
-                                behavior: HitTestBehavior.translucent,
-                                onLongPress: () => _selected.isEmpty ? _messageActions(m, mine) : _toggle(m),
-                                onTap: _selected.isEmpty ? null : () => _toggle(m),
-                                child: AnimatedContainer(
-                                  duration: Motion.of(context, Motion.fast),
-                                  decoration: BoxDecoration(
-                                    color: picked
-                                        ? c.accent.withValues(alpha: 0.16)
-                                        : (_highlightId == m.id ? c.accent.withValues(alpha: 0.24) : Colors.transparent),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: _Bubble(
-                                    message: m,
-                                    mine: mine,
-                                    tail: tail,
-                                    selecting: _selected.isNotEmpty,
-                                    meId: me ?? '',
-                                    peerName: widget.peer.firstName,
-                                    onQuoteTap: (id) => _jumpTo(id),
-                                  ),
-                                ),
-                              );
-                              final swipable = _SwipeToReply(
-                                enabled: !m.deleted && _selected.isEmpty,
-                                onReply: () => _startReply(m),
-                                child: bubble,
-                              );
-                              return Column(
-                                key: _keys.putIfAbsent(m.id, GlobalKey.new),
-                                children: [
-                                  if (showDay) _DayChip(m.createdAt),
-                                  _initialIds?.contains(m.id) ?? true
-                                      ? swipable
-                                      : _Arrive(key: ValueKey(m.id), mine: mine, child: swipable),
-                                ],
-                              );
-                            },
-                          ),
+                              },
+                            );
+                    },
                   ),
                 ),
                 _latestButton(c),

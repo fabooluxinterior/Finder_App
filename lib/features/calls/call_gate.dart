@@ -36,30 +36,7 @@ class CallButton extends ConsumerWidget {
     final gate = since == null ? const CallGate(1 << 20) : CallGate.of(since, days);
     return IconButton(
       tooltip: gate.open ? 'Call' : 'Calling opens in ${gate.daysLeft} days',
-      onPressed: () {
-        if (gate.open) {
-          final live = ref.read(backendProvider).liveCalls;
-          Navigator.push<String>(
-            context,
-            MaterialPageRoute(
-              fullscreenDialog: true,
-              builder: (_) => live ? LiveCallScreen.outgoing(peer: peer) : DemoCallScreen(peer: peer),
-            ),
-          ).then((result) {
-            if (result == micDeniedResult && context.mounted) {
-              showSnack(
-                context,
-                'Allow the microphone to make calls.',
-                icon: Icons.mic_off_rounded,
-                actionLabel: 'Settings',
-                onAction: openAppSettings,
-              );
-            }
-          });
-        } else {
-          showCallLockedSheet(context, ref, peer: peer, daysLeft: gate.daysLeft);
-        }
-      },
+      onPressed: () => startVoiceCall(context, ref, peer: peer, connectedAt: connectedAt),
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -69,6 +46,36 @@ class CallButton extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Starts a voice call with [peer] the same way everywhere (the phone icon in the chat header and the call bubbles in the
+/// chat): before the waiting time is over it shows the quote sheet, otherwise it opens the call screen, and a refused
+/// microphone is answered with a Settings button.
+void startVoiceCall(BuildContext context, WidgetRef ref, {required PublicProfile peer, required DateTime? connectedAt}) {
+  final days = ref.read(callUnlockDaysProvider).value ?? 4;
+  final gate = connectedAt == null ? const CallGate(1 << 20) : CallGate.of(connectedAt, days);
+  if (!gate.open) {
+    showCallLockedSheet(context, ref, peer: peer, daysLeft: gate.daysLeft);
+    return;
+  }
+  final live = ref.read(backendProvider).liveCalls;
+  Navigator.push<String>(
+    context,
+    MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => live ? LiveCallScreen.outgoing(peer: peer) : DemoCallScreen(peer: peer),
+    ),
+  ).then((result) {
+    if (result == micDeniedResult && context.mounted) {
+      showSnack(
+        context,
+        'Allow the microphone to make calls.',
+        icon: Icons.mic_off_rounded,
+        actionLabel: 'Settings',
+        onAction: openAppSettings,
+      );
+    }
+  });
 }
 
 /// The quote shown when someone taps the call button too early.

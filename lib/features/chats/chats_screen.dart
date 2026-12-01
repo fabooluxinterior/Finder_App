@@ -512,7 +512,7 @@ class _ChatRow extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 15,
                             height: 21 / 15,
-                            color: unread && !locked ? c.ink : c.muted,
+                            color: connection.lastIsMissedCall && !locked ? c.accent : (unread && !locked ? c.ink : c.muted),
                             fontWeight: unread && !locked ? FontWeight.w500 : FontWeight.w400,
                           ),
                         ),

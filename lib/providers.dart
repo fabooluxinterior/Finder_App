@@ -7,6 +7,7 @@ import 'data/media_service.dart';
 import 'data/local_notifier.dart';
 import 'data/purchases_service.dart';
 import 'data/push_service.dart';
+import 'models/call_log.dart';
 import 'models/fun_lines.dart';
 import 'models/access.dart';
 import 'models/follow_request.dart';
@@ -170,6 +171,32 @@ final sharePresenceProvider = AsyncNotifierProvider<SharePresenceNotifier, bool>
 final messagesProvider = StreamProvider.autoDispose.family<List<ChatMessage>, String>(
   (ref, peerId) => ref.watch(backendProvider).watchMessages(peerId),
 );
+
+/// Finished voice calls with one person, newest first, loaded in pages of 50 (up to 200: the same stretch of history the
+/// chat shows) and refreshed the moment one of my calls changes. A failure only means the chat shows messages alone.
+final chatCallsProvider = StreamProvider.autoDispose.family<List<CallLog>, String>((ref, peerId) async* {
+  final backend = ref.watch(backendProvider);
+  Future<List<CallLog>> load() async {
+    final out = <CallLog>[];
+    try {
+      DateTime? before;
+      for (var page = 0; page < 4; page++) {
+        final rows = await backend.chatCalls(peerId, before: before);
+        out.addAll(rows);
+        if (rows.length < 50) break;
+        before = rows.last.createdAt;
+      }
+    } catch (_) {
+      /* no calls to show */
+    }
+    return out;
+  }
+
+  yield await load();
+  await for (final _ in backend.callChanges()) {
+    yield await load();
+  }
+});
 
 /// The owner's photo slots (in order, including uploads still in review).
 final photoSlotsProvider = FutureProvider<List<PhotoSlot>>((ref) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide OtpChannel;
 import 'package:uuid/uuid.dart';
 
@@ -20,6 +21,7 @@ import '../models/moderation.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
+import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
@@ -826,6 +828,8 @@ class SupabaseBackend implements FinderBackend {
       first.putIfAbsent(id, () => r);
       (r['sender_id'] == me ? iFollow : followsMe).add(id);
     }
+    final calls = await _callsByPeer(me);
+    final prefs = await _prefs();
     final out = <Connection>[];
     for (final entry in first.entries) {
       final r = entry.value;
@@ -853,11 +857,80 @@ class SupabaseBackend implements FinderBackend {
           introPromptId: r['intro_prompt_id'] as String?,
           introText: r['intro_text'] as String?,
           introFromMe: r['sender_id'] == me,
-        ),
+        ).withCalls(CallSummary.of(calls[peer.id] ?? const [], _callsSeenAt(prefs, me, peer.id))),
       );
     }
     return out;
   });
+
+  // ------------------------------------------------------------- call logs ----
+
+  Future<SharedPreferences?> _prefs() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _seenKey(String me, String peer) => 'calls_seen_${me}_$peer';
+
+  DateTime? _callsSeenAt(SharedPreferences? prefs, String me, String peer) {
+    final ms = prefs?.getInt(_seenKey(me, peer));
+    return ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+  }
+
+  /// The finished calls I am in, grouped by the other person (one query for the whole chats list; row-level security
+  /// already limits it to my calls). A failure only means the list shows messages alone.
+  Future<Map<String, List<CallLog>>> _callsByPeer(String me) async {
+    try {
+      final rows = await _db
+          .from('voice_calls')
+          .select('id, caller_id, callee_id, state, created_at, answered_at, ended_at')
+          .or('caller_id.eq.$me,callee_id.eq.$me')
+          .order('created_at', ascending: false)
+          .limit(300);
+      final out = <String, List<CallLog>>{};
+      final now = DateTime.now();
+      for (final r in rows) {
+        var state = r['state'] as String?;
+        final created = DateTime.parse(r['created_at'] as String);
+        // Same rule as the chat_calls function: a call left ringing for over a minute counts as missed.
+        if (state == 'ringing' && now.difference(created.toLocal()) > const Duration(seconds: 60)) state = 'missed';
+        if (state == 'ringing' || state == 'accepted') continue;
+        final peer = (r['caller_id'] == me ? r['callee_id'] : r['caller_id']) as String;
+        (out[peer] ??= []).add(CallLog.fromRow({...r, 'state': state}, me));
+      }
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  @override
+  Future<List<CallLog>> chatCalls(String peerId, {DateTime? before}) => _guard(() async {
+    final me = _me;
+    final rows = await _db.rpc(
+      'chat_calls',
+      params: {
+        'p_peer': peerId,
+        'p_before': (before ?? DateTime.now().add(const Duration(minutes: 1))).toUtc().toIso8601String(),
+        'p_limit': 50,
+      },
+    );
+    return [for (final r in rows as List) CallLog.fromRow(Map<String, dynamic>.from(r as Map), me)];
+  });
+
+  @override
+  Stream<void> callChanges() => _db.from('voice_calls').stream(primaryKey: ['id']).skip(1).map((_) {});
+
+  @override
+  Future<void> markCallsSeen(String peerId) async {
+    final me = _me;
+    final prefs = await _prefs();
+    await prefs?.setInt(_seenKey(me, peerId), DateTime.now().millisecondsSinceEpoch);
+    _social.add(null);
+  }
 
   // ----------------------------------------------------------- presence ----
 
