@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors.dart';
+import '../../core/proximity.dart';
 import '../../data/backend.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
@@ -37,6 +38,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   StreamSubscription<String>? _dropSub;
   late final CallEngine _engine = ref.read(callEngineProvider);
   late final FinderBackend _backend = ref.read(backendProvider);
+  late final ProximityScreen _prox = ref.read(proximityScreenProvider);
   _Phase _phase = _Phase.starting;
   String? _callId;
   String? _message;
@@ -47,6 +49,17 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   var _closing = false;
   var _micDenied = false;
 
+  /// With the call connected and the speaker off the phone is at the ear: the screen goes off there (like a normal call),
+  /// and stays on with the speaker, while ringing, and once the call is over.
+  void _syncProximity() {
+    final atEar = !_closing && !_speaker && (_phase == _Phase.connecting || _phase == _Phase.live);
+    if (atEar) {
+      _prox.hold(this);
+    } else {
+      _prox.release(this);
+    }
+  }
+
   bool get _incoming => widget.incoming != null;
   String get _name => widget.peer?.firstName ?? widget.incoming?.callerName ?? 'Vouby';
 
@@ -55,6 +68,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     super.initState();
     _engine;
     _backend;
+    _prox; // read now: `ref` cannot be used for the first time inside dispose
     unawaited(_incoming ? _initIncoming() : _initOutgoing());
   }
 
@@ -108,12 +122,14 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _join() async {
     _joined = true;
     if (mounted) setState(() => _phase = _Phase.connecting);
+    _syncProximity();
     try {
       final creds = await _backend.callCredentials(_callId!);
       _remoteSub = _engine.remoteConnected.listen((up) {
         if (!mounted || _closing) return;
         if (up && _phase != _Phase.live) {
           setState(() => _phase = _Phase.live);
+          _syncProximity();
           _tick ??= Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _secs++));
         } else if (!up && _phase == _Phase.live) {
           unawaited(_hangUp('Call ended'));
@@ -161,6 +177,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _hangUp([String? message, bool long = false]) async {
     if (_closing) return;
     _closing = true;
+    _syncProximity();
     _poll?.cancel();
     _tick?.cancel();
     final id = _callId;
@@ -185,6 +202,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _finish(String message) async {
     if (_closing) return;
     _closing = true;
+    _syncProximity();
     _poll?.cancel();
     _tick?.cancel();
     await _engine.leave();
@@ -203,6 +221,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _tick?.cancel();
     _remoteSub?.cancel();
     _dropSub?.cancel();
+    _prox.release(this);
     if (!_closing) {
       _closing = true;
       final id = _callId;
@@ -284,6 +303,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
                           on: _speaker,
                           onTap: () {
                             setState(() => _speaker = !_speaker);
+                            _syncProximity(); // speaker on: the screen stays on; off: it follows the ear again
                             unawaited(_engine.setSpeaker(_speaker));
                           },
                         ),

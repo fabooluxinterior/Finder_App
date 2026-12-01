@@ -8,6 +8,7 @@ import '../../data/voice_audio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/proximity.dart';
 import '../../core/theme.dart';
 import '../../models/message.dart';
 import '../../providers.dart';
@@ -37,6 +38,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
 
   // Created on the first play, not when the bubble is built: a long chat has many voice notes and
   // every player holds a native audio resource.
+  late final ProximityScreen _prox; // read once at the start: `ref` cannot be used for the first time inside dispose
   AudioPlayer? _playerOrNull;
   final _subs = <StreamSubscription<dynamic>>[];
   VoicePlayback? _playback; // decrypted once, kept so replaying never downloads again
@@ -52,8 +54,20 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   @override
   void initState() {
     super.initState();
+    _prox = ref.read(proximityScreenProvider);
     final ms = widget.message.voice?.millis ?? 0;
     if (ms > 0) _dur = Duration(milliseconds: ms);
+  }
+
+  /// The player's state changed. While a voice note plays, holding the phone to the ear turns the screen off (like a call).
+  @visibleForTesting
+  void onPlayerState(PlayerState s) {
+    setState(() => _state = s);
+    if (s == PlayerState.playing) {
+      _prox.hold(this);
+    } else {
+      _prox.release(this);
+    }
   }
 
   AudioPlayer get _player => _playerOrNull ??= _createPlayer();
@@ -63,7 +77,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
     _subs
       ..add(
         p.onPlayerStateChanged.listen((s) {
-          if (mounted) setState(() => _state = s);
+          if (mounted) onPlayerState(s);
         }),
       )
       ..add(
@@ -90,6 +104,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   @override
   void dispose() {
     if (_active == this) _active = null;
+    _prox.release(this);
     for (final s in _subs) {
       s.cancel();
     }

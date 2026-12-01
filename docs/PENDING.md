@@ -16,10 +16,10 @@ Last updated: 2026-12-01. No secrets or codes belong in this file.
 5. Decide on end-to-end encrypted calls: ask ZEGOCLOUD first, or build peer-to-peer WebRTC (needs a relay server, days of work).
 6. Install the latest published APK over the current app (never uninstall or sign out) on both test phones.
 
-## Needs testing on real phones (nothing below is confirmed on a phone)
-7. Camera: chat attach camera and selfie capture.
-8. Calls: audio engine fix, echo and volume, centred call screen.
-9. Call history cards: live update, missed call unread, tap to call back.
+## Needs testing on real phones
+Confirmed by the owner on 2026-12-01: camera (attach and selfie), call audio and echo, call history cards.
+7. Screen off near the ear: during a connected call (speaker off) and while a voice note plays.
+8. (done) 9. (done)
 10. Deleted account flow (use a spare test account): reason question, kept chat, note, disabled text bar.
 11. Two-phone call test, including with the app closed.
 

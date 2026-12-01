@@ -1,0 +1,199 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:finder_app/core/proximity.dart';
+import 'package:finder_app/core/theme.dart';
+import 'package:finder_app/data/demo_backend.dart';
+import 'package:finder_app/features/calls/call_engine.dart';
+import 'package:finder_app/features/calls/live_call_screen.dart';
+import 'package:finder_app/features/chat/voice_bubble.dart';
+import 'package:finder_app/models/message.dart';
+import 'package:finder_app/models/profile.dart';
+import 'package:finder_app/models/voice_call.dart';
+import 'package:finder_app/providers.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Records what the phone was told instead of talking to it.
+class FakeProximity extends ProximityScreen {
+  final told = <bool>[];
+  @override
+  Future<void> apply(bool on) async => told.add(on);
+}
+
+class _Engine implements CallEngine {
+  final remote = StreamController<bool>.broadcast();
+  @override
+  Future<bool> ensureMicrophone() async => true;
+  @override
+  Future<void> join(CallCredentials c) async {}
+  @override
+  Stream<bool> get remoteConnected => remote.stream;
+  @override
+  Stream<String> get dropped => const Stream.empty();
+  @override
+  Future<void> setMuted(bool m) async {}
+  @override
+  Future<void> setSpeaker(bool on) async {}
+  @override
+  Future<void> leave() async {}
+}
+
+class _Calls extends DemoBackend {
+  @override
+  bool get liveCalls => true;
+  String state = 'ringing';
+  @override
+  Future<String> callStart(String peerId) async => 'call-1';
+  @override
+  Future<VoiceCall?> callGet(String callId) async => VoiceCall(id: callId, callerId: 'x', callerName: 'Asha', state: state);
+  @override
+  Future<String> callEnd(String callId) async => 'ended';
+  @override
+  Future<CallCredentials> callCredentials(String callId) async =>
+      const CallCredentials(appId: 1, userId: 'me', roomId: 'call_call-1', token: '04tok');
+}
+
+const _peer = PublicProfile(id: 'p', fullName: 'Asha K', age: 25, city: 'Kochi', bio: '', primaryPhoto: null, isPremium: false);
+
+void main() {
+  group('ProximityScreen: several owners, one switch', () {
+    test('on at the first owner, off only when the last one lets go', () async {
+      final p = FakeProximity();
+      final a = Object(), b = Object();
+      p.hold(a);
+      p.hold(b);
+      p.hold(a); // holding twice changes nothing
+      expect(p.told, [true]);
+      p.release(a);
+      expect(p.isOn, isTrue);
+      expect(p.told, [true], reason: 'the other owner still needs it');
+      p.release(b);
+      expect(p.told, [true, false]);
+      p.release(b); // releasing again changes nothing
+      expect(p.told, [true, false]);
+    });
+
+    test('a phone without the sensor, or no phone, does nothing and never throws', () async {
+      final p = ProximityScreen(channel: const MethodChannel('vouby/proximity-missing'));
+      p.hold(Object());
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(p.isOn, isTrue);
+    });
+
+    test('it asks the phone with the right words', () async {
+      final calls = <String>[];
+      const ch = MethodChannel('vouby/proximity-test');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
+        calls.add(c.method);
+        return true;
+      });
+      addTearDown(() => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null));
+      final p = ProximityScreen(channel: ch);
+      final o = Object();
+      p.hold(o);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      p.release(o);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(calls, ['on', 'off']);
+    });
+  });
+
+  group('a call', () {
+    Future<void> pump(WidgetTester t, _Calls b, _Engine e, FakeProximity prox, Widget screen) => t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(b),
+          callEngineProvider.overrideWithValue(e),
+          proximityScreenProvider.overrideWithValue(prox),
+        ],
+        child: MaterialApp(theme: buildTheme(Brightness.dark), home: screen),
+      ),
+    );
+
+    testWidgets('the screen follows the ear once connected, stays on with the speaker, and comes back when it ends', (t) async {
+      await t.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final b = _Calls(), e = _Engine(), prox = FakeProximity();
+      await pump(t, b, e, prox, const LiveCallScreen.outgoing(peer: _peer));
+      await t.pump();
+      expect(prox.told, isEmpty, reason: 'ringing: the screen stays on');
+
+      b.state = 'accepted';
+      await t.pump(const Duration(seconds: 3));
+      await t.pump();
+      expect(prox.isOn, isTrue, reason: 'connecting at the ear: screen can go off');
+
+      e.remote.add(true); // their voice arrives: the call is live
+      await t.pump();
+      expect(prox.isOn, isTrue);
+
+      await t.tap(find.bySemanticsLabel('Speaker').hitTestable().first);
+      await t.pump();
+      expect(prox.isOn, isFalse, reason: 'speaker on: keep the screen on');
+      await t.tap(find.bySemanticsLabel('Speaker').hitTestable().first);
+      await t.pump();
+      expect(prox.isOn, isTrue, reason: 'speaker off again: back to the ear');
+
+      await t.tap(find.byIcon(Icons.call_end_rounded));
+      await t.pump(const Duration(seconds: 3));
+      expect(prox.isOn, isFalse, reason: 'call over: screen back to normal');
+    });
+
+    testWidgets('leaving the call screen any other way also lets go', (t) async {
+      await t.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final b = _Calls(), e = _Engine(), prox = FakeProximity();
+      await pump(t, b, e, prox, const LiveCallScreen.outgoing(peer: _peer));
+      await t.pump();
+      b.state = 'accepted';
+      await t.pump(const Duration(seconds: 3));
+      await t.pump();
+      expect(prox.isOn, isTrue);
+      await t.pumpWidget(const SizedBox());
+      await t.pump(const Duration(seconds: 3));
+      expect(prox.isOn, isFalse);
+    });
+  });
+
+  testWidgets('a voice note: the screen follows the ear while it plays, and lets go when it pauses, ends or is closed', (
+    t,
+  ) async {
+    final prox = FakeProximity();
+    final msg = ChatMessage(
+      id: 'v1',
+      senderId: 'p',
+      receiverId: 'me',
+      createdAt: DateTime(2026, 12, 1, 10),
+      content: null,
+      isRead: false,
+      voice: VoiceRef(path: 'x', key: Uint8List(32), nonce: Uint8List(12), sha256: Uint8List(32), millis: 5000),
+    );
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [proximityScreenProvider.overrideWithValue(prox)],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: Scaffold(
+            body: VoiceBubble(message: msg, color: Colors.white),
+          ),
+        ),
+      ),
+    );
+    final bubble = t.state(find.byType(VoiceBubble)) as dynamic;
+    expect(prox.isOn, isFalse, reason: 'idle');
+    bubble.onPlayerState(PlayerState.playing);
+    expect(prox.isOn, isTrue);
+    bubble.onPlayerState(PlayerState.paused);
+    expect(prox.isOn, isFalse);
+    bubble.onPlayerState(PlayerState.playing);
+    bubble.onPlayerState(PlayerState.completed);
+    expect(prox.isOn, isFalse);
+    bubble.onPlayerState(PlayerState.playing);
+    expect(prox.isOn, isTrue);
+    await t.pumpWidget(const SizedBox());
+    expect(prox.isOn, isFalse, reason: 'closing the chat while it plays');
+  });
+}
