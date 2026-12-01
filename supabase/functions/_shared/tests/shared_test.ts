@@ -16,7 +16,7 @@ import {
   SpotifyRateLimited,
   topArtists,
 } from "../spotify.ts";
-import { azureEndpoint, betaAutoApproveActive, decide, decideAzure, decideOpenAI, moderate, profilePhotoVerdict } from "../moderation.ts";
+import { rejectionReason, azureEndpoint, betaAutoApproveActive, decide, decideAzure, decideOpenAI, moderate, profilePhotoVerdict } from "../moderation.ts";
 
 const dir = new URL(".", import.meta.url);
 const key = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
@@ -359,13 +359,16 @@ Deno.test("moderation: Azure Content Safety verdicts, request shape and fallback
   // Severities (0, 2, 4, 6): swimwear-level passes, medium goes to a person, explicit is rejected.
   assertEquals(decideAzure({ Sexual: 0, Violence: 0, Hate: 0, SelfHarm: 0 }), "approved");
   assertEquals(decideAzure({ Sexual: 2 }), "approved", "low severity passes");
-  assertEquals(decideAzure({ Sexual: 4 }), "pending");
+  assertEquals(decideAzure({ Sexual: 4 }), "rejected", "partial nudity is refused");
   assertEquals(decideAzure({ Violence: 4 }), "pending");
   assertEquals(decideAzure({ SelfHarm: 4 }), "pending");
   assertEquals(decideAzure({ Hate: 4 }), "pending");
   assertEquals(decideAzure({ Sexual: 6 }), "rejected");
   assertEquals(decideAzure({ Violence: 6 }), "rejected");
   assertEquals(decideAzure({}), "approved");
+  assertEquals(rejectionReason({ sexual: "4" }).includes("nudity"), true);
+  assertEquals(rejectionReason({ violence: "6" }).includes("violence"), true);
+  assertEquals(rejectionReason({}).includes("isn't allowed"), true);
 
   // Only https Microsoft AI addresses are accepted.
   assertEquals(azureEndpoint("https://vouby.cognitiveservices.azure.com/"), "https://vouby.cognitiveservices.azure.com");
@@ -395,7 +398,7 @@ Deno.test("moderation: Azure Content Safety verdicts, request shape and fallback
   assert(!url.includes("az-secret") && !JSON.stringify(ok).includes("az-secret"), "key never in the url or the verdict");
   assertEquals((body.image as { content: string }).content, "AQID");
   assertEquals(body.outputType, "FourSeverityLevels");
-  assertEquals((await moderate(img, env(), azure([{ category: "Sexual", severity: 4 }]))).status, "pending");
+  assertEquals((await moderate(img, env(), azure([{ category: "Sexual", severity: 4 }]))).status, "rejected");
   assertEquals((await moderate(img, env(), azure([{ category: "Sexual", severity: 6 }]))).status, "rejected");
 
   // Azure first: with all three configured the first call goes to Azure.

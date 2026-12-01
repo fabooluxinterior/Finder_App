@@ -39,13 +39,13 @@ export function decideOpenAI(scores: Record<string, number>, flagged: Record<str
 
 /**
  * Azure AI Content Safety severities (0, 2, 4, 6 with "FourSeverityLevels") -> verdict. Conservative like the others:
- * only clearly explicit or graphic images (severity 6) are rejected outright; medium (4) goes to a person; ordinary
- * swimwear and shirtless photos score low and pass.
+ * sexual content at severity 4 or more (nudity, partial nudity, explicit) and graphic violence (6) are rejected outright;
+ * medium violence, self-harm or hate (4) goes to a person; ordinary swimwear and shirtless photos score low and pass.
  */
 export function decideAzure(sev: Record<string, number>): Verdict["status"] {
   const v = (k: string) => sev[k] ?? 0;
-  if (v("Sexual") >= 6 || v("Violence") >= 6) return "rejected";
-  if (v("Sexual") >= 4 || v("Violence") >= 4 || v("SelfHarm") >= 4 || v("Hate") >= 4) return "pending";
+  if (v("Sexual") >= 4 || v("Violence") >= 6) return "rejected"; // nudity / partial nudity (4) and explicit (6)
+  if (v("Violence") >= 4 || v("SelfHarm") >= 4 || v("Hate") >= 4) return "pending";
   return "approved";
 }
 
@@ -201,4 +201,12 @@ export async function moderate(
     }
   }
   return last;
+}
+
+/** Plain reason shown to the person whose photo was refused, from the stored safety labels. */
+export function rejectionReason(labels: Record<string, string>): string {
+  const n = (k: string) => Number(labels[k] ?? 0);
+  if (n("sexual") >= 4) return "This photo contains nudity or sexual content, so it can't be used on Vouby. Please choose a different photo.";
+  if (n("violence") >= 6) return "This photo contains graphic violence, so it can't be used on Vouby. Please choose a different photo.";
+  return "This photo isn't allowed on Vouby. Please choose a different photo.";
 }

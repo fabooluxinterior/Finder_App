@@ -7,7 +7,7 @@ import { admin, rateLimit, requireUser, securityEvent } from "../_shared/auth.ts
 import { handle, HttpError, json } from "../_shared/http.ts";
 import { RejectedImage, sanitizeImage } from "../_shared/image.ts";
 import { sealMedia } from "../_shared/media_crypto.ts";
-import { moderate, profilePhotoVerdict } from "../_shared/moderation.ts";
+import { moderate, profilePhotoVerdict, rejectionReason } from "../_shared/moderation.ts";
 
 const PATH = /^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -52,7 +52,7 @@ Deno.serve((req) =>
     const verdict = profilePhotoVerdict(await moderate(clean.webp), kind, (k) => Deno.env.get(k));
     if (verdict.status === "rejected") {
       await securityEvent(user.id, "upload_blocked_by_moderation", "warning", {});
-      throw new HttpError(422, "rejected", "This photo isn't allowed on Vouby.");
+      throw new HttpError(422, "rejected", rejectionReason(verdict.labels));
     }
 
     const mediaId = crypto.randomUUID();
