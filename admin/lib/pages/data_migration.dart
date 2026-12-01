@@ -125,9 +125,7 @@ class _DataMigrationPageState extends State<DataMigrationPage> {
         children: [
           SectionCard(
             title: 'Schema',
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            child: TileGrid(
               children: [
                 StatTile(label: 'Schema version', value: latest?.id.split('_').first ?? '—'),
                 StatTile(label: 'Applied migrations', value: '${schema.changeLog.length}'),
@@ -201,9 +199,7 @@ class _DataMigrationPageState extends State<DataMigrationPage> {
           SectionCard(
             title: 'Data snapshot',
             subtitle: 'Row counts now. Compare before and after a migration with tool/verify_migration.sh.',
-            child: Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            child: TileGrid(
               children: [for (final c in counts) StatTile(label: c.table, value: '${c.rows}')],
             ),
           ),
@@ -284,21 +280,19 @@ class _RequirementTile extends StatelessWidget {
           child: LinearProgressIndicator(value: r.completion, minHeight: 8, color: okGreen, backgroundColor: hair),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          crossAxisAlignment: WrapCrossAlignment.center,
+        TileGrid(
           children: [
             StatTile(label: 'Affected when introduced', value: r.affectedAtIntro?.toString() ?? '—'),
             StatTile(label: 'Completed', value: '${r.completed}', color: okGreen),
             StatTile(label: 'Still pending', value: '${r.pending}', color: r.pending == 0 ? okGreen : warnAmber),
             StatTile(label: 'Skipped (optional)', value: '${r.dismissed}'),
-            OutlinedButton.icon(
-              onPressed: r.pending == 0 ? null : onRemind,
-              icon: const Icon(Icons.notifications_active_outlined, size: 18),
-              label: Text(r.reminderSentAt == null ? 'Send reminder' : 'Remind again (last ${fmtDate(r.reminderSentAt)})'),
-            ),
           ],
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: r.pending == 0 ? null : onRemind,
+          icon: const Icon(Icons.notifications_active_outlined, size: 18),
+          label: Text(r.reminderSentAt == null ? 'Send reminder' : 'Remind again (last ${fmtDate(r.reminderSentAt)})'),
         ),
       ],
     ),

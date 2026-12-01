@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -94,97 +96,109 @@ class OverviewPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PageFrame(
     title: 'Overview',
-    subtitle: 'What needs attention right now.',
+    subtitle: 'What needs attention right now. Tap a tile to open it.',
     children: [
       Loader<Overview>(
         load: api.overview,
         builder: (context, o, reload) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
-              spacing: 12,
-              runSpacing: 12,
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(onPressed: reload, icon: const Icon(Icons.refresh, size: 18), label: const Text('Refresh')),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Needs a decision',
+              style: TextStyle(color: context.mutedColor, fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TileGrid(
               children: [
-                _Tile('Open reports', o.n('open_reports'), Icons.flag_outlined, accent, () => onGo('Reports')),
-                _Tile(
-                  'Suspended',
-                  o.n('suspended'),
-                  Icons.pause_circle_outline,
-                  const Color(0xFFFF8A3D),
-                  () => onGo('Suspended accounts'),
+                StatTile(
+                  label: 'Open reports',
+                  value: '${o.n('open_reports')}',
+                  color: accent,
+                  icon: Icons.flag_outlined,
+                  hint: 'Waiting for a decision',
+                  onTap: () => onGo('Reports'),
                 ),
-                _Tile(
-                  'Restricted',
-                  o.n('restricted'),
-                  Icons.do_not_disturb_on_outlined,
-                  warnAmber,
-                  () => onGo('Suspended accounts'),
+                StatTile(
+                  label: 'Open tickets',
+                  value: '${o.n('open_tickets')}',
+                  color: okGreen,
+                  icon: Icons.support_agent_outlined,
+                  hint: 'Support requests',
+                  onTap: () => onGo('Support tickets'),
                 ),
-                _Tile('Banned', o.n('banned'), Icons.block, const Color(0xFFFF4D4D), () => onGo('Suspended accounts')),
-                _Tile(
-                  'Removal pending',
-                  o.n('removal_pending'),
-                  Icons.schedule,
-                  const Color(0xFFFF4D4D),
-                  () => onGo('Suspended accounts'),
+                StatTile(
+                  label: 'Removal pending',
+                  value: '${o.n('removal_pending')}',
+                  color: dangerRed,
+                  icon: Icons.schedule,
+                  hint: 'Admin can cancel',
+                  onTap: () => onGo('Suspended accounts'),
                 ),
-                _Tile('Open tickets', o.n('open_tickets'), Icons.support_agent_outlined, okGreen, () => onGo('Support tickets')),
               ],
             ),
-            const SizedBox(height: 16),
-            SectionCard(
-              title: 'Community',
-              trailing: IconButton(onPressed: reload, icon: const Icon(Icons.refresh), tooltip: 'Refresh'),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  StatTile(label: 'Total users', value: '${o.n('users_total')}'),
-                  StatTile(label: 'Joined today', value: '${o.n('users_today')}'),
-                  StatTile(label: 'Staff actions today', value: '${o.n('actions_today')}'),
-                ],
-              ),
+            const SizedBox(height: 18),
+            Text(
+              'Accounts',
+              style: TextStyle(color: context.mutedColor, fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TileGrid(
+              children: [
+                StatTile(
+                  label: 'Suspended',
+                  value: '${o.n('suspended')}',
+                  color: const Color(0xFFFF8A3D),
+                  icon: Icons.pause_circle_outline,
+                  onTap: () => onGo('Suspended accounts'),
+                ),
+                StatTile(
+                  label: 'Restricted',
+                  value: '${o.n('restricted')}',
+                  color: warnAmber,
+                  icon: Icons.do_not_disturb_on_outlined,
+                  onTap: () => onGo('Suspended accounts'),
+                ),
+                StatTile(
+                  label: 'Banned',
+                  value: '${o.n('banned')}',
+                  color: dangerRed,
+                  icon: Icons.block,
+                  onTap: () => onGo('Suspended accounts'),
+                ),
+                StatTile(
+                  label: 'Total users',
+                  value: '${o.n('users_total')}',
+                  icon: Icons.people_outline,
+                  onTap: () => onGo('Users'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            Text(
+              'Today',
+              style: TextStyle(color: context.mutedColor, fontSize: 12, letterSpacing: 0.8, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            TileGrid(
+              children: [
+                StatTile(label: 'Joined today', value: '${o.n('users_today')}', icon: Icons.person_add_alt),
+                StatTile(
+                  label: 'Staff actions today',
+                  value: '${o.n('actions_today')}',
+                  icon: Icons.history,
+                  onTap: () => onGo('Audit log'),
+                ),
+              ],
             ),
           ],
         ),
       ),
     ],
-  );
-}
-
-class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, this.icon, this.color, this.onTap);
-  final String label;
-  final int value;
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => InkWell(
-    borderRadius: BorderRadius.circular(18),
-    onTap: onTap,
-    child: Container(
-      width: 200,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surface,
-        border: Border.all(color: hair),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)),
-            child: Icon(icon, color: color, size: 20),
-          ),
-          const SizedBox(height: 14),
-          Text('$value', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.5)),
-          Text(label, style: const TextStyle(color: muted, fontSize: 13.5)),
-        ],
-      ),
-    ),
   );
 }
 
@@ -596,87 +610,99 @@ class UsersPage extends StatefulWidget {
 
 class _UsersPageState extends State<UsersPage> {
   final _q = TextEditingController();
+  Timer? _debounce;
   String _status = 'all';
   int _gen = 0;
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _q.dispose();
     super.dispose();
   }
 
+  void _search() => setState(() => _gen++);
+
   @override
   Widget build(BuildContext context) => PageFrame(
     title: 'Users',
-    subtitle: 'Search by name, email, phone number or user ID.',
+    subtitle: 'Search by name, email, phone number or user ID. Open a person to warn, restrict, suspend or see their history.',
     children: [
       Wrap(
         spacing: 10,
         runSpacing: 10,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           SizedBox(
             width: 340,
             child: TextField(
               controller: _q,
               decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search users'),
-              onSubmitted: (_) => setState(() => _gen++),
+              onChanged: (_) {
+                _debounce?.cancel();
+                _debounce = Timer(const Duration(milliseconds: 400), () {
+                  if (mounted) _search();
+                });
+              },
+              onSubmitted: (_) => _search(),
             ),
           ),
-          DropdownButton<String>(
+          FilterDrop(
             value: _status,
-            items: const [
-              DropdownMenuItem(value: 'all', child: Text('All statuses')),
-              DropdownMenuItem(value: 'active', child: Text('Active')),
-              DropdownMenuItem(value: 'restricted', child: Text('Restricted')),
-              DropdownMenuItem(value: 'suspended', child: Text('Suspended')),
-              DropdownMenuItem(value: 'deactivated', child: Text('Deactivated')),
-              DropdownMenuItem(value: 'banned', child: Text('Banned')),
-              DropdownMenuItem(value: 'removal_pending', child: Text('Removal pending')),
-            ],
-            onChanged: (v) => setState(() {
-              _status = v ?? 'all';
-              _gen++;
-            }),
+            items: const {
+              'all': 'All statuses',
+              'active': 'Active',
+              'restricted': 'Restricted',
+              'suspended': 'Suspended',
+              'deactivated': 'Deactivated',
+              'banned': 'Banned',
+              'removal_pending': 'Removal pending',
+            },
+            onChanged: (v) {
+              _status = v;
+              _search();
+            },
           ),
-          FilledButton(onPressed: () => setState(() => _gen++), child: const Text('Search')),
         ],
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 14),
       Loader<List<UserRow>>(
         key: ValueKey(_gen),
         load: () => widget.api.searchUsers(query: _q.text, status: _status),
-        builder: (context, rows, reload) => rows.isEmpty
-            ? const SectionCard(
-                title: 'No users found',
-                child: Text('Try another search.', style: TextStyle(color: muted)),
-              )
-            : Card(
-                child: Column(
-                  children: [
-                    for (final (i, u) in rows.indexed) ...[
-                      if (i > 0) const Divider(),
-                      ListTile(
-                        onTap: () => showUserSheet(context, widget.api, u.id, widget.isAdmin, onChanged: reload),
-                        leading: CircleAvatar(backgroundColor: hair, child: Text(u.name.isEmpty ? '?' : u.name[0].toUpperCase())),
-                        title: Row(
-                          children: [
-                            Flexible(child: Text(u.name, overflow: TextOverflow.ellipsis)),
-                            if (u.verified)
-                              const Padding(
-                                padding: EdgeInsets.only(left: 6),
-                                child: Icon(Icons.verified, size: 16, color: accent),
-                              ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${u.age ?? '—'} · ${u.city ?? '—'} · joined ${fmtDate(u.createdAt).split(' ').first}${u.reportsAgainst > 0 ? ' · ${u.reportsAgainst} report(s)' : ''}',
-                        ),
-                        trailing: StatusBadge(u.status),
-                      ),
-                    ],
-                  ],
+        builder: (context, rows, reload) => AdminTable(
+          empty: 'No users found. Try another search.',
+          columns: const [
+            Col('Person', flex: 4),
+            Col('Status', flex: 2),
+            Col('City', flex: 2, tablet: false),
+            Col('Joined', flex: 2),
+            Col('', flex: 1),
+          ],
+          footer: Text('${rows.length} shown', style: TextStyle(color: context.mutedColor, fontSize: 12.5)),
+          onTapRow: (i) => showUserSheet(context, widget.api, rows[i].id, widget.isAdmin, onChanged: reload),
+          rows: [
+            for (final u in rows)
+              [
+                PersonCell(
+                  name: u.name,
+                  sub: '${u.age ?? '—'}${u.reportsAgainst > 0 ? ' · ${u.reportsAgainst} report(s)' : ''}',
+                  trailing: u.verified
+                      ? const Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: Icon(Icons.verified, size: 16, color: infoBlue),
+                        )
+                      : null,
                 ),
-              ),
+                StatusBadge(u.status),
+                Text(u.city ?? '—'),
+                Text(fmtDate(u.createdAt).split(' ').first),
+                OutlinedButton(
+                  onPressed: () => showUserSheet(context, widget.api, u.id, widget.isAdmin, onChanged: reload),
+                  child: const Text('Open'),
+                ),
+              ],
+          ],
+        ),
       ),
     ],
   );
@@ -724,18 +750,18 @@ class _SuspendedPageState extends State<SuspendedPage> {
     title: 'Suspended accounts',
     subtitle: 'Everyone currently limited. Unsuspend restores the account at once and notifies the person.',
     actions: [
-      DropdownButton<String>(
+      FilterDrop(
         value: _status,
-        items: const [
-          DropdownMenuItem(value: 'all', child: Text('All')),
-          DropdownMenuItem(value: 'suspended', child: Text('Suspended')),
-          DropdownMenuItem(value: 'restricted', child: Text('Restricted')),
-          DropdownMenuItem(value: 'deactivated', child: Text('Deactivated')),
-          DropdownMenuItem(value: 'banned', child: Text('Banned')),
-          DropdownMenuItem(value: 'removal_pending', child: Text('Removal pending')),
-        ],
+        items: const {
+          'all': 'All',
+          'suspended': 'Suspended',
+          'restricted': 'Restricted',
+          'deactivated': 'Deactivated',
+          'banned': 'Banned',
+          'removal_pending': 'Removal pending',
+        },
         onChanged: (v) => setState(() {
-          _status = v ?? 'all';
+          _status = v;
           _gen++;
         }),
       ),
@@ -744,55 +770,51 @@ class _SuspendedPageState extends State<SuspendedPage> {
       Loader<List<RestrictedRow>>(
         key: ValueKey('$_status$_gen'),
         load: () => widget.api.restricted(status: _status),
-        builder: (context, rows, reload) => rows.isEmpty
-            ? const SectionCard(
-                title: 'No limited accounts',
-                child: Text('Nobody is suspended right now.', style: TextStyle(color: muted)),
-              )
-            : Column(
-                children: [
-                  for (final r in rows)
-                    SectionCard(
-                      title: r.name,
-                      subtitle:
-                          '${r.reason ?? 'No reason recorded'}'
-                          '${r.reportNo != null ? ' · ${r.reportNo}' : ''}',
-                      trailing: StatusBadge(r.status),
-                      child: Wrap(
-                        spacing: 16,
-                        runSpacing: 10,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text('Since ${fmtDate(r.since)}', style: const TextStyle(color: muted)),
-                          Text(
-                            r.removalDue != null
-                                ? 'Removal on ${fmtDate(r.removalDue)}'
-                                : (r.until == null ? 'No end date' : 'Ends ${fmtDate(r.until)}'),
-                            style: const TextStyle(color: muted),
-                          ),
-                          if (r.by != null) Text('By ${r.by}', style: const TextStyle(color: muted)),
-                          OutlinedButton(
-                            onPressed: () => showUserSheet(
-                              context,
-                              widget.api,
-                              r.userId,
-                              widget.isAdmin,
-                              onChanged: () => setState(() => _gen++),
-                            ),
-                            child: const Text('Details'),
-                          ),
-                          if (r.status != AccountStatus.banned && (r.status != AccountStatus.removalPending || widget.isAdmin) ||
-                              widget.isAdmin)
-                            FilledButton.icon(
-                              icon: const Icon(Icons.lock_open, size: 18),
-                              onPressed: () => _unsuspend(r),
-                              label: Text(r.status == AccountStatus.removalPending ? 'Cancel removal' : 'Unsuspend'),
-                            ),
-                        ],
-                      ),
+        builder: (context, rows, reload) => AdminTable(
+          empty: 'Nobody is suspended right now.',
+          columns: const [
+            Col('Person', flex: 4),
+            Col('Status', flex: 2),
+            Col('Since', flex: 2, tablet: false),
+            Col('Ends', flex: 2),
+            Col('', flex: 3),
+          ],
+          rows: [
+            for (final r in rows)
+              [
+                PersonCell(
+                  name: r.name,
+                  sub:
+                      '${r.reason ?? 'No reason recorded'}${r.reportNo != null ? ' · ${r.reportNo}' : ''}${r.by != null ? ' · by ${r.by}' : ''}',
+                ),
+                StatusBadge(r.status),
+                Text(fmtDate(r.since).split(' ').first),
+                Text(
+                  r.removalDue != null
+                      ? 'Removal ${fmtDate(r.removalDue).split(' ').first}'
+                      : (r.until == null ? 'No end date' : fmtDate(r.until).split(' ').first),
+                ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton(
+                      onPressed: () =>
+                          showUserSheet(context, widget.api, r.userId, widget.isAdmin, onChanged: () => setState(() => _gen++)),
+                      child: const Text('Details'),
                     ),
-                ],
-              ),
+                    if (r.status != AccountStatus.banned && (r.status != AccountStatus.removalPending || widget.isAdmin) ||
+                        widget.isAdmin)
+                      FilledButton.icon(
+                        icon: const Icon(Icons.lock_open, size: 18),
+                        onPressed: () => _unsuspend(r),
+                        label: Text(r.status == AccountStatus.removalPending ? 'Cancel removal' : 'Unsuspend'),
+                      ),
+                  ],
+                ),
+              ],
+          ],
+        ),
       ),
     ],
   );
@@ -810,27 +832,24 @@ class AuditPage extends StatelessWidget {
     children: [
       Loader<List<AuditRow>>(
         load: api.auditLog,
-        builder: (context, rows, reload) => rows.isEmpty
-            ? const SectionCard(
-                title: 'Nothing yet',
-                child: Text('Actions will appear here.', style: TextStyle(color: muted)),
-              )
-            : Card(
-                child: Column(
-                  children: [
-                    for (final (i, a) in rows.indexed) ...[
-                      if (i > 0) const Divider(),
-                      ListTile(
-                        dense: true,
-                        title: Text('${_words(a.action)} · ${a.target}'),
-                        subtitle: Text(
-                          '${a.actor ?? 'staff'} · ${fmtDate(a.at)}${(a.reason ?? '').isEmpty ? '' : '\n${a.reason}'}',
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+        builder: (context, rows, reload) => AdminTable(
+          empty: 'Nothing yet. Actions will appear here.',
+          columns: const [
+            Col('When', flex: 2),
+            Col('Who', flex: 3),
+            Col('Action', flex: 3),
+            Col('Target and reason', flex: 4, tablet: false),
+          ],
+          rows: [
+            for (final a in rows)
+              [
+                Text(fmtDate(a.at), style: TextStyle(color: context.mutedColor)),
+                Text(a.actor ?? 'staff'),
+                Text(_words(a.action), style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('${a.target}${(a.reason ?? '').isEmpty ? '' : ' · ${a.reason}'}'),
+              ],
+          ],
+        ),
       ),
     ],
   );
@@ -886,13 +905,10 @@ class _StaffPageState extends State<StaffPage> {
                 decoration: const InputDecoration(labelText: 'Account email'),
               ),
             ),
-            DropdownButton<String>(
+            FilterDrop(
               value: _role,
-              items: const [
-                DropdownMenuItem(value: 'moderator', child: Text('Moderator')),
-                DropdownMenuItem(value: 'admin', child: Text('Admin')),
-              ],
-              onChanged: (v) => setState(() => _role = v ?? 'moderator'),
+              items: const {'moderator': 'Moderator', 'admin': 'Admin'},
+              onChanged: (v) => setState(() => _role = v),
             ),
             FilledButton(onPressed: () => _set(_email.text.trim(), _role), child: const Text('Save')),
           ],
@@ -901,19 +917,17 @@ class _StaffPageState extends State<StaffPage> {
       Loader<List<StaffRow>>(
         key: ValueKey(_gen),
         load: widget.api.staff,
-        builder: (context, rows, reload) => Card(
-          child: Column(
-            children: [
-              for (final (i, s) in rows.indexed) ...[
-                if (i > 0) const Divider(),
-                ListTile(
-                  title: Text(s.email ?? s.userId),
-                  subtitle: Text(s.role),
-                  trailing: TextButton(onPressed: () => _set(s.email ?? '', null), child: const Text('Remove')),
-                ),
+        builder: (context, rows, reload) => AdminTable(
+          empty: 'No staff yet.',
+          columns: const [Col('Person', flex: 4), Col('Role', flex: 2), Col('', flex: 2)],
+          rows: [
+            for (final m in rows)
+              [
+                PersonCell(name: m.email ?? m.userId),
+                StatusChip(m.role == 'admin' ? 'Admin' : 'Moderator', color: m.role == 'admin' ? accent : infoBlue),
+                TextButton(onPressed: () => _set(m.email ?? '', null), child: const Text('Remove')),
               ],
-            ],
-          ),
+          ],
         ),
       ),
     ],

@@ -280,7 +280,7 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final wide = width >= 1000, tablet = width >= 600 && !wide;
+    final wide = width >= 1000, tablet = width >= 600 && !wide, narrow = width < 600;
     final all = _all;
     final dest = all.firstWhere((d) => d.label == _label, orElse: () => all.first);
     final index = all.indexOf(dest);
@@ -309,8 +309,9 @@ class _AdminShellState extends State<AdminShell> {
     Widget topBar() => Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: hair)),
+      decoration: BoxDecoration(
+        color: context.panelColor,
+        border: const Border(bottom: BorderSide(color: hair)),
       ),
       child: Row(
         children: [
@@ -324,6 +325,27 @@ class _AdminShellState extends State<AdminShell> {
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
           ),
+          if (widget.api.isDemo && !narrow) const StatusChip('Sample data', color: accent),
+          ValueListenableBuilder<ThemeMode>(
+            valueListenable: themeMode,
+            builder: (context, mode, _) => IconButton(
+              tooltip: switch (mode) {
+                ThemeMode.light => 'Light look (tap for dark)',
+                ThemeMode.dark => 'Dark look (tap for automatic)',
+                ThemeMode.system => 'Automatic look (tap for light)',
+              },
+              icon: Icon(switch (mode) {
+                ThemeMode.light => Icons.light_mode_outlined,
+                ThemeMode.dark => Icons.dark_mode_outlined,
+                ThemeMode.system => Icons.brightness_auto_outlined,
+              }),
+              onPressed: () => themeMode.value = switch (mode) {
+                ThemeMode.system => ThemeMode.light,
+                ThemeMode.light => ThemeMode.dark,
+                ThemeMode.dark => ThemeMode.system,
+              },
+            ),
+          ),
         ],
       ),
     );
@@ -333,7 +355,7 @@ class _AdminShellState extends State<AdminShell> {
       drawer: wide
           ? null
           : Drawer(
-              backgroundColor: bg,
+              backgroundColor: context.panelColor,
               child: SafeArea(child: _nav(rail: false, inDrawer: true)),
             ),
       body: SafeArea(
@@ -342,21 +364,27 @@ class _AdminShellState extends State<AdminShell> {
             if (wide)
               SizedBox(
                 width: 264,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    border: Border(right: BorderSide(color: hair)),
+                child: Material(
+                  color: context.panelColor,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      border: Border(right: BorderSide(color: hair)),
+                    ),
+                    child: _nav(rail: false, inDrawer: false),
                   ),
-                  child: _nav(rail: false, inDrawer: false),
                 ),
               ),
             if (tablet)
               SizedBox(
                 width: 72,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    border: Border(right: BorderSide(color: hair)),
+                child: Material(
+                  color: context.panelColor,
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      border: Border(right: BorderSide(color: hair)),
+                    ),
+                    child: _nav(rail: true, inDrawer: false),
                   ),
-                  child: _nav(rail: true, inDrawer: false),
                 ),
               ),
             Expanded(

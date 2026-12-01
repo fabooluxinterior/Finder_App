@@ -80,6 +80,7 @@ void main() {
     expect(find.text('Export CSV'), findsOneWidget);
     expect(find.textContaining('reset', findRichText: true), findsWidgets, reason: 'states nothing is reset');
     expect(find.widgetWithText(FilledButton, 'Reset'), findsNothing);
+    await t.ensureVisible(find.text('Send reminder'));
     await t.tap(find.text('Send reminder'));
     await _settle(t);
     expect(find.textContaining('Remind again'), findsOneWidget);

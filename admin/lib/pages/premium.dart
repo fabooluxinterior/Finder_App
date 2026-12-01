@@ -179,7 +179,7 @@ class _MembersState extends State<_Members> {
               },
             ),
           ),
-          _Drop(
+          FilterDrop(
             value: _filter,
             items: const {
               'all': 'All members',
@@ -196,7 +196,7 @@ class _MembersState extends State<_Members> {
               _reload();
             },
           ),
-          _Drop(
+          FilterDrop(
             value: _sort,
             items: const {'expiry': 'Sort: expiry', 'name': 'Sort: name', 'granted': 'Sort: newest'},
             onChanged: (v) {
@@ -294,42 +294,6 @@ class _MembersState extends State<_Members> {
         },
       ),
     ],
-  );
-}
-
-class _Drop extends StatelessWidget {
-  const _Drop({required this.value, required this.items, required this.onChanged});
-  final String value;
-  final Map<String, String> items;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 230),
-    child: DropdownButtonHideUnderline(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          border: Border.all(color: hair),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: value,
-          borderRadius: BorderRadius.circular(12),
-          items: [
-            for (final e in items.entries)
-              DropdownMenuItem(
-                value: e.key,
-                child: Text(e.value, overflow: TextOverflow.ellipsis),
-              ),
-          ],
-          onChanged: (v) {
-            if (v != null) onChanged(v);
-          },
-        ),
-      ),
-    ),
   );
 }
 

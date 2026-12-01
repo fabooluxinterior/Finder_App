@@ -31,11 +31,16 @@ class AdminApp extends StatelessWidget {
   final AdminApi? api;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Vouby Admin',
-    debugShowCheckedModeBanner: false,
-    theme: adminTheme(),
-    home: api == null ? const _NotConfigured() : AccessGate(api: api!),
+  Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
+    valueListenable: themeMode,
+    builder: (context, mode, _) => MaterialApp(
+      title: 'Vouby Admin',
+      debugShowCheckedModeBanner: false,
+      theme: adminTheme(Brightness.light),
+      darkTheme: adminTheme(Brightness.dark),
+      themeMode: mode,
+      home: api == null ? const _NotConfigured() : AccessGate(api: api!),
+    ),
   );
 }
 
