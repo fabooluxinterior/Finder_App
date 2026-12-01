@@ -139,13 +139,10 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
     await _refresh();
     if (!mounted) return;
     if (problems.isNotEmpty) {
-      await showDialog<void>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(added == 0 ? 'No photo was added' : '${problems.length} photo${problems.length == 1 ? '' : 's'} not added'),
-          content: Text(problems.join('\n\n')),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-        ),
+      await showPhotoRefused(
+        context,
+        title: added == 0 ? 'Image not allowed' : '${problems.length} photo${problems.length == 1 ? '' : 's'} not added',
+        reasons: problems,
       );
     }
   }
@@ -184,7 +181,13 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
     } on ImageOptimizeException catch (e) {
       if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
     } on AppException catch (e) {
-      if (mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
+      if (!mounted) {
+        // nothing to show
+      } else if (e.code == AppErrorCode.imageRejected) {
+        await showPhotoRefused(context, title: 'Image not allowed', reasons: [e.message]);
+      } else {
+        showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
+      }
     } finally {
       if (mounted) setState(() => _busy.remove(index));
     }
@@ -530,4 +533,48 @@ class _SheetAction extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The "Image not allowed" pop-up: the app's own look (rounded card, warning badge, one clear reason, one button).
+Future<void> showPhotoRefused(BuildContext context, {required String title, required List<String> reasons}) {
+  return showDialog<void>(
+    context: context,
+    builder: (context) {
+      final c = context.fc;
+      final t = Theme.of(context).textTheme;
+      return Dialog(
+        backgroundColor: c.surface,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(color: c.accentSoft, shape: BoxShape.circle),
+                child: Icon(PhosphorIconsFill.warningCircle, size: 34, color: c.accent),
+              ),
+              const SizedBox(height: 16),
+              Text(title, textAlign: TextAlign.center, style: t.titleLarge),
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(
+                    reasons.join('\n\n'),
+                    textAlign: TextAlign.center,
+                    style: t.bodyMedium?.copyWith(color: c.ink2, height: 1.4),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 22),
+              PillButton(label: 'Choose another photo', onTap: () => Navigator.pop(context)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }

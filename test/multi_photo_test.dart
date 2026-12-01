@@ -86,7 +86,7 @@ void main() {
     expect(peak, lessThanOrEqualTo(3), reason: 'never more than three at a time');
     expect(find.textContaining('1 photo not added'), findsOneWidget);
     expect(find.textContaining('Photo 2: That photo isn’t one we can use.'), findsOneWidget);
-    await t.tap(find.text('OK'));
+    await t.tap(find.text('Choose another photo'));
     await t.pump(const Duration(milliseconds: 300));
     expect(find.textContaining('5 of 6'), findsOneWidget, reason: 'five were added, one refused');
   });
