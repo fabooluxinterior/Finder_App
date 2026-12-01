@@ -305,6 +305,7 @@ class StatTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               if (icon != null) ...[Icon(icon, size: 15, color: context.mutedColor), const SizedBox(width: 6)],
               Flexible(

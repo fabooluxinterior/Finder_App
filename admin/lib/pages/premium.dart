@@ -55,11 +55,10 @@ class _PremiumPageState extends State<PremiumPage> {
       Loader<PremiumOverview>(
         key: ValueKey('ov$_gen'),
         load: widget.api.premiumOverview,
-        builder: (context, o, _) => Wrap(
-          spacing: 10,
-          runSpacing: 10,
+        builder: (context, o, _) => TileGrid(
+          maxColumns: 6,
           children: [
-            StatTile(label: 'Total members', value: '${o.total}'),
+            StatTile(label: 'Total members', value: '${o.total}', icon: Icons.groups_outlined),
             StatTile(label: 'Active', value: '${o.active}', color: okGreen),
             StatTile(label: 'Expired', value: '${o.expired + o.revoked}'),
             StatTile(label: 'Lifetime', value: '${o.lifetime}', color: accent),
