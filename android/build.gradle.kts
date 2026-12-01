@@ -29,6 +29,17 @@ subprojects {
         }
     }
 }
+// The on-device photo check plugin compiles Java for version 11 while Kotlin uses 17; make both agree.
+subprojects {
+    if (name == "tflite_flutter") {
+        afterEvaluate {
+            tasks.withType<JavaCompile>().configureEach {
+                sourceCompatibility = "17"
+                targetCompatibility = "17"
+            }
+        }
+    }
+}
 subprojects {
     project.evaluationDependsOn(":app")
 }
