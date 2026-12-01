@@ -111,7 +111,7 @@ class SectionCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                ?trailing,
+                if (trailing != null) Flexible(child: trailing!),
               ],
             ),
             const SizedBox(height: 14),
@@ -165,9 +165,13 @@ class StatusChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[Icon(icon, size: 14, color: color), const SizedBox(width: 5)],
-        Text(
-          text,
-          style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+        Flexible(
+          child: Text(
+            text,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+            style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w600),
+          ),
         ),
       ],
     ),

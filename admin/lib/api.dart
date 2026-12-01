@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
 import 'models_mod.dart';
+import 'models_premium.dart';
 
 /// Everything the admin web app reads or does. Every call is authorised by the
 /// database (staff role + MFA session); the app holds no secrets.
@@ -104,6 +105,20 @@ abstract class AdminApi {
   Future<void> deleteFunLine(String id);
   Future<int> callDays();
   Future<void> setCallDays(int days);
+
+  // Premium management (admins only): complimentary Premium, separate from paid plans
+  Future<PremiumOverview> premiumOverview();
+  Future<PremiumMemberPage> premiumMembers({
+    String? query,
+    String filter = 'all',
+    String sort = 'expiry',
+    int offset = 0,
+    int limit = 25,
+  });
+  Future<List<PremiumEvent>> premiumHistory({String? userId, int offset = 0});
+  Future<List<PremiumCandidate>> premiumCandidates(String query);
+  Future<PremiumGrantResult> grantPremium(List<String> userIds, PremiumDuration duration);
+  Future<void> revokePremium(String userId, String reason);
 
   // Messaging → Notifications (admins only)
   Future<PushSendResult> sendPush({required String title, required String body, required String audience, String? phone});
@@ -276,6 +291,53 @@ class SupabaseAdminApi extends AdminApi {
     final rows = await _db.rpc('mod_list_push_campaigns') as List;
     return [for (final r in rows) PushCampaign.fromJson((r as Map).cast<String, dynamic>())];
   });
+
+  @override
+  Future<PremiumOverview> premiumOverview() =>
+      _guard(() async => PremiumOverview.fromJson((await _db.rpc('admin_premium_overview') as Map).cast<String, dynamic>()));
+
+  @override
+  Future<PremiumMemberPage> premiumMembers({
+    String? query,
+    String filter = 'all',
+    String sort = 'expiry',
+    int offset = 0,
+    int limit = 25,
+  }) => _guard(() async {
+    final rows = _rows(
+      await _db.rpc(
+        'admin_premium_list',
+        params: {'p_query': query, 'p_filter': filter, 'p_sort': sort, 'p_offset': offset, 'p_limit': limit},
+      ),
+    );
+    return PremiumMemberPage([
+      for (final r in rows) PremiumMember.fromJson(r),
+    ], rows.isEmpty ? 0 : (rows.first['total'] as num).toInt());
+  });
+
+  @override
+  Future<List<PremiumEvent>> premiumHistory({String? userId, int offset = 0}) => _guard(() async {
+    final rows = _rows(await _db.rpc('admin_premium_history', params: {'p_user': userId, 'p_offset': offset, 'p_limit': 50}));
+    return [for (final r in rows) PremiumEvent.fromJson(r)];
+  });
+
+  @override
+  Future<List<PremiumCandidate>> premiumCandidates(String query) => _guard(() async {
+    final rows = _rows(await _db.rpc('admin_premium_candidates', params: {'p_query': query}));
+    return [for (final r in rows) PremiumCandidate.fromJson(r)];
+  });
+
+  @override
+  Future<PremiumGrantResult> grantPremium(List<String> userIds, PremiumDuration duration) => _guard(
+    () async => PremiumGrantResult.fromJson(
+      (await _db.rpc('admin_grant_premium', params: {'p_users': userIds, 'p_duration': duration.code}) as Map)
+          .cast<String, dynamic>(),
+    ),
+  );
+
+  @override
+  Future<void> revokePremium(String userId, String reason) =>
+      _guard(() => _db.rpc('admin_revoke_premium', params: {'p_user': userId, 'p_reason': reason}));
 
   @override
   Future<Overview> overview() => _guard(() async => Overview((await _db.rpc('mod_overview') as Map).cast<String, dynamic>()));

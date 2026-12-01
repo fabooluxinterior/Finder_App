@@ -70,7 +70,9 @@ void main() {
     expect(find.text('Overview'), findsWidgets);
     expect(find.text('Open reports'), findsOneWidget);
 
-    await t.ensureVisible(find.text('Database & Data Migration'));
+    // The menu has a search box: type a few letters, then open the page.
+    await t.enterText(find.byType(TextField).first, 'Database');
+    await _settle(t);
     await t.tap(find.text('Database & Data Migration'));
     await _settle(t);
     expect(find.text('Profile updates'), findsOneWidget);
@@ -82,7 +84,8 @@ void main() {
     await _settle(t);
     expect(find.textContaining('Remind again'), findsOneWidget);
 
-    await t.ensureVisible(find.text('Integrations & credentials'));
+    await t.enterText(find.byType(TextField).first, 'Integr');
+    await _settle(t);
     await t.tap(find.text('Integrations & credentials'));
     await _settle(t);
     expect(find.text('Image moderation (Google Vision)'), findsOneWidget);

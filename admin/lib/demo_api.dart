@@ -4,6 +4,7 @@ import 'api.dart';
 import 'generated/migrations.g.dart';
 import 'models.dart';
 import 'models_mod.dart';
+import 'models_premium.dart';
 
 /// Sample data for previewing the admin app without a backend
 /// (--dart-define=ADMIN_DEMO=true). Shown with a "Sample data" banner.
@@ -285,6 +286,192 @@ class DemoAdminApi extends AdminApi {
       createdAt: DateTime.now().subtract(Duration(days: 3 + i * 9)),
       status: _status[id]!,
       reportsAgainst: i == 1 ? 3 : (i == 3 ? 1 : 0),
+    );
+  }
+
+  // ----- Premium management (sample data; follows the same rules as the server) -----
+  final List<_Grant> _grants = [];
+  final List<PremiumEvent> _premiumLog = [];
+  bool _premiumSeeded = false;
+
+  void _seedPremium() {
+    if (_premiumSeeded) return;
+    _premiumSeeded = true;
+    final now = DateTime.now();
+    final ids = _status.keys.toList();
+    void add(int i, PremiumDuration d, int daysAgo) {
+      if (i >= ids.length) return;
+      final at = now.subtract(Duration(days: daysAgo));
+      _grants.add(_Grant(ids[i], d, at, d.endsFrom(at)));
+      _premiumLog.add(
+        PremiumEvent(
+          at: at,
+          userId: ids[i],
+          name: _row(ids[i]).name,
+          event: 'granted',
+          duration: d,
+          expiresAt: d.endsFrom(at),
+          actor: 'admin@vouby',
+          newStatus: 'active',
+        ),
+      );
+    }
+
+    add(0, PremiumDuration.sixMonths, 20);
+    add(1, PremiumDuration.lifetime, 30);
+    add(2, PremiumDuration.threeMonths, 75);
+  }
+
+  PremiumStatus _pstatus(_Grant g) {
+    if (g.revoked) return PremiumStatus.revoked;
+    final e = g.ends;
+    if (e == null) return PremiumStatus.lifetime;
+    final now = DateTime.now();
+    if (!e.isAfter(now)) return PremiumStatus.expired;
+    return e.difference(now).inDays <= 30 ? PremiumStatus.expiringSoon : PremiumStatus.active;
+  }
+
+  PremiumMember _member(_Grant g) => PremiumMember(
+    userId: g.userId,
+    name: _row(g.userId).name,
+    phone: '••••• ${1000 + _row(g.userId).age!}',
+    duration: g.duration,
+    status: _pstatus(g),
+    grantedAt: g.at,
+    expiresAt: g.ends,
+    grantedBy: 'admin@vouby',
+  );
+
+  @override
+  Future<PremiumOverview> premiumOverview() async {
+    _seedPremium();
+    final m = _grants.map(_member).toList();
+    final soon = DateTime.now().add(const Duration(days: 30));
+    return PremiumOverview(
+      total: m.length,
+      active: m.where((x) => x.status.isLive).length,
+      expired: m.where((x) => x.status == PremiumStatus.expired).length,
+      revoked: m.where((x) => x.status == PremiumStatus.revoked).length,
+      lifetime: m.where((x) => x.status == PremiumStatus.lifetime).length,
+      expiringSoon: m.where((x) => x.status.isLive && x.expiresAt != null && x.expiresAt!.isBefore(soon)).length,
+      recent: m.where((x) => DateTime.now().difference(x.grantedAt).inDays < 7).length,
+    );
+  }
+
+  @override
+  Future<PremiumMemberPage> premiumMembers({
+    String? query,
+    String filter = 'all',
+    String sort = 'expiry',
+    int offset = 0,
+    int limit = 25,
+  }) async {
+    _seedPremium();
+    final q = (query ?? '').trim().toLowerCase();
+    var rows = [
+      for (final g in _grants)
+        if (q.isEmpty || _row(g.userId).name.toLowerCase().contains(q) || g.userId.toLowerCase().contains(q)) _member(g),
+    ];
+    rows = rows
+        .where(
+          (m) => switch (filter) {
+            'active' => m.status.isLive,
+            'expired' => m.status == PremiumStatus.expired || m.status == PremiumStatus.revoked,
+            'lifetime' => m.status == PremiumStatus.lifetime,
+            '3m' || '6m' || '1y' => m.duration.code == filter,
+            _ => true,
+          },
+        )
+        .toList();
+    rows.sort(
+      (a, b) => switch (sort) {
+        'name' => a.name.compareTo(b.name),
+        'granted' => b.grantedAt.compareTo(a.grantedAt),
+        _ => (a.expiresAt ?? DateTime(9999)).compareTo(b.expiresAt ?? DateTime(9999)),
+      },
+    );
+    return PremiumMemberPage(rows.skip(offset).take(limit).toList(), rows.length);
+  }
+
+  @override
+  Future<List<PremiumEvent>> premiumHistory({String? userId, int offset = 0}) async {
+    _seedPremium();
+    final l = [
+      for (final e in _premiumLog)
+        if (userId == null || e.userId == userId) e,
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return l.skip(offset).take(50).toList();
+  }
+
+  @override
+  Future<List<PremiumCandidate>> premiumCandidates(String query) async {
+    _seedPremium();
+    final q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    return [
+      for (final id in _status.keys)
+        if (_row(id).name.toLowerCase().contains(q) || id.toLowerCase().contains(q))
+          PremiumCandidate(
+            userId: id,
+            name: _row(id).name,
+            city: _row(id).city,
+            hasActive: _grants.any((g) => g.userId == id && _pstatus(g).isLive),
+          ),
+    ];
+  }
+
+  @override
+  Future<PremiumGrantResult> grantPremium(List<String> userIds, PremiumDuration duration) async {
+    _seedPremium();
+    if (userIds.isEmpty || userIds.length > 100) throw const AdminException('Select between 1 and 100 people');
+    final skipped = <({String userId, String reason})>[];
+    var granted = 0;
+    final now = DateTime.now();
+    for (final id in userIds.toSet()) {
+      if (!_status.containsKey(id)) {
+        skipped.add((userId: id, reason: 'unknown_user'));
+      } else if (_grants.any((g) => g.userId == id && _pstatus(g).isLive)) {
+        skipped.add((userId: id, reason: 'already_active'));
+      } else {
+        _grants.add(_Grant(id, duration, now, duration.endsFrom(now)));
+        _premiumLog.add(
+          PremiumEvent(
+            at: now,
+            userId: id,
+            name: _row(id).name,
+            event: 'granted',
+            duration: duration,
+            expiresAt: duration.endsFrom(now),
+            actor: identity ?? 'admin',
+            newStatus: 'active',
+          ),
+        );
+        granted++;
+      }
+    }
+    return PremiumGrantResult(granted: granted, skipped: skipped);
+  }
+
+  @override
+  Future<void> revokePremium(String userId, String reason) async {
+    _seedPremium();
+    if (reason.trim().length < 3) throw const AdminException('A reason of 3 to 300 characters is required');
+    final g = _grants.where((x) => x.userId == userId && _pstatus(x).isLive).firstOrNull;
+    if (g == null) throw const AdminException('This person has no active complimentary Premium');
+    g.revoked = true;
+    _premiumLog.add(
+      PremiumEvent(
+        at: DateTime.now(),
+        userId: userId,
+        name: _row(userId).name,
+        event: 'revoked',
+        duration: g.duration,
+        expiresAt: g.ends,
+        actor: identity ?? 'admin',
+        reason: reason.trim(),
+        previousStatus: 'active',
+        newStatus: 'revoked',
+      ),
     );
   }
 
@@ -832,4 +1019,13 @@ class DemoAdminApi extends AdminApi {
     _reviewed.add(requestId);
     verificationNotices.add((requestId: requestId, decision: decision, reason: r.isEmpty ? null : r));
   }
+}
+
+class _Grant {
+  _Grant(this.userId, this.duration, this.at, this.ends);
+  final String userId;
+  final PremiumDuration duration;
+  final DateTime at;
+  final DateTime? ends;
+  bool revoked = false;
 }

@@ -127,9 +127,16 @@ class _NotificationsPageState extends State<NotificationsPage> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _audience,
               decoration: const InputDecoration(labelText: 'Send to'),
-              items: [for (final e in pushAudiences.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              items: [
+                for (final e in pushAudiences.entries)
+                  DropdownMenuItem(
+                    value: e.key,
+                    child: Text(e.value, overflow: TextOverflow.ellipsis),
+                  ),
+              ],
               onChanged: (v) => setState(() => _audience = v ?? 'all'),
             ),
             if (_audience == 'user') ...[
