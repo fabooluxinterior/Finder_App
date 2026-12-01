@@ -70,3 +70,5 @@ F. DONE 2026-12-01: Photo AI check is live. Azure AI Content Safety (free tier F
    `Deploy Supabase functions` (needs the repo secret SUPABASE_ACCESS_TOKEN; delete that secret and the 7-day Supabase token when not
    needed). First test photo: provider azure, all scores 0, approved. Azure budget alert set (Rs 200). Remember: create only Free (F0) resources.
 G. No TODO/FIXME in the app code; all 49 repo migrations are live; every repo function is deployed.
+
+- REMINDER (owner said "skip, remind me after"): set Supabase SMS rate limit (suggest 30/hour) at Auth > Rate limits, and top up StartMessaging, before launch. Also still open: remove test sign-in numbers (3810, 8545, 3176, 6412) in Auth > Providers > Phone.
