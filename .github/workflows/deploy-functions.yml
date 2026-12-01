@@ -48,5 +48,5 @@ jobs:
         run: |
           for f in $FUNCTIONS; do
             echo "== $f"
-            supabase functions deploy "$f" --project-ref "$PROJECT_REF" --use-api
+            supabase functions deploy "$f" --project-ref "$PROJECT_REF" --use-api --yes
           done
