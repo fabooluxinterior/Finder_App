@@ -191,22 +191,8 @@ class _Drop extends StatelessWidget {
   final String Function(String) text;
   final ValueChanged<String> onChanged;
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: const BoxConstraints(maxWidth: 220),
-    child: DropdownButton<String>(
-      isExpanded: true,
-      value: value,
-      hint: Text(label),
-      items: [
-        for (final i in items)
-          DropdownMenuItem(
-            value: i,
-            child: Text(text(i), overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: (v) => onChanged(v ?? value),
-    ),
-  );
+  Widget build(BuildContext context) =>
+      FilterDrop(value: value, items: {for (final i in items) i: text(i)}, onChanged: onChanged);
 }
 
 class TicketDialog extends StatefulWidget {
