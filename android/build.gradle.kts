@@ -29,13 +29,16 @@ subprojects {
         }
     }
 }
-// The on-device photo check plugin compiles Java for version 11 while Kotlin uses 17; make both agree.
+// The on-device photo check plugin compiles Java for version 11 while Kotlin uses 17; make both agree (Java 17).
 subprojects {
     if (name == "tflite_flutter") {
         afterEvaluate {
-            tasks.withType<JavaCompile>().configureEach {
-                sourceCompatibility = "17"
-                targetCompatibility = "17"
+            val ext = extensions.findByName("android")
+            if (ext != null) {
+                val options = ext.javaClass.getMethod("getCompileOptions").invoke(ext)
+                val v17 = JavaVersion.VERSION_17
+                options.javaClass.getMethod("setSourceCompatibility", JavaVersion::class.java).invoke(options, v17)
+                options.javaClass.getMethod("setTargetCompatibility", JavaVersion::class.java).invoke(options, v17)
             }
         }
     }
