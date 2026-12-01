@@ -17,6 +17,7 @@ import 'package:finder_app/features/profile/blocked_users_screen.dart';
 import 'package:finder_app/features/profile/follow_lists_screen.dart';
 import 'package:finder_app/features/profile/my_profile_screen.dart';
 import 'package:finder_app/features/suggestions/suggestion_carousel.dart';
+import 'package:finder_app/models/access.dart';
 import 'package:finder_app/models/follow_request.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
@@ -544,4 +545,47 @@ void main() {
       expect(find.text('Report'), findsNothing, reason: 'after View the photo is shown plainly');
     });
   }
+
+  testWidgets('You: the Premium member card shows for a gifted member and goes away when it is taken back', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 1200));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final (b, _) = (await t.runAsync(_world))!;
+    b.setComplimentaryPremium(MyPremium(duration: '6m', expiresAt: DateTime.now().add(const Duration(days: 120))));
+    await t.pumpWidget(_app(b, const MyProfileScreen()));
+    await _settle(t, 800);
+    expect(find.text('PREMIUM MEMBER'), findsOneWidget);
+    expect(find.text('FastTrack access included'), findsOneWidget);
+    expect(find.text('6 months'), findsOneWidget);
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.text('Expires'), findsOneWidget);
+    expect(find.textContaining('Google Play'), findsNothing, reason: 'a gift is not a paid plan, so no billing hint');
+    b.setComplimentaryPremium(null);
+    await _settle(t, 800);
+    expect(find.text('PREMIUM MEMBER'), findsNothing, reason: 'the card disappears once access is revoked');
+  });
+
+  testWidgets('You: a lifetime card says Never, an expired one is not shown, and a normal member sees no card', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 1200));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final (b, _) = (await t.runAsync(_world))!;
+    await t.pumpWidget(_app(b, const MyProfileScreen()));
+    await _settle(t, 800);
+    expect(find.text('PREMIUM MEMBER'), findsNothing);
+    b.setComplimentaryPremium(const MyPremium(duration: 'life'));
+    await _settle(t, 800);
+    expect(find.text('Lifetime'), findsOneWidget);
+    expect(find.text('Never'), findsOneWidget);
+    b.setComplimentaryPremium(MyPremium(duration: '3m', expiresAt: DateTime.now().subtract(const Duration(days: 1))));
+    await _settle(t, 800);
+    expect(find.text('PREMIUM MEMBER'), findsNothing, reason: 'an expired grant never shows');
+  });
+
+  test('MyPremium: labels, lifetime and expiry', () {
+    expect(const MyPremium(duration: '3m').durationLabel, '3 months');
+    expect(const MyPremium(duration: '1y').durationLabel, '1 year');
+    expect(const MyPremium(duration: 'life').lifetime, isTrue);
+    expect(MyPremium.fromJson({'duration': '6m', 'expires_at': '2030-01-01T00:00:00Z'}).lifetime, isFalse);
+    expect(MyPremium(duration: '6m', expiresAt: DateTime(2000)).isActive(DateTime(2001)), isFalse);
+    expect(const MyPremium(duration: 'life').isActive(DateTime(2999)), isTrue);
+  });
 }

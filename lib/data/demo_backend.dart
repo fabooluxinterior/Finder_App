@@ -1189,6 +1189,21 @@ class DemoBackend implements FinderBackend {
     );
   }
 
+  MyPremium? _comp;
+
+  /// Demo/test helper: what the admin dashboard would do (give or take away complimentary Premium).
+  @visibleForTesting
+  void setComplimentaryPremium(MyPremium? value) {
+    _comp = value;
+    _social.add(null);
+  }
+
+  @override
+  Future<MyPremium?> myPremium() async {
+    final c = _comp;
+    return c != null && c.isActive(DateTime.now()) ? c : null;
+  }
+
   @override
   Future<void> markAccessNoticeSeen(String kind) async {
     if (kind != 'trial_24h' && kind != 'trial_ended') throw const AppException(AppErrorCode.invalidInput, 'Unknown notice');

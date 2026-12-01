@@ -12,6 +12,7 @@ import '../../core/feedback.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
+import 'premium_card.dart';
 import '../../models/security.dart';
 import '../../providers.dart';
 import 'profile_editor_screen.dart';
@@ -55,6 +56,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
         ? loaded
         : loaded.copyWith(isVerified: true);
     final access = ref.watch(accessStatusProvider).value;
+    final gift = ref.watch(myPremiumProvider).value;
     final inTrial = access?.inTrial ?? false;
     // Paid Fast-Track only (an active trial also unlocks chat, but nothing is
     // billed, so it isn't shown as a subscription).
@@ -86,55 +88,57 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
               onPlan: () => showPaywall(context),
             ),
             const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(24)),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          premium ? 'Fast-Track is active' : 'Fast-Track',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            height: 22 / 16,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFFF3D9A6),
+            if (gift != null) ...[PremiumMemberCard(premium: gift), const SizedBox(height: 16)],
+            if (gift == null)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(24)),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            premium ? 'Fast-Track is active' : 'Fast-Track',
+                            style: const TextStyle(
+                              fontSize: 16,
+                              height: 22 / 16,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFFF3D9A6),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          premium
-                              ? 'Manage or cancel in Google Play › Subscriptions.'
-                              : inTrial
-                              ? 'Included in your free trial. Keep it afterwards for ₹79/month; nothing is charged automatically.'
-                              : 'See who requested you, accept, and chat. ₹79/month.',
-                          style: const TextStyle(fontSize: 14, height: 20 / 14, color: Color(0xFFCDB68C)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!premium) ...[
-                    const SizedBox(width: 14),
-                    Pressable(
-                      onTap: () => showPaywall(context),
-                      child: Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(999)),
-                        alignment: Alignment.center,
-                        child: Text(
-                          'Get it',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.paper),
-                        ),
+                          const SizedBox(height: 2),
+                          Text(
+                            premium
+                                ? 'Manage or cancel in Google Play › Subscriptions.'
+                                : inTrial
+                                ? 'Included in your free trial. Keep it afterwards for ₹79/month; nothing is charged automatically.'
+                                : 'See who requested you, accept, and chat. ₹79/month.',
+                            style: const TextStyle(fontSize: 14, height: 20 / 14, color: Color(0xFFCDB68C)),
+                          ),
+                        ],
                       ),
                     ),
+                    if (!premium) ...[
+                      const SizedBox(width: 14),
+                      Pressable(
+                        onTap: () => showPaywall(context),
+                        child: Container(
+                          height: 40,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(999)),
+                          alignment: Alignment.center,
+                          child: Text(
+                            'Get it',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.paper),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
             const SizedBox(height: 14),
             CompletionMeter(
               profile: me,

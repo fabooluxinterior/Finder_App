@@ -80,6 +80,9 @@ class _SocialRefresherState extends ConsumerState<SocialRefresher> with WidgetsB
     if (state == AppLifecycleState.resumed) {
       _refresh();
       _syncMedia();
+      // An admin may have given or taken away Premium while the app was in the background.
+      ref.invalidate(myPremiumProvider);
+      ref.invalidate(accessStatusProvider);
     }
   }
 

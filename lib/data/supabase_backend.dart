@@ -1135,6 +1135,13 @@ class SupabaseBackend implements FinderBackend {
   });
 
   @override
+  Future<MyPremium?> myPremium() => _guard(() async {
+    final rows = await _db.rpc('my_premium') as List;
+    if (rows.isEmpty) return null;
+    return MyPremium.fromJson((rows.first as Map).cast<String, dynamic>());
+  });
+
+  @override
   Future<void> markAccessNoticeSeen(String kind) =>
       _guard(() async => await _db.rpc('mark_access_notice_seen', params: {'p_kind': kind}));
 

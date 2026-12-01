@@ -85,3 +85,32 @@ class AccountRestriction {
   final String reason;
   final DateTime? until;
 }
+
+/// The signed-in person's OWN complimentary Premium (given by an admin). Only ever read through `my_premium`, which the server
+/// answers for the caller alone: nobody else can see it, so it is never part of a public profile.
+class MyPremium {
+  const MyPremium({required this.duration, this.expiresAt});
+
+  /// '3m', '6m', '1y' or 'life'.
+  final String duration;
+
+  /// Null for lifetime.
+  final DateTime? expiresAt;
+
+  bool get lifetime => duration == 'life' || expiresAt == null;
+
+  String get durationLabel => switch (duration) {
+    '3m' => '3 months',
+    '6m' => '6 months',
+    '1y' => '1 year',
+    _ => 'Lifetime',
+  };
+
+  /// Still valid on this phone's clock (the server decides; this only hides the card the moment the time passes).
+  bool isActive(DateTime now) => lifetime || expiresAt!.isAfter(now);
+
+  factory MyPremium.fromJson(Map<String, dynamic> j) => MyPremium(
+    duration: (j['duration'] as String?) ?? 'life',
+    expiresAt: j['expires_at'] == null ? null : DateTime.tryParse(j['expires_at'] as String)?.toLocal(),
+  );
+}

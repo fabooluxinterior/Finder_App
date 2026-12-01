@@ -301,6 +301,9 @@ abstract class FinderBackend {
 
   // Access: trial and subscription (decided on the server)
   Future<AccessStatus> accessStatus();
+
+  /// The person's own admin-given Premium, or null. Private to the account owner.
+  Future<MyPremium?> myPremium();
   Future<void> markAccessNoticeSeen(String kind);
   Future<List<AppNotification>> notifications();
 

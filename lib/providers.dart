@@ -234,6 +234,18 @@ final profileUpdatesProvider = FutureProvider<List<ProfileUpdate>>((ref) async {
   }
 });
 
+/// The person's own admin-given Premium (null when none). Private: only this account's own call can read it.
+final myPremiumProvider = FutureProvider<MyPremium?>((ref) async {
+  final uid = ref.watch(authUserProvider).value;
+  if (uid == null) return null;
+  ref.watch(socialTickProvider);
+  try {
+    return await ref.watch(backendProvider).myPremium();
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Plan, trial dates and due reminders, from the server. Refreshes with
 /// social changes and purchases.
 final accessStatusProvider = FutureProvider<AccessStatus>((ref) async {
