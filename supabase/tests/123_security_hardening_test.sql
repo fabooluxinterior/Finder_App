@@ -16,3 +16,10 @@ begin
   if bad > 0 then raise exception '% helper functions still without search_path', bad; end if;
 end $$;
 select 'ok: trigger functions are not callable and helper functions have a fixed search_path';
+do $$ begin
+  if exists (select 1 from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype = 'trigger'::regtype
+             and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))) then
+    raise exception 'a public trigger function is still callable by API roles';
+  end if;
+end $$;
+select 'ok: no public trigger function is callable by API roles';
