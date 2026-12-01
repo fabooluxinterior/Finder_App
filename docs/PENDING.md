@@ -41,3 +41,19 @@ Confirmed by the owner on 2026-12-01: camera (attach and selfie), call audio and
   `delete-account` is deployed at version 14.
 - Calls: ZEGOCLOUD Express, audio only, token from the `call-token` function; the call screen says nothing about encryption by
   the owner's choice, so the privacy policy must carry that information.
+
+## Audit of 2026-12-01 (read-only: code, live database, functions, advisors)
+Findings, most important first. Nothing here was changed yet.
+A. Production data: 15 seed test accounts (`@seed.vouby.invalid`, all onboarded) sit next to 7 real onboarded users, so real people
+   see fake profiles in the feed. Decide whether to remove them before launch (deleting accounts needs the owner's approval).
+B. The `seed-test-profiles` edge function is still deployed (JWT check off). It is inert now (its one-time secret row is gone, so it
+   answers 401) but it is dead code on production: delete it in the Supabase dashboard.
+C. The Supabase project shows the FREE plan: no automatic daily backups, projects can pause after inactivity. Upgrade (or confirm
+   backups) before launch; CLAUDE.md asks for a backup check before risky changes.
+D. Supabase security advisor: 1 ERROR (view `public.my_media` is SECURITY DEFINER: review it filters by the caller); 2 WARN: trigger
+   functions `tg_media_tombstone` and `tg_profiles_verified_notice` callable by anon through the API (revoke EXECUTE, additive);
+   16 functions with a mutable search_path (set one); leaked-password protection off (matters only if passwords are used; may need
+   a paid plan). The 177 "signed-in users can call" warnings and 28 "RLS on, no policies" notes are by design.
+E. Queues: 4 photos waiting for review, 1 open support ticket.
+F. Config: no AI moderation key (OpenAI) so automatic photo approval has no nudity check; MSG91 is unused (fine).
+G. No TODO/FIXME in the app code; all 49 repo migrations are live; every repo function is deployed.
