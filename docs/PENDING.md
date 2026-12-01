@@ -74,3 +74,5 @@ G. No TODO/FIXME in the app code; all 49 repo migrations are live; every repo fu
 - REMINDER (owner said "skip, remind me after"): set Supabase SMS rate limit (suggest 30/hour) at Auth > Rate limits, and top up StartMessaging, before launch. Also still open: remove test sign-in numbers (3810, 8545, 3176, 6412) in Auth > Providers > Phone.
 
 - REMINDER (owner): later move ALL providers to a different account (Supabase database, ZEGOCLOUD calling, StartMessaging SMS API, Azure, GitHub secrets). Before that: new project/keys via secure form, re-run migrations (supabase db push), redeploy functions, update app build config (anon key, URL), re-point SMS hook, regenerate ZEGO keys. Existing user data must be exported/migrated, never reset (see CLAUDE.md).
+
+- REMINDER (owner): email dpo@zegocloud.com (do you store call audio / where / how long; is E2EE with our own keys available). Decision on E2EE calls: keep as is for launch, revisit after ZEGO answers.
