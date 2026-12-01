@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       functions:
-        description: 'Functions to deploy, separated by spaces'
-        required: true
+        description: 'Functions to deploy, separated by spaces (leave empty to deploy none)'
+        required: false
         default: 'process-image admin-config-status'
+      publish_model:
+        description: 'Publish the on-device photo-check model as release models-v1 (true or false)'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ inputs.functions != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -50,3 +55,35 @@ jobs:
             echo "== $f"
             supabase functions deploy "$f" --project-ref "$PROJECT_REF" --use-api --yes
           done
+
+  publish-model:
+    # Publishes the open_nsfw TensorFlow Lite model (BSD-2) once, as a release asset the app downloads on first use.
+    # The file is fetched from its public package, and refused unless its SHA-256 matches the fingerprint built into the app.
+    if: ${{ inputs.publish_model == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA256: a476ef325f4f776602d944fd28133e945f77a74e37dafba37936110b35b7810d
+    steps:
+      - name: Download and verify the model
+        run: |
+          mkdir pkg && cd pkg
+          curl -fsSL https://pub.dev/api/archives/nsfw_detector_flutter-2.0.2.tar.gz -o a.tgz
+          tar xzf a.tgz assets/nsfw.tflite
+          echo "$EXPECTED_SHA256  assets/nsfw.tflite" | sha256sum -c -
+          cp assets/nsfw.tflite ../nsfw.tflite
+
+      - name: Create the release (once)
+        run: |
+          if gh release view models-v1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release models-v1 already exists; uploading the file over it."
+            gh release upload models-v1 nsfw.tflite --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create models-v1 nsfw.tflite --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "On-device photo check model (v1)" \
+              --notes "Yahoo open_nsfw (BSD-2-Clause) as TensorFlow Lite. Downloaded once by the app and verified by SHA-256 $EXPECTED_SHA256. Runs offline on the phone."
+          fi
+          gh release view models-v1 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[]|[.name,.size]'
