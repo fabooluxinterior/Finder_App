@@ -28,6 +28,8 @@ class FakeEngine implements CallEngine {
   @override
   Stream<bool> get remoteConnected => remote.stream;
   @override
+  Stream<String> get dropped => const Stream.empty();
+  @override
   Future<void> setMuted(bool m) async => muted = m;
   @override
   Future<void> setSpeaker(bool on) async {}

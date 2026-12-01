@@ -17,6 +17,9 @@ abstract class CallEngine {
   /// True once the other person's voice arrived (they joined).
   Stream<bool> get remoteConnected;
 
+  /// Fires with a short code when the audio connection is lost after joining (for example `room_1002xxx`).
+  Stream<String> get dropped => const Stream.empty();
+
   Future<void> setMuted(bool muted);
   Future<void> setSpeaker(bool on);
 
@@ -29,6 +32,7 @@ final callEngineProvider = Provider<CallEngine>((ref) => ZegoCallEngine());
 /// ZEGOCLOUD Express (audio only). Token authentication: no AppSign ever ships in the app.
 class ZegoCallEngine implements CallEngine {
   final _remote = StreamController<bool>.broadcast();
+  final _dropped = StreamController<String>.broadcast();
   String? _room;
   String? _publishId;
   final _playing = <String>{};
@@ -36,6 +40,9 @@ class ZegoCallEngine implements CallEngine {
 
   @override
   Stream<bool> get remoteConnected => _remote.stream;
+
+  @override
+  Stream<String> get dropped => _dropped.stream;
 
   @override
   Future<bool> ensureMicrophone() async {
@@ -49,32 +56,41 @@ class ZegoCallEngine implements CallEngine {
 
   @override
   Future<void> join(CallCredentials c) async {
-    await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(c.appId, ZegoScenario.StandardVoiceCall));
-    _engine = true;
-    final engine = ZegoExpressEngine.instance;
-    ZegoExpressEngine.onRoomStreamUpdate = (roomID, type, streams, extra) {
-      if (roomID != _room) return;
-      for (final s in streams) {
-        if (s.streamID == _publishId) continue;
-        if (type == ZegoUpdateType.Add) {
-          if (_playing.add(s.streamID)) engine.startPlayingStream(s.streamID);
-          _remote.add(true);
-        } else {
-          if (_playing.remove(s.streamID)) engine.stopPlayingStream(s.streamID);
-          _remote.add(false);
+    var step = 'engine';
+    try {
+      await ZegoExpressEngine.createEngineWithProfile(ZegoEngineProfile(c.appId, ZegoScenario.StandardVoiceCall));
+      _engine = true;
+      final engine = ZegoExpressEngine.instance;
+      ZegoExpressEngine.onRoomStreamUpdate = (roomID, type, streams, extra) {
+        if (roomID != _room) return;
+        for (final s in streams) {
+          if (s.streamID == _publishId) continue;
+          if (type == ZegoUpdateType.Add) {
+            if (_playing.add(s.streamID)) engine.startPlayingStream(s.streamID);
+            _remote.add(true);
+          } else {
+            if (_playing.remove(s.streamID)) engine.stopPlayingStream(s.streamID);
+            _remote.add(false);
+          }
         }
-      }
-    };
-    _room = c.roomId;
-    _publishId = '${c.roomId}_${c.userId}';
-    final cfg = ZegoRoomConfig.defaultConfig()..token = c.token;
-    final res = await engine.loginRoom(c.roomId, ZegoUser(c.userId, c.userId), config: cfg);
-    if (res.errorCode != 0) {
+      };
+      // A connection that breaks after joining reports its code instead of silently ending the call.
+      ZegoExpressEngine.onRoomStateChanged = (roomID, reason, errorCode, extra) {
+        if (roomID == _room && errorCode != 0 && !_dropped.isClosed) _dropped.add('room_$errorCode');
+      };
+      _room = c.roomId;
+      _publishId = '${c.roomId}_${c.userId}';
+      step = 'login';
+      final cfg = ZegoRoomConfig.defaultConfig()..token = c.token;
+      final res = await engine.loginRoom(c.roomId, ZegoUser(c.userId, c.userId), config: cfg);
+      if (res.errorCode != 0) throw StateError('login_${res.errorCode}');
+      step = 'publish';
+      await engine.startPublishingStream(_publishId!);
+    } catch (e) {
+      final code = e is StateError ? e.message : '${step}_${e.runtimeType}';
       await leave();
-      throw StateError('room_login_${res.errorCode}');
+      throw StateError(code);
     }
-    await engine.enableCamera(false);
-    await engine.startPublishingStream(_publishId!);
   }
 
   @override
@@ -103,6 +119,7 @@ class ZegoCallEngine implements CallEngine {
       if (room != null) await e.logoutRoom(room);
     } catch (_) {}
     ZegoExpressEngine.onRoomStreamUpdate = null;
+    ZegoExpressEngine.onRoomStateChanged = null;
     try {
       await ZegoExpressEngine.destroyEngine();
     } catch (_) {}
