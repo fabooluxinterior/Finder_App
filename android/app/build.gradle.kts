@@ -51,9 +51,6 @@ android {
         create("prod") {
             dimension = "mode"
             manifestPlaceholders["appName"] = "Vouby"
-            // The live APK is built for 64-bit phones only. Without this, plugins (ZEGOCLOUD calls, face detection) ship
-            // their 32-bit and x86 copies as well, which made the file about twice as big.
-            ndk { abiFilters += "arm64-v8a" }
         }
     }
 
@@ -93,4 +90,12 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+}
+
+// The live APK is built for 64-bit phones only. Without this, plugins (ZEGOCLOUD calls, face detection) ship their
+// 32-bit and x86 copies as well, which made the file about twice as big. (The demo build splits by CPU on its own.)
+androidComponents {
+    onVariants(selector().withFlavor("mode" to "prod")) { variant ->
+        variant.packaging.jniLibs.excludes.addAll("**/armeabi-v7a/**", "**/x86/**", "**/x86_64/**")
+    }
 }
