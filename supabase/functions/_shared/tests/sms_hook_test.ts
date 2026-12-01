@@ -94,12 +94,15 @@ Deno.test("sms hook: the StartMessaging request, retries, and no leaks", async (
   assertEquals(await sendStartMessagingOtp("919188774739", "123456", env, ok), "sent");
   assertEquals(url, "https://api.startmessaging.com/otp/send");
   assertEquals(hdr.get("X-API-Key"), "sm_live_secret");
-  assertEquals(sent, { phoneNumber: "+919188774739", variables: { otp: "123456" } });
+  assertEquals(sent, { phoneNumber: "+919188774739", variables: { otp: "123456", appName: "Vouby" } });
   assert(!url.includes("sm_live_secret"));
 
   const withTemplate = (k: string) => (k === "STARTMESSAGING_TEMPLATE_ID" ? "t1" : env(k));
   await sendStartMessagingOtp("919188774739", "123456", withTemplate, ok);
   assertEquals(sent.templateId, "t1");
+  const named = (k: string) => (k === "STARTMESSAGING_APP_NAME" ? "  Vouby Dating  " : env(k));
+  await sendStartMessagingOtp("919188774739", "123456", named, ok);
+  assertEquals((sent.variables as Record<string, string>).appName, "Vouby Dating");
 
   // 4xx is final (no retry); 5xx and network errors retry once.
   let calls = 0;

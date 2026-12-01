@@ -138,7 +138,9 @@ export async function sendStartMessagingOtp(
   const base = ((env("STARTMESSAGING_BASE_URL") ?? "").trim() || "https://api.startmessaging.com").replace(/\/+$/, "");
   if (!base.startsWith("https://")) return "not_configured";
   const template = (env("STARTMESSAGING_TEMPLATE_ID") ?? "").trim();
-  const body: Record<string, unknown> = { phoneNumber: `+${mobile}`, variables: { otp } };
+  // Templates may carry the app's name ("Your {{appName}} OTP is {{otp}}"): it is always sent, "Vouby" unless overridden.
+  const appName = ((env("STARTMESSAGING_APP_NAME") ?? "").trim() || "Vouby").slice(0, 30);
+  const body: Record<string, unknown> = { phoneNumber: `+${mobile}`, variables: { otp, appName } };
   if (template) body.templateId = template;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
