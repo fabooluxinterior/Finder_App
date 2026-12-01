@@ -44,7 +44,17 @@ Confirmed by the owner on 2026-12-01: camera (attach and selfie), call audio and
 
 ## Audit of 2026-12-01 (read-only: code, live database, functions, advisors)
 Findings, most important first. Nothing here was changed yet.
-A. Production data: 15 seed test accounts (`@seed.vouby.invalid`, all onboarded) sit next to 7 real onboarded users, so real people
+A. DONE 2026-12-01 (owner approved in writing): the 15 seed test accounts were deleted from production (users 25 to 10, profiles
+   23 to 8, media rows 112 to 52, swipes 76 to 16; 7 real onboarded users unchanged; 0 chats, calls or reports were involved).
+   A text copy of the 15 profiles is kept in `public.removed_seed_accounts_backup` (drop it when no longer wanted). OPEN: their 60
+   encrypted photo files are still in the storage bucket `media_encrypted` (Supabase blocks deleting files through SQL): delete the 15
+   folders named by these user ids in Storage: b83c06e6-c12d-4d82-b565-96e749bbb86a, 50deb66b-5969-447d-8683-b36e143b2eb1,
+   13b45a76-88f2-491a-b4f3-f1a95136663c, 161baadb-4546-4e99-ae92-06b73df1e200, 804b5ede-86bb-4049-9905-2a7446f6ee54,
+   9eda3187-d24a-4df7-846c-b76cbd5fdd2b, 741c64cf-2e66-44e2-9c84-e164bce9a2ad, 1c8286a0-eb8c-44c0-93e4-d9bc00ab43ce,
+   8c39107e-2b3e-48d6-a3e0-f3c59a070bcb, 2df37865-da07-4b20-a37b-a4513b53c89b, 68801863-cb1d-44ab-9efc-d1f7cbac4e73,
+   131403a0-c057-47c8-bca1-019f4caa2235, 8859b51f-68a3-47c1-9ee7-555ac98a8a80, c5e2d84b-593c-428f-b353-da9c324be55e,
+   b294d313-4968-4457-9254-7dc177c44b7b. They are encrypted and their keys are gone, so nobody can read them.
+   (Was: 15 seed test accounts (`@seed.vouby.invalid`, all onboarded) sit next to 7 real onboarded users, so real people
    see fake profiles in the feed. Decide whether to remove them before launch (deleting accounts needs the owner's approval).
 B. The `seed-test-profiles` edge function is still deployed (JWT check off). It is inert now (its one-time secret row is gone, so it
    answers 401) but it is dead code on production: delete it in the Supabase dashboard.
