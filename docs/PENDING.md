@@ -65,5 +65,8 @@ D. Supabase security advisor: 1 ERROR (view `public.my_media` is SECURITY DEFINE
    16 functions with a mutable search_path (set one); leaked-password protection off (matters only if passwords are used; may need
    a paid plan). The 177 "signed-in users can call" warnings and 28 "RLS on, no policies" notes are by design.
 E. Queues: 4 photos waiting for review, 1 open support ticket.
-F. Config: no AI moderation key (OpenAI) so automatic photo approval has no nudity check; MSG91 is unused (fine).
+F. Photo AI check: Azure AI Content Safety (free tier, first), then OpenAI, then Google, then manual review is BUILT and pushed (commit
+   6153bb2) but NOT deployed (the function is too big for the MCP deploy tool and no valid Supabase token is available; the owner
+   declined a token). To go live: owner runs `supabase functions deploy process-image` and `admin-config-status`, creates a free Azure
+   Content Safety resource and sets `AZURE_CONTENT_SAFETY_ENDPOINT` and `AZURE_CONTENT_SAFETY_KEY` in Supabase secrets. MSG91 is unused (fine).
 G. No TODO/FIXME in the app code; all 49 repo migrations are live; every repo function is deployed.
