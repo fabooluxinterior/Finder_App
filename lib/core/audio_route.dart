@@ -19,6 +19,14 @@ class AudioRoute {
     }
   }
 
+  /// While on, the phone's volume buttons change the voice (ear speaker) volume: used for the length of a call.
+  Future<void> voiceKeys(bool on) async {
+    if (kIsWeb) return;
+    try {
+      await _channel.invokeMethod<void>('voiceKeys', on);
+    } catch (_) {}
+  }
+
   /// Gives the phone's audio settings (call mode, speaker, call volume) back as they were.
   Future<void> reset() async {
     if (kIsWeb) return;

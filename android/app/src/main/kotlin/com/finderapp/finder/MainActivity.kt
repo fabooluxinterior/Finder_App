@@ -97,6 +97,11 @@ class MainActivity : FlutterActivity() {
 
     private var appliedVoiceVolume: Int? = null
 
+    /** While a voice note or a call plays, the phone's volume buttons must change the voice volume (the ear speaker), not the media one. */
+    private fun voiceKeys(on: Boolean) {
+        volumeControlStream = if (on) AudioManager.STREAM_VOICE_CALL else AudioManager.USE_DEFAULT_STREAM_TYPE
+    }
+
     private fun scaled(from: Int, fromMax: Int, toMax: Int): Int =
         if (fromMax <= 0 || from <= 0) 0 else maxOf(1, Math.round(from.toFloat() / fromMax * toMax))
 
@@ -107,6 +112,7 @@ class MainActivity : FlutterActivity() {
      */
     private fun setEarpiece(on: Boolean): Boolean {
         val am = audioManager()
+        voiceKeys(true)
         if (savedVoiceVolume == null) {
             savedVoiceVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
             val target = scaled(
@@ -126,6 +132,7 @@ class MainActivity : FlutterActivity() {
     @Suppress("DEPRECATION")
     private fun resetAudioRoute() {
         val am = audioManager()
+        voiceKeys(false)
         if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice()
         am.isSpeakerphoneOn = false
         am.mode = AudioManager.MODE_NORMAL
@@ -191,6 +198,7 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "earpiece" -> result.success(setEarpiece(call.arguments == true))
+                    "voiceKeys" -> { voiceKeys(call.arguments == true); result.success(null) }
                     "reset" -> { resetAudioRoute(); result.success(null) }
                     "describe" -> result.success(describeAudioRoute())
                     else -> result.notImplemented()

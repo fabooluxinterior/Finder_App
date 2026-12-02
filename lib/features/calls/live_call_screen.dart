@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/audio_route.dart';
 import '../../core/errors.dart';
 import '../../core/feedback.dart';
 import '../../core/proximity.dart';
@@ -46,6 +47,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   late final CallEngine _engine = ref.read(callEngineProvider);
   late final FinderBackend _backend = ref.read(backendProvider);
   late final ProximityScreen _prox = ref.read(proximityScreenProvider);
+  late final AudioRoute _audio = ref.read(audioRouteProvider);
   _Phase _phase = _Phase.starting;
   String? _callId;
   String? _message;
@@ -76,6 +78,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _engine;
     _backend;
     _prox; // read now: `ref` cannot be used for the first time inside dispose
+    _audio;
     // Phone against the ear: the sound is forced to the ear speaker (never the loudspeaker); taken away: back to the Speaker button.
     _nearSub = _prox.nearChanges.listen((near) {
       if (_closing || (_phase != _Phase.connecting && _phase != _Phase.live)) return;
@@ -149,6 +152,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _join() async {
     _joined = true;
     Fx.instance.quiet = true; // app sounds must not disturb the call's audio route
+    unawaited(_audio.voiceKeys(true)); // the volume buttons change the call volume
     if (mounted) setState(() => _phase = _Phase.connecting);
     _syncProximity();
     try {
@@ -254,6 +258,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _routeSub?.cancel();
     _reapply?.cancel();
     Fx.instance.quiet = false;
+    unawaited(_audio.voiceKeys(false));
     _prox.release(this);
     if (!_closing) {
       _closing = true;
