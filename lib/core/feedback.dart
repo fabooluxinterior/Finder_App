@@ -12,6 +12,9 @@ class Fx {
 
   static const _prefKey = 'sounds_enabled';
   bool soundsEnabled = true;
+
+  /// True during a live call: app sounds must never touch the phone's audio route while the call is on the ear speaker.
+  bool quiet = false;
   final _players = <String, AudioPlayer>{};
 
   Future<void> init() async {
@@ -40,7 +43,7 @@ class Fx {
   }
 
   void _play(String name) {
-    if (!soundsEnabled) return;
+    if (!soundsEnabled || quiet) return;
     final p = _players[name];
     if (p == null) return;
     p.stop().then((_) => p.resume()).catchError((_) {});

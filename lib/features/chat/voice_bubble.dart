@@ -10,6 +10,7 @@ import '../../data/voice_audio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/audio_route.dart';
 import '../../core/proximity.dart';
 import '../../core/theme.dart';
 import '../../models/message.dart';
@@ -43,7 +44,14 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   late final ProximityScreen _prox; // read once at the start: `ref` cannot be used for the first time inside dispose
   AudioPlayer? _playerOrNull;
   StreamSubscription<bool>? _nearSub;
-  bool _rerouting = false; // pausing to change the speaker must not look like the user pausing
+  late final AudioRoute _audio;
+  Timer? _watchdog; // a note that says "playing" but is not moving must never stay that way
+  int _idleTicks = 0; // watchdog ticks (500 ms) since the position last moved
+  int _stalls = 0;
+
+  /// How long the position may stand still while "playing" before the note is nudged (then given up on).
+  @visibleForTesting
+  static Duration stallAfter = const Duration(milliseconds: 1800);
   final _subs = <StreamSubscription<dynamic>>[];
   VoicePlayback? _playback; // decrypted once, kept so replaying never downloads again
   PlayerState _state = PlayerState.stopped;
@@ -59,42 +67,75 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   void initState() {
     super.initState();
     _prox = ref.read(proximityScreenProvider);
+    _audio = ref.read(audioRouteProvider);
     final ms = widget.message.voice?.millis ?? 0;
     if (ms > 0) _dur = Duration(milliseconds: ms);
   }
 
-  /// The player's state changed. While a voice note plays, holding the phone to the ear turns the screen off (like a call).
+  /// The player's state changed. While a voice note plays, holding the phone to the ear turns the screen off (like a call)
+  /// and moves the sound to the ear speaker; the clip itself is never touched, so it can not stop or stall because of it.
   @visibleForTesting
   void onPlayerState(PlayerState s) {
-    if (_rerouting) return;
     setState(() => _state = s);
     if (s == PlayerState.playing) {
       _prox.hold(this);
-      _nearSub ??= _prox.nearChanges.listen((near) => unawaited(_route(near)));
+      _nearSub ??= _prox.nearChanges.listen((near) => unawaited(_audio.earpiece(near)));
+      unawaited(_audio.earpiece(_prox.isNear));
+      _idleTicks = 0;
+      _stalls = 0;
+      _watchdog ??= Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(checkStall()));
     } else {
-      _prox.release(this);
-      _nearSub?.cancel();
-      _nearSub = null;
+      _stopWatching();
+      // Another note starting is the new owner of the speaker settings: only the active (or no) note gives them back.
+      if (_active == this || _active == null) unawaited(_audio.reset());
     }
   }
 
-  /// The phone was lifted to the ear (the sound moves to the ear speaker) or taken away (back to the loudspeaker).
-  /// The clip carries on from the same place.
-  Future<void> _route(bool near) async {
-    final p = _playerOrNull;
-    if (p == null || !_playing || _rerouting) return;
-    _rerouting = true;
-    try {
-      final at = await p.getCurrentPosition() ?? _pos;
-      await p.pause();
-      await p.setAudioContext(speechContext(earpiece: near));
-      await p.seek(at);
-      await p.resume();
-    } catch (_) {
-      // If the phone refuses, the clip just keeps its current speaker.
-    } finally {
-      _rerouting = false;
+  void _stopWatching() {
+    _watchdog?.cancel();
+    _watchdog = null;
+    _prox.release(this);
+    _nearSub?.cancel();
+    _nearSub = null;
+  }
+
+  /// The player moved on (position event).
+  @visibleForTesting
+  void onPosition(Duration pos) {
+    if (pos != _pos) {
+      _idleTicks = 0;
+      _stalls = 0;
     }
+    setState(() => _pos = pos);
+  }
+
+  /// "Playing" with a position that stands still: first try to carry on from the same second, then give up honestly
+  /// (the play icon and bar always tell the truth, and a tap loads the note again).
+  @visibleForTesting
+  Future<void> checkStall() async {
+    if (!mounted || !_playing) return;
+    if (++_idleTicks * 500 < stallAfter.inMilliseconds) return;
+    _idleTicks = 0;
+    _stalls++;
+    final p = _playerOrNull;
+    if (_stalls == 1 && p != null) {
+      try {
+        await p.seek(_pos);
+        await p.resume();
+      } catch (_) {}
+      return;
+    }
+    try {
+      await p?.pause();
+    } catch (_) {}
+    if (!mounted) return;
+    _sourceSet = false; // the next tap loads it again
+    setState(() {
+      _state = PlayerState.stopped;
+      _failed = true;
+    });
+    _stopWatching();
+    if (_active == this) unawaited(_audio.reset());
   }
 
   AudioPlayer get _player => _playerOrNull ??= _createPlayer();
@@ -109,7 +150,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       )
       ..add(
         p.onPositionChanged.listen((pos) {
-          if (mounted) setState(() => _pos = pos);
+          if (mounted) onPosition(pos);
         }),
       )
       ..add(
@@ -130,9 +171,12 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
 
   @override
   void dispose() {
-    if (_active == this) _active = null;
+    final wasActive = _active == this;
+    if (wasActive) _active = null;
+    _watchdog?.cancel();
     _prox.release(this);
     _nearSub?.cancel();
+    if (wasActive) unawaited(_audio.reset());
     for (final s in _subs) {
       s.cancel();
     }
@@ -188,8 +232,9 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       backend.markListened(widget.message.id);
     }
     try {
-      // Each play starts on the loudspeaker; the ear speaker takes over once the phone is held to the ear.
-      if (!kIsWeb) await _player.setAudioContext(speechContext(earpiece: _prox.isNear));
+      // Set once, before the clip starts: changing it while it plays would make the audio library reload the clip.
+      // Each play starts on the loudspeaker; the ear speaker takes over (natively) once the phone is held to the ear.
+      if (!kIsWeb) await _player.setAudioContext(speechContext());
       await _player.setPlaybackRate(_rates[_rate]);
       await _player.resume();
     } catch (_) {

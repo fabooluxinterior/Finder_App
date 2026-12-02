@@ -20,6 +20,9 @@ abstract class CallEngine {
   /// Fires with a short code when the audio connection is lost after joining (for example `room_1002xxx`).
   Stream<String> get dropped => const Stream.empty();
 
+  /// Where the call engine says the sound goes now (for the hidden readout): `Speaker`, `Receiver`, `Bluetooth`...
+  Stream<String> get route => const Stream.empty();
+
   Future<void> setMuted(bool muted);
   Future<void> setSpeaker(bool on);
 
@@ -33,6 +36,7 @@ final callEngineProvider = Provider<CallEngine>((ref) => ZegoCallEngine());
 class ZegoCallEngine implements CallEngine {
   final _remote = StreamController<bool>.broadcast();
   final _dropped = StreamController<String>.broadcast();
+  final _route = StreamController<String>.broadcast();
   String? _room;
   String? _publishId;
   final _playing = <String>{};
@@ -43,6 +47,9 @@ class ZegoCallEngine implements CallEngine {
 
   @override
   Stream<String> get dropped => _dropped.stream;
+
+  @override
+  Stream<String> get route => _route.stream;
 
   @override
   Future<bool> ensureMicrophone() async {
@@ -78,6 +85,9 @@ class ZegoCallEngine implements CallEngine {
       // A connection that breaks after joining reports its code instead of silently ending the call.
       ZegoExpressEngine.onRoomStateChanged = (roomID, reason, errorCode, extra) {
         if (roomID == _room && errorCode != 0 && !_dropped.isClosed) _dropped.add('room_$errorCode');
+      };
+      ZegoExpressEngine.onAudioRouteChange = (r) {
+        if (!_route.isClosed) _route.add(r.name);
       };
       _room = c.roomId;
       _publishId = '${c.roomId}_${c.userId}';
@@ -142,6 +152,7 @@ class ZegoCallEngine implements CallEngine {
     } catch (_) {}
     ZegoExpressEngine.onRoomStreamUpdate = null;
     ZegoExpressEngine.onRoomStateChanged = null;
+    ZegoExpressEngine.onAudioRouteChange = null;
     try {
       await ZegoExpressEngine.destroyEngine();
     } catch (_) {}

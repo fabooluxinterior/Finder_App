@@ -5,6 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.view.WindowManager
@@ -60,7 +63,82 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
+    // ---- Ear speaker / loudspeaker, switched without touching what is playing ----
+    private var savedVoiceVolume: Int? = null
+
+    private fun audioManager() = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    /** Headphones (wired, USB or Bluetooth) keep the sound: it never jumps to the ear speaker while they are connected. */
+    private fun headphonesConnected(am: AudioManager): Boolean {
+        if (Build.VERSION.SDK_INT < 23) return false
+        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+            when (it.type) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> true
+                else -> Build.VERSION.SDK_INT >= 31 && it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+        }
+    }
+
+    private fun hasEarpiece(am: AudioManager): Boolean =
+        Build.VERSION.SDK_INT >= 23 &&
+            am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+
+    @Suppress("DEPRECATION")
+    private fun routeTo(am: AudioManager, earpiece: Boolean) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val wanted = if (earpiece) AudioDeviceInfo.TYPE_BUILTIN_EARPIECE else AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+            val device = am.availableCommunicationDevices.firstOrNull { it.type == wanted }
+            if (device != null && am.setCommunicationDevice(device)) return
+        }
+        am.isSpeakerphoneOn = !earpiece
+    }
+
+    /** True when the sound was moved. Voice-call volume is lifted to a comfortable level and given back by [resetAudioRoute]. */
+    private fun setEarpiece(on: Boolean): Boolean {
+        val am = audioManager()
+        if (savedVoiceVolume == null) savedVoiceVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
+        val floor = (max * 0.7).toInt()
+        if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < floor) {
+            try { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, floor, 0) } catch (_: Exception) {}
+        }
+        if (on && (headphonesConnected(am) || !hasEarpiece(am))) return false
+        if (am.mode != AudioManager.MODE_IN_COMMUNICATION) am.mode = AudioManager.MODE_IN_COMMUNICATION
+        routeTo(am, on)
+        return true
+    }
+
+    @Suppress("DEPRECATION")
+    private fun resetAudioRoute() {
+        val am = audioManager()
+        if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice()
+        am.isSpeakerphoneOn = false
+        am.mode = AudioManager.MODE_NORMAL
+        savedVoiceVolume?.let {
+            try { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, it, 0) } catch (_: Exception) {}
+        }
+        savedVoiceVolume = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun describeAudioRoute(): String {
+        val am = audioManager()
+        val out = if (Build.VERSION.SDK_INT >= 31) {
+            when (am.communicationDevice?.type) {
+                AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "ear speaker"
+                AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "loudspeaker"
+                null -> if (am.isSpeakerphoneOn) "loudspeaker" else "default"
+                else -> "other (${am.communicationDevice?.type})"
+            }
+        } else if (am.isSpeakerphoneOn) "loudspeaker" else "ear speaker / default"
+        return "$out, mode ${am.mode}, call volume ${am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)}/" +
+            "${am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)}, earpiece ${hasEarpiece(am)}, headphones ${headphonesConnected(am)}"
+    }
+
     override fun onDestroy() {
+        resetAudioRoute()
         setProximityScreenOff(false)
         super.onDestroy()
     }
@@ -84,6 +162,18 @@ class MainActivity : FlutterActivity() {
                 "on" -> result.success(setProximityScreenOff(true))
                 "off" -> result.success(setProximityScreenOff(false))
                 else -> result.notImplemented()
+            }
+        }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vouby/audio").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "earpiece" -> result.success(setEarpiece(call.arguments == true))
+                    "reset" -> { resetAudioRoute(); result.success(null) }
+                    "describe" -> result.success(describeAudioRoute())
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("audio_route", e.message, null)
             }
         }
         // Back on the home screen sends the app to the background (like the

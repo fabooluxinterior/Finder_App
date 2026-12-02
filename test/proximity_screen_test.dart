@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:finder_app/core/audio_route.dart';
 import 'package:finder_app/core/proximity.dart';
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/demo_backend.dart';
@@ -36,6 +37,9 @@ class _Engine implements CallEngine {
   @override
   Future<void> setMuted(bool m) async {}
   final speaker = <bool>[];
+  @override
+  Stream<String> get route => const Stream.empty();
+
   @override
   Future<void> setSpeaker(bool on) async => speaker.add(on);
   @override
@@ -257,4 +261,77 @@ void main() {
     await t.pumpWidget(const SizedBox());
     expect(prox.isOn, isFalse, reason: 'closing the chat while it plays');
   });
+
+  group('voice note speaker and stuck-playback safety', () {
+    Future<dynamic> pumpBubble(WidgetTester t, FakeProximity prox, AudioRoute route) async {
+      final msg = ChatMessage(
+        id: 'v2',
+        senderId: 'p',
+        receiverId: 'me',
+        createdAt: DateTime(2026, 12, 1, 10),
+        content: null,
+        isRead: false,
+        voice: VoiceRef(path: 'x', key: Uint8List(32), nonce: Uint8List(12), sha256: Uint8List(32), millis: 5000),
+      );
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [proximityScreenProvider.overrideWithValue(prox), audioRouteProvider.overrideWithValue(route)],
+          child: MaterialApp(
+            theme: buildTheme(Brightness.dark),
+            home: Scaffold(
+              body: VoiceBubble(message: msg, color: Colors.white),
+            ),
+          ),
+        ),
+      );
+      return t.state(find.byType(VoiceBubble));
+    }
+
+    testWidgets('the ear switch only moves the sound: the clip is never stopped, and the settings are given back', (t) async {
+      final prox = FakeProximity(), route = _Route();
+      final bubble = await pumpBubble(t, prox, route);
+      bubble.onPlayerState(PlayerState.playing);
+      await t.pump();
+      expect(route.calls, [false], reason: 'starts on the loudspeaker');
+      prox.reportNear(true);
+      await t.pump();
+      prox.reportNear(false);
+      await t.pump();
+      expect(route.calls, [false, true, false]);
+      expect(find.text('Couldn’t play. Tap to retry'), findsNothing);
+      expect(route.resets, 0, reason: 'nothing is reset while it plays');
+      bubble.onPlayerState(PlayerState.paused);
+      await t.pump();
+      expect(route.resets, 1, reason: 'paused: the phone’s audio settings are given back');
+      await t.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('a note that says playing but is not moving is nudged once, then honestly stopped', (t) async {
+      final prox = FakeProximity(), route = _Route();
+      final bubble = await pumpBubble(t, prox, route);
+      bubble.onPlayerState(PlayerState.playing);
+      await t.pump(const Duration(seconds: 1));
+      bubble.onPosition(const Duration(milliseconds: 400)); // it is moving: nothing happens
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byIcon(Icons.pause_rounded), findsOneWidget);
+      await t.pump(const Duration(seconds: 6)); // then it freezes
+      expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget, reason: 'the play icon is true again');
+      expect(find.text('Couldn’t play. Tap to retry'), findsOneWidget);
+      expect(prox.isOn, isFalse);
+      await t.pumpWidget(const SizedBox());
+    });
+  });
+}
+
+class _Route extends AudioRoute {
+  final calls = <bool>[];
+  int resets = 0;
+  @override
+  Future<bool> earpiece(bool on) async {
+    calls.add(on);
+    return true;
+  }
+
+  @override
+  Future<void> reset() async => resets++;
 }

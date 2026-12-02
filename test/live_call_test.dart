@@ -32,6 +32,9 @@ class FakeEngine implements CallEngine {
   @override
   Future<void> setMuted(bool m) async => muted = m;
   @override
+  Stream<String> get route => const Stream.empty();
+
+  @override
   Future<void> setSpeaker(bool on) async {}
   @override
   Future<void> leave() async => left++;

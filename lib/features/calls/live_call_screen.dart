@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors.dart';
+import '../../core/feedback.dart';
 import '../../core/proximity.dart';
 import '../../data/backend.dart';
 import '../../core/widgets.dart';
@@ -37,6 +38,11 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   StreamSubscription<bool>? _remoteSub;
   StreamSubscription<String>? _dropSub;
   StreamSubscription<bool>? _nearSub;
+  StreamSubscription<String>? _routeSub;
+  Timer? _reapply;
+  var _route = '';
+  var _showRoute = false; // long-press the name: shows where the call's sound is going (for a bug report)
+  var _healed = 0;
   late final CallEngine _engine = ref.read(callEngineProvider);
   late final FinderBackend _backend = ref.read(backendProvider);
   late final ProximityScreen _prox = ref.read(proximityScreenProvider);
@@ -73,7 +79,22 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     // Phone against the ear: the sound is forced to the ear speaker (never the loudspeaker); taken away: back to the Speaker button.
     _nearSub = _prox.nearChanges.listen((near) {
       if (_closing || (_phase != _Phase.connecting && _phase != _Phase.live)) return;
+      _healed = 0;
       unawaited(_engine.setSpeaker(near ? false : _speaker));
+      // The phone can re-pick its speaker a moment after the screen goes off or on: set it once more when it has settled.
+      _reapply?.cancel();
+      _reapply = Timer(const Duration(milliseconds: 600), () {
+        if (!_closing && mounted) unawaited(_engine.setSpeaker(_prox.isNear ? false : _speaker));
+      });
+    });
+    _routeSub = _engine.route.listen((r) {
+      if (!mounted) return;
+      setState(() => _route = r);
+      // At the ear but the engine says Speaker: put it back (a few tries, never a loop).
+      if (_prox.isNear && !_speaker && r == 'Speaker' && _healed < 3 && !_closing) {
+        _healed++;
+        unawaited(_engine.setSpeaker(false));
+      }
     });
     unawaited(_incoming ? _initIncoming() : _initOutgoing());
   }
@@ -127,6 +148,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
 
   Future<void> _join() async {
     _joined = true;
+    Fx.instance.quiet = true; // app sounds must not disturb the call's audio route
     if (mounted) setState(() => _phase = _Phase.connecting);
     _syncProximity();
     try {
@@ -229,6 +251,9 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _remoteSub?.cancel();
     _dropSub?.cancel();
     _nearSub?.cancel();
+    _routeSub?.cancel();
+    _reapply?.cancel();
+    Fx.instance.quiet = false;
     _prox.release(this);
     if (!_closing) {
       _closing = true;
@@ -271,13 +296,25 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
                   const Spacer(),
                   Avatar(url: widget.peer?.primaryPhoto, name: _name, size: 132),
                   const SizedBox(height: 28),
-                  Text(
-                    _name,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
+                  GestureDetector(
+                    onLongPress: () => setState(() => _showRoute = !_showRoute),
+                    child: Text(
+                      _name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w700),
+                    ),
                   ),
+                  if (_showRoute)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        'Audio: ${_route.isEmpty ? 'unknown' : _route} · ear ${_prox.isNear ? 'yes' : 'no'} · speaker button ${_speaker ? 'on' : 'off'}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white38, fontSize: 12),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 200),
