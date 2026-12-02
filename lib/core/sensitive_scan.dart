@@ -23,7 +23,12 @@ enum SensitiveVerdict {
 /// Checks a received chat photo ON THIS PHONE. The photo never leaves the device (chats stay end-to-end encrypted).
 abstract class SensitiveScanner {
   Future<SensitiveVerdict> scan(Uint8List photo);
+
+  /// True only while the detector is being downloaded for the first time (shown as a small note under a loading photo).
+  ValueListenable<bool> get preparing => _never;
 }
+
+final ValueNotifier<bool> _never = ValueNotifier<bool>(false);
 
 final sensitiveScannerProvider = Provider<SensitiveScanner>((ref) => ModelScanner());
 
@@ -48,6 +53,11 @@ const double kNudityThreshold = 0.7;
 
 /// Downloads the model once, then runs it in a background isolate. Any failure means [SensitiveVerdict.unknown], never a crash.
 class ModelScanner implements SensitiveScanner {
+  final ValueNotifier<bool> _preparing = ValueNotifier<bool>(false);
+
+  @override
+  ValueListenable<bool> get preparing => _preparing;
+
   ModelScanner({this.source = ModelSource.openNsfw, http.Client? client}) : _client = client ?? http.Client();
   final ModelSource source;
   final http.Client _client;
@@ -64,6 +74,7 @@ class ModelScanner implements SensitiveScanner {
       final dir = await getApplicationSupportDirectory();
       final file = File('${dir.path}/${source.fileName}');
       if (await file.exists() && await _matches(file)) return file.path;
+      _preparing.value = true;
       final res = await _client.get(Uri.parse(source.url)).timeout(const Duration(minutes: 3));
       if (res.statusCode != 200 || sha256.convert(res.bodyBytes).toString() != source.sha256) return null;
       final tmp = File('${file.path}.part');
@@ -72,6 +83,8 @@ class ModelScanner implements SensitiveScanner {
       return file.path;
     } catch (_) {
       return null;
+    } finally {
+      _preparing.value = false;
     }
   }
 

@@ -1871,18 +1871,40 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                 // The check runs quietly: the photo simply looks like it is still loading for a moment, then appears
                 // normally. Only a photo that looks like nudity gets the blurred cover. If the check cannot finish in a few
                 // seconds (for example the model is still downloading) the photo is shown as usual.
+                final scanner = ref.read(sensitiveScannerProvider);
                 return FutureBuilder<SensitiveVerdict>(
-                  future: _verdict ??= ref
-                      .read(sensitiveScannerProvider)
+                  // Normally the check takes a moment. The very first time, the detector has to be downloaded; the photo then
+                  // waits (up to 90 seconds) and a small note says why. After that the photo is shown as usual.
+                  future: _verdict ??= scanner
                       .scan(bytes)
-                      .timeout(const Duration(seconds: 8), onTimeout: () => SensitiveVerdict.unknown),
+                      .timeout(
+                        scanner.preparing.value ? const Duration(seconds: 90) : const Duration(seconds: 8),
+                        onTimeout: () => SensitiveVerdict.unknown,
+                      ),
                   builder: (context, v) {
                     final verdict = v.data;
                     if (verdict == null) {
                       return ColoredBox(
                         color: c.hair,
-                        child: const Center(
-                          child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                        child: Stack(
+                          children: [
+                            const Center(child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+                            Positioned(
+                              left: 10,
+                              right: 10,
+                              bottom: 10,
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: scanner.preparing,
+                                builder: (context, on, _) => on
+                                    ? Text(
+                                        'Downloading the photo safety check (first time only)…',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(fontSize: 12, height: 1.3, color: c.muted),
+                                      )
+                                    : const SizedBox.shrink(),
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }

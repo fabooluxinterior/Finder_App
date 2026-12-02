@@ -59,8 +59,10 @@ Future<(DemoBackend, List<Connection>)> _world() async {
 }
 
 class _SlowScanner implements SensitiveScanner {
-  _SlowScanner(this.result);
+  _SlowScanner(this.result, [ValueNotifier<bool>? preparing]) : preparing = preparing ?? ValueNotifier<bool>(false);
   final Future<SensitiveVerdict> result;
+  @override
+  final ValueNotifier<bool> preparing;
   @override
   Future<SensitiveVerdict> scan(Uint8List photo) => result;
 }
@@ -68,6 +70,8 @@ class _SlowScanner implements SensitiveScanner {
 class _FakeScanner implements SensitiveScanner {
   _FakeScanner(this.verdict);
   final SensitiveVerdict verdict;
+  @override
+  final ValueNotifier<bool> preparing = ValueNotifier<bool>(false);
   @override
   Future<SensitiveVerdict> scan(Uint8List photo) async => verdict;
 }
@@ -555,6 +559,38 @@ void main() {
       expect(find.text('Report'), findsNothing, reason: 'after View the photo is shown plainly');
     });
   }
+
+  testWidgets('Chat: the first photo shows a small note only while the detector downloads, then just the photo', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final (b, all) = (await t.runAsync(_world))!;
+    final peer = all.firstWhere((c) => c.hasChat).profile;
+    final png = (await t.runAsync(_pngBytes))!;
+    b.simulatePeerPhoto(peer.id, png);
+    final done = Completer<SensitiveVerdict>();
+    final preparing = ValueNotifier<bool>(true);
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(b),
+          purchasesProvider.overrideWithValue(DemoPurchases(b)),
+          sensitiveScannerProvider.overrideWithValue(_SlowScanner(done.future, preparing)),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: ChatScreen(peer: peer),
+        ),
+      ),
+    );
+    await _settle(t, 800);
+    expect(find.textContaining('Downloading the photo safety check'), findsOneWidget);
+    expect(find.text('Checking photo…'), findsNothing);
+    preparing.value = false;
+    done.complete(SensitiveVerdict.clear);
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Downloading the photo safety check'), findsNothing, reason: 'gone once the download is over');
+    expect(find.text('Nudity included'), findsNothing);
+  });
 
   testWidgets('Chat: while the quiet check runs the photo looks like it is loading, never like a warning', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 900));
