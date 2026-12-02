@@ -35,8 +35,9 @@ class _Engine implements CallEngine {
   Stream<String> get dropped => const Stream.empty();
   @override
   Future<void> setMuted(bool m) async {}
+  final speaker = <bool>[];
   @override
-  Future<void> setSpeaker(bool on) async {}
+  Future<void> setSpeaker(bool on) async => speaker.add(on);
   @override
   Future<void> leave() async {}
 }
@@ -83,6 +84,40 @@ void main() {
       expect(p.isOn, isTrue);
     });
 
+    test('the phone reporting "near" and "away" reaches whoever listens, once per change', () async {
+      const ch = MethodChannel('vouby/proximity-near-test');
+      final p = ProximityScreen(channel: ch);
+      final seen = <bool>[];
+      final sub = p.nearChanges.listen(seen.add);
+      addTearDown(sub.cancel);
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      Future<void> fromPhone(bool near) => messenger.handlePlatformMessage(
+        'vouby/proximity-near-test',
+        const StandardMethodCodec().encodeMethodCall(MethodCall('near', near)),
+        (_) {},
+      );
+      await fromPhone(true);
+      await fromPhone(true); // the same again changes nothing
+      expect(p.isNear, isTrue);
+      await fromPhone(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [true, false]);
+      expect(p.isNear, isFalse);
+    });
+
+    test('letting go of the switch while at the ear counts as taking the phone away', () async {
+      final p = FakeProximity();
+      final seen = <bool>[];
+      final sub = p.nearChanges.listen(seen.add);
+      addTearDown(sub.cancel);
+      final o = Object();
+      p.hold(o);
+      p.reportNear(true);
+      p.release(o);
+      await Future<void>.delayed(Duration.zero);
+      expect(seen, [true, false]);
+    });
+
     test('it asks the phone with the right words', () async {
       final calls = <String>[];
       const ch = MethodChannel('vouby/proximity-test');
@@ -112,6 +147,32 @@ void main() {
         child: MaterialApp(theme: buildTheme(Brightness.dark), home: screen),
       ),
     );
+
+    testWidgets('at the ear the sound is forced to the ear speaker, away it goes back to the Speaker button', (t) async {
+      await t.binding.setSurfaceSize(const Size(420, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final b = _Calls(), e = _Engine(), prox = FakeProximity();
+      await pump(t, b, e, prox, const LiveCallScreen.outgoing(peer: _peer));
+      await t.pump();
+      b.state = 'accepted';
+      await t.pump(const Duration(seconds: 3));
+      await t.pump();
+      e.remote.add(true);
+      await t.pump();
+      e.speaker.clear();
+
+      prox.reportNear(true);
+      await t.pump();
+      expect(e.speaker, [false], reason: 'phone at the ear: ear speaker, loudspeaker off');
+      prox.reportNear(false);
+      await t.pump();
+      expect(e.speaker, [false, false], reason: 'taken away with Speaker off: stays on the ear speaker');
+
+      await t.tap(find.bySemanticsLabel('Speaker').hitTestable().first);
+      await t.pump();
+      expect(e.speaker.last, isTrue, reason: 'Speaker button on: loudspeaker');
+      await t.pumpWidget(const SizedBox.shrink());
+    });
 
     testWidgets('the screen follows the ear once connected, stays on with the speaker, and comes back when it ends', (t) async {
       await t.binding.setSurfaceSize(const Size(420, 900));

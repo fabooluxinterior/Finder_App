@@ -1,5 +1,10 @@
 package com.finderapp.finder
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Bundle
 import android.os.PowerManager
 import android.view.WindowManager
@@ -11,12 +16,40 @@ class MainActivity : FlutterActivity() {
     // Screen off while the phone is against the ear (calls and voice notes), on again when it is taken away.
     private var proximityLock: PowerManager.WakeLock? = null
 
+    // Tells the app when the phone is against the ear (near) or away, so the sound can move to the ear speaker and back.
+    private var proximityChannel: MethodChannel? = null
+    private var sensorManager: SensorManager? = null
+    private var proximityListening = false
+    private val proximityListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            val range = event.sensor.maximumRange
+            val near = event.values[0] < minOf(5f, range)
+            proximityChannel?.invokeMethod("near", near)
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    }
+
+    private fun listenForProximity(on: Boolean) {
+        val sm = sensorManager ?: (getSystemService(Context.SENSOR_SERVICE) as SensorManager).also { sensorManager = it }
+        if (on && !proximityListening) {
+            val sensor = sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) ?: return
+            proximityListening = sm.registerListener(proximityListener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+        } else if (!on && proximityListening) {
+            sm.unregisterListener(proximityListener)
+            proximityListening = false
+            proximityChannel?.invokeMethod("near", false)
+        }
+    }
+
     private fun setProximityScreenOff(on: Boolean): Boolean {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         if (!on) {
             proximityLock?.let { if (it.isHeld) it.release() }
+            listenForProximity(false)
             return true
         }
+        listenForProximity(true)
         if (!pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return false
         val lock = proximityLock ?: pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "vouby:proximity").also {
             it.setReferenceCounted(false)
@@ -45,7 +78,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vouby/proximity").setMethodCallHandler { call, result ->
+        proximityChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vouby/proximity")
+        proximityChannel!!.setMethodCallHandler { call, result ->
             when (call.method) {
                 "on" -> result.success(setProximityScreenOff(true))
                 "off" -> result.success(setProximityScreenOff(false))

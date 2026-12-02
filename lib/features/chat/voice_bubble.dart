@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:audioplayers/audioplayers.dart';
 
 import '../../models/security.dart' show VoicePlayback;
@@ -40,6 +42,8 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   // every player holds a native audio resource.
   late final ProximityScreen _prox; // read once at the start: `ref` cannot be used for the first time inside dispose
   AudioPlayer? _playerOrNull;
+  StreamSubscription<bool>? _nearSub;
+  bool _rerouting = false; // pausing to change the speaker must not look like the user pausing
   final _subs = <StreamSubscription<dynamic>>[];
   VoicePlayback? _playback; // decrypted once, kept so replaying never downloads again
   PlayerState _state = PlayerState.stopped;
@@ -62,11 +66,34 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   /// The player's state changed. While a voice note plays, holding the phone to the ear turns the screen off (like a call).
   @visibleForTesting
   void onPlayerState(PlayerState s) {
+    if (_rerouting) return;
     setState(() => _state = s);
     if (s == PlayerState.playing) {
       _prox.hold(this);
+      _nearSub ??= _prox.nearChanges.listen((near) => unawaited(_route(near)));
     } else {
       _prox.release(this);
+      _nearSub?.cancel();
+      _nearSub = null;
+    }
+  }
+
+  /// The phone was lifted to the ear (the sound moves to the ear speaker) or taken away (back to the loudspeaker).
+  /// The clip carries on from the same place.
+  Future<void> _route(bool near) async {
+    final p = _playerOrNull;
+    if (p == null || !_playing || _rerouting) return;
+    _rerouting = true;
+    try {
+      final at = await p.getCurrentPosition() ?? _pos;
+      await p.pause();
+      await p.setAudioContext(speechContext(earpiece: near));
+      await p.seek(at);
+      await p.resume();
+    } catch (_) {
+      // If the phone refuses, the clip just keeps its current speaker.
+    } finally {
+      _rerouting = false;
     }
   }
 
@@ -105,6 +132,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   void dispose() {
     if (_active == this) _active = null;
     _prox.release(this);
+    _nearSub?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -160,6 +188,8 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       backend.markListened(widget.message.id);
     }
     try {
+      // Each play starts on the loudspeaker; the ear speaker takes over once the phone is held to the ear.
+      if (!kIsWeb) await _player.setAudioContext(speechContext(earpiece: _prox.isNear));
       await _player.setPlaybackRate(_rates[_rate]);
       await _player.resume();
     } catch (_) {

@@ -36,6 +36,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Timer? _tick;
   StreamSubscription<bool>? _remoteSub;
   StreamSubscription<String>? _dropSub;
+  StreamSubscription<bool>? _nearSub;
   late final CallEngine _engine = ref.read(callEngineProvider);
   late final FinderBackend _backend = ref.read(backendProvider);
   late final ProximityScreen _prox = ref.read(proximityScreenProvider);
@@ -69,6 +70,11 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _engine;
     _backend;
     _prox; // read now: `ref` cannot be used for the first time inside dispose
+    // Phone against the ear: the sound is forced to the ear speaker (never the loudspeaker); taken away: back to the Speaker button.
+    _nearSub = _prox.nearChanges.listen((near) {
+      if (_closing || (_phase != _Phase.connecting && _phase != _Phase.live)) return;
+      unawaited(_engine.setSpeaker(near ? false : _speaker));
+    });
     unawaited(_incoming ? _initIncoming() : _initOutgoing());
   }
 
@@ -130,6 +136,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
         if (up && _phase != _Phase.live) {
           setState(() => _phase = _Phase.live);
           _syncProximity();
+          unawaited(_engine.setSpeaker(_speaker)); // the call just connected: make sure the sound is where the button says
           _tick ??= Timer.periodic(const Duration(seconds: 1), (_) => setState(() => _secs++));
         } else if (!up && _phase == _Phase.live) {
           unawaited(_hangUp('Call ended'));
@@ -221,6 +228,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _tick?.cancel();
     _remoteSub?.cancel();
     _dropSub?.cancel();
+    _nearSub?.cancel();
     _prox.release(this);
     if (!_closing) {
       _closing = true;
