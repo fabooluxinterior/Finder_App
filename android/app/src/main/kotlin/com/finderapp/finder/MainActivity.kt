@@ -95,14 +95,27 @@ class MainActivity : FlutterActivity() {
         am.isSpeakerphoneOn = !earpiece
     }
 
-    /** True when the sound was moved. Voice-call volume is lifted to a comfortable level and given back by [resetAudioRoute]. */
+    private var appliedVoiceVolume: Int? = null
+
+    private fun scaled(from: Int, fromMax: Int, toMax: Int): Int =
+        if (fromMax <= 0 || from <= 0) 0 else maxOf(1, Math.round(from.toFloat() / fromMax * toMax))
+
+    /**
+     * True when the sound was moved. Voice notes play on the voice stream, so on the first call its volume is set to match
+     * the phone's normal (media) volume: a quiet phone stays quiet, a loud one stays loud. The volume buttons then change it
+     * while playing, and [resetAudioRoute] hands that change back to the media volume and restores the voice-call volume.
+     */
     private fun setEarpiece(on: Boolean): Boolean {
         val am = audioManager()
-        if (savedVoiceVolume == null) savedVoiceVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
-        val max = am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL)
-        val floor = (max * 0.7).toInt()
-        if (am.getStreamVolume(AudioManager.STREAM_VOICE_CALL) < floor) {
-            try { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, floor, 0) } catch (_: Exception) {}
+        if (savedVoiceVolume == null) {
+            savedVoiceVolume = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+            val target = scaled(
+                am.getStreamVolume(AudioManager.STREAM_MUSIC),
+                am.getStreamMaxVolume(AudioManager.STREAM_MUSIC),
+                am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL),
+            )
+            try { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, target, 0) } catch (_: Exception) {}
+            appliedVoiceVolume = target
         }
         if (on && (headphonesConnected(am) || !hasEarpiece(am))) return false
         if (am.mode != AudioManager.MODE_IN_COMMUNICATION) am.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -116,10 +129,20 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 31) am.clearCommunicationDevice()
         am.isSpeakerphoneOn = false
         am.mode = AudioManager.MODE_NORMAL
+        val applied = appliedVoiceVolume
+        if (applied != null) {
+            val now = am.getStreamVolume(AudioManager.STREAM_VOICE_CALL)
+            if (now != applied) {
+                // The volume buttons were used while it played: the normal volume follows.
+                val media = scaled(now, am.getStreamMaxVolume(AudioManager.STREAM_VOICE_CALL), am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+                try { am.setStreamVolume(AudioManager.STREAM_MUSIC, media, 0) } catch (_: Exception) {}
+            }
+        }
         savedVoiceVolume?.let {
             try { am.setStreamVolume(AudioManager.STREAM_VOICE_CALL, it, 0) } catch (_: Exception) {}
         }
         savedVoiceVolume = null
+        appliedVoiceVolume = null
     }
 
     @Suppress("DEPRECATION")
