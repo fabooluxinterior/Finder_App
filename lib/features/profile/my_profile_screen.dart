@@ -12,6 +12,7 @@ import '../../core/feedback.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
+import 'appearance_sheet.dart';
 import 'premium_card.dart';
 import '../../models/security.dart';
 import '../../providers.dart';
@@ -101,12 +102,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                         children: [
                           Text(
                             premium ? 'Fast-Track is active' : 'Fast-Track',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              height: 22 / 16,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFFF3D9A6),
-                            ),
+                            style: TextStyle(fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w600, color: c.goldTitle),
                           ),
                           const SizedBox(height: 2),
                           Text(
@@ -115,7 +111,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                                 : inTrial
                                 ? 'Included in your free trial. Keep it afterwards for ₹79/month; nothing is charged automatically.'
                                 : 'See who requested you, accept, and chat. ₹79/month.',
-                            style: const TextStyle(fontSize: 14, height: 20 / 14, color: Color(0xFFCDB68C)),
+                            style: TextStyle(fontSize: 14, height: 20 / 14, color: c.goldBody),
                           ),
                         ],
                       ),
@@ -175,6 +171,12 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                       if (v) Fx.instance.request();
                     },
                   ),
+                ),
+                _Row(
+                  icon: Icons.brightness_6_outlined,
+                  title: 'Appearance',
+                  subtitle: themeModeLabel(ref.watch(themeModeProvider)),
+                  onTap: () => showAppearanceSheet(context),
                 ),
                 _Row(
                   icon: PhosphorIconsRegular.slidersHorizontal,

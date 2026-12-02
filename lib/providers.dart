@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -148,6 +149,49 @@ final privateProfileProvider = FutureProvider.family<PrivateProfile, String>((re
   ref.watch(socialTickProvider);
   return ref.watch(backendProvider).privateProfileOf(userId);
 });
+
+/// How the app picks its look: always light, always dark, or follow the phone. Stored on this phone (SharedPreferences),
+/// so it survives restarts and sign-out. Until someone chooses, the app keeps its original dark look.
+const _themeModeKey = 'theme_mode';
+
+ThemeMode parseThemeMode(String? raw) => switch (raw) {
+  'light' => ThemeMode.light,
+  'system' => ThemeMode.system,
+  _ => ThemeMode.dark,
+};
+
+String themeModeName(ThemeMode m) => switch (m) {
+  ThemeMode.light => 'light',
+  ThemeMode.system => 'system',
+  ThemeMode.dark => 'dark',
+};
+
+/// Read once at start-up (before the first frame) so the app never flashes the wrong look.
+Future<ThemeMode> loadThemeMode() async {
+  try {
+    return parseThemeMode((await SharedPreferences.getInstance()).getString(_themeModeKey));
+  } catch (_) {
+    return ThemeMode.dark;
+  }
+}
+
+final initialThemeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.dark);
+
+class ThemeModeNotifier extends Notifier<ThemeMode> {
+  @override
+  ThemeMode build() => ref.watch(initialThemeModeProvider);
+
+  Future<void> set(ThemeMode mode) async {
+    state = mode;
+    try {
+      await (await SharedPreferences.getInstance()).setString(_themeModeKey, themeModeName(mode));
+    } catch (_) {
+      // Storage unavailable: the choice still applies until the app closes.
+    }
+  }
+}
+
+final themeModeProvider = NotifierProvider<ThemeModeNotifier, ThemeMode>(ThemeModeNotifier.new);
 
 /// What the other person is doing in this chat (clears itself if the signal stops).
 final peerStateProvider = StreamProvider.autoDispose.family<PeerState, String>(

@@ -12,7 +12,7 @@ import '../../models/profile.dart';
 import '../../models/scheduled_message.dart';
 import '../../providers.dart';
 import '../paywall/paywall_sheet.dart';
-import 'chat_screen.dart' show readTickBlue;
+import 'chat_screen.dart' show readTickColor;
 import 'schedule_picker.dart';
 
 /// Messages waiting to be sent in this chat, plus the ones the server already sent and any that failed.
@@ -163,7 +163,7 @@ class _ScheduledMessagesScreenState extends ConsumerState<ScheduledMessagesScree
               final (label, color) = switch (m.status) {
                 ScheduledStatus.scheduled => ('Scheduled', c.accent),
                 ScheduledStatus.sent => switch (sentMsg?.receipt) {
-                  ReceiptStatus.read => ('Read', readTickBlue),
+                  ReceiptStatus.read => ('Read', readTickColor(c)),
                   ReceiptStatus.delivered => ('Delivered', c.ok),
                   _ => ('Sent', c.ok),
                 },

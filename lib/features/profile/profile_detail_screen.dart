@@ -212,7 +212,7 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                       height: 44 / 40,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: -1.2,
-                                      color: c.ink,
+                                      color: FinderColors.dark.ink,
                                     ),
                                   ),
                                   if (profile.isVerified) const VerifiedBadge(size: 26),
@@ -225,13 +225,13 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                   VIcon(
                                     'M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12zm0-9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
                                     size: 17,
-                                    color: c.muted,
+                                    color: FinderColors.dark.muted,
                                     fill: true,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     profile.city,
-                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
+                                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: FinderColors.dark.ink),
                                   ),
                                   if (connected) ...[
                                     const SizedBox(width: 16),
@@ -243,7 +243,7 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                     const SizedBox(width: 6),
                                     Text(
                                       'Connected',
-                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
+                                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: FinderColors.dark.ink),
                                     ),
                                   ],
                                 ],
@@ -285,7 +285,7 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w500,
-                                    color: common.contains(i) ? const Color(0xFFFF8A73) : c.ink,
+                                    color: common.contains(i) ? c.accentText : c.ink,
                                   ),
                                 ),
                               ),
@@ -469,7 +469,7 @@ class _Section extends StatelessWidget {
                 if (trailing != null)
                   Text(
                     trailing!,
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFFF7A62)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.accentText),
                   ),
               ],
             ),

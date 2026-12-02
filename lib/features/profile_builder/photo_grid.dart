@@ -250,7 +250,7 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
                 _SheetAction(
                   icon: VIcons.close,
                   label: 'Remove photo',
-                  color: const Color(0xFFFF6B5A),
+                  color: context.fc.isDark ? const Color(0xFFFF6B5A) : const Color(0xFFD7263D),
                   onTap: () => Navigator.pop(context, 'remove'),
                 ),
               if (count <= photosMin)

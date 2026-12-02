@@ -294,7 +294,7 @@ class _RequestTileState extends ConsumerState<_RequestTile> {
                                   TextSpan(text: p.firstName),
                                   TextSpan(
                                     text: ' ${p.age}',
-                                    style: const TextStyle(fontWeight: FontWeight.w400, color: Color(0xFFC9C9CF)),
+                                    style: TextStyle(fontWeight: FontWeight.w400, color: c.softText),
                                   ),
                                 ],
                               ),

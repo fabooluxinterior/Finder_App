@@ -1,6 +1,7 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/brand.dart';
@@ -14,18 +15,33 @@ import 'features/onboarding/onboarding_flow.dart';
 import 'features/security/mfa_screens.dart';
 import 'providers.dart';
 
-class FinderApp extends StatelessWidget {
+class FinderApp extends ConsumerWidget {
   const FinderApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final mode = ref.watch(themeModeProvider);
     return MaterialApp(
       title: 'Vouby',
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.dark),
+      theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
-      themeMode: ThemeMode.dark,
+      themeMode: mode,
       scrollBehavior: const _SmoothScroll(),
+      // Status-bar and navigation-bar icons follow the look that is on screen (dark icons on light, light icons on dark).
+      builder: (context, child) {
+        final light = Theme.of(context).brightness == Brightness.light;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: Colors.transparent,
+            statusBarIconBrightness: light ? Brightness.dark : Brightness.light,
+            statusBarBrightness: light ? Brightness.light : Brightness.dark,
+            systemNavigationBarIconBrightness: light ? Brightness.dark : Brightness.light,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const _Intro(child: _AuthGate()),
     );
   }

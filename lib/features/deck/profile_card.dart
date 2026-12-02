@@ -99,113 +99,117 @@ class _ProfileCardState extends State<ProfileCard> {
         borderRadius: BorderRadius.circular(40),
         border: Border.all(color: c.hair),
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(34),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            RepaintBoundary(
-              child: AnimatedSwitcher(
-                duration: Motion.of(context, const Duration(milliseconds: 160)),
-                layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-                child: switch (page) {
-                  PhotoPage(:final url) when _page == 0 => Hero(
-                    key: const ValueKey('p0'),
-                    tag: ProfileCard.heroTag(profile.id),
-                    child: ProfilePhoto(url: url, name: profile.fullName),
-                  ),
-                  PhotoPage(:final url) => ProfilePhoto(key: ValueKey('p$_page'), url: url, name: profile.fullName),
-                  PromptPage(:final prompt) => _PromptFace(
-                    key: ValueKey('q$_page'),
-                    prompt: prompt,
-                    onReply: interactive && widget.onReply != null ? () => widget.onReply!(prompt) : null,
-                  ),
-                },
-              ),
-            ),
-            // Night fade carrying the text (static: cached as one layer).
-            if (page is PhotoPage)
-              const IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.4, 0.62, 1],
-                      colors: [Color(0x000B0B0C), Color(0xB80B0B0C), Color(0xFF0B0B0C)],
+      // The photo card is dark in both looks (white text on a dark fade over the photo).
+      child: Theme(
+        data: immersiveTheme,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(34),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              RepaintBoundary(
+                child: AnimatedSwitcher(
+                  duration: Motion.of(context, const Duration(milliseconds: 160)),
+                  layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                  child: switch (page) {
+                    PhotoPage(:final url) when _page == 0 => Hero(
+                      key: const ValueKey('p0'),
+                      tag: ProfileCard.heroTag(profile.id),
+                      child: ProfilePhoto(url: url, name: profile.fullName),
                     ),
-                  ),
+                    PhotoPage(:final url) => ProfilePhoto(key: ValueKey('p$_page'), url: url, name: profile.fullName),
+                    PromptPage(:final prompt) => _PromptFace(
+                      key: ValueKey('q$_page'),
+                      prompt: prompt,
+                      onReply: interactive && widget.onReply != null ? () => widget.onReply!(prompt) : null,
+                    ),
+                  },
                 ),
               ),
-            if (interactive)
-              Positioned.fill(
-                bottom: 260,
-                child: Semantics(
-                  button: true,
-                  label: 'Open ${profile.firstName}’s profile',
-                  child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap),
-                ),
-              ),
-            if (_pages.length > 1)
-              Positioned(
-                top: 12,
-                left: 16,
-                right: 16,
-                child: ExcludeSemantics(
-                  child: Row(
-                    children: [
-                      for (var i = 0; i < _pages.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 4),
-                        Expanded(
-                          child: Container(
-                            height: 3,
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: i == _page ? 1 : 0.35),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            if (interactive) ...[
-              // Swipe intent: a transparent ring with an icon, no text.
-              Align(
-                alignment: const Alignment(0, -0.3),
-                child: IgnorePointer(
-                  child: Opacity(
-                    opacity: progress,
-                    child: Transform.scale(
-                      scale: 0.85 + 0.15 * progress,
-                      child: SwipeIntentIcon(
-                        icon: requesting ? VIcons.plus : VIcons.close,
-                        color: requesting ? c.accent : Colors.white,
+              // Night fade carrying the text (static: cached as one layer).
+              if (page is PhotoPage)
+                const IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.4, 0.62, 1],
+                        colors: [Color(0x000B0B0C), Color(0xB80B0B0C), Color(0xFF0B0B0C)],
                       ),
                     ),
                   ),
                 ),
-              ),
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 20,
-                child: RepaintBoundary(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: widget.onTap,
-                    child: _Details(
-                      profile: profile,
-                      compact: page is PromptPage,
-                      onPass: widget.onPass,
-                      onRequest: widget.onRequest,
+              if (interactive)
+                Positioned.fill(
+                  bottom: 260,
+                  child: Semantics(
+                    button: true,
+                    label: 'Open ${profile.firstName}’s profile',
+                    child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: widget.onTap),
+                  ),
+                ),
+              if (_pages.length > 1)
+                Positioned(
+                  top: 12,
+                  left: 16,
+                  right: 16,
+                  child: ExcludeSemantics(
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < _pages.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 4),
+                          Expanded(
+                            child: Container(
+                              height: 3,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: i == _page ? 1 : 0.35),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
-              ),
+              if (interactive) ...[
+                // Swipe intent: a transparent ring with an icon, no text.
+                Align(
+                  alignment: const Alignment(0, -0.3),
+                  child: IgnorePointer(
+                    child: Opacity(
+                      opacity: progress,
+                      child: Transform.scale(
+                        scale: 0.85 + 0.15 * progress,
+                        child: SwipeIntentIcon(
+                          icon: requesting ? VIcons.plus : VIcons.close,
+                          color: requesting ? c.accent : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 20,
+                  right: 20,
+                  bottom: 20,
+                  child: RepaintBoundary(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: widget.onTap,
+                      child: _Details(
+                        profile: profile,
+                        compact: page is PromptPage,
+                        onPass: widget.onPass,
+                        onRequest: widget.onRequest,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

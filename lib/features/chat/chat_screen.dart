@@ -156,7 +156,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             leading: Icon(
               at != null ? PhosphorIconsBold.checks : Icons.schedule,
               size: 20,
-              color: at != null && blue ? readTickBlue : c.ink2,
+              color: at != null && blue ? readTickColor(c) : c.ink2,
             ),
             title: Text(label),
             trailing: Text(at == null ? pending : f.format(at), style: TextStyle(color: at == null ? c.muted : c.ink)),
@@ -1526,6 +1526,9 @@ class _Composer extends StatelessWidget {
 /// Blue for "read".
 const readTickBlue = Color(0xFF4FC3F7);
 
+/// The blue of the two "read" ticks: the light blue on dark bubbles, a deeper blue on the light look so it stays visible.
+Color readTickColor(FinderColors c) => c.isDark ? readTickBlue : const Color(0xFF1E88C7);
+
 const _pict =
     r'[\u{1F000}-\u{1FAFF}\u{2190}-\u{21FF}\u{2300}-\u{23FF}\u{2600}-\u{27BF}\u{2900}-\u{297F}\u{2B00}-\u{2BFF}\u{00A9}\u{00AE}\u{203C}\u{2049}\u{2122}\u{2139}\u{3030}\u{303D}\u{3297}\u{3299}]';
 final _emojiRun = RegExp(
@@ -1618,7 +1621,7 @@ class _Bubble extends StatelessWidget {
           Icon(
             message.receipt == ReceiptStatus.sent ? PhosphorIconsBold.check : PhosphorIconsBold.checks,
             size: 14,
-            color: message.receipt == ReceiptStatus.read ? readTickBlue : mc,
+            color: message.receipt == ReceiptStatus.read ? readTickColor(context.fc) : mc,
           ),
         ],
       ],
@@ -1786,7 +1789,7 @@ class _Bubble extends StatelessWidget {
                     Icon(
                       message.receipt == ReceiptStatus.sent ? PhosphorIconsBold.check : PhosphorIconsBold.checks,
                       size: 14,
-                      color: message.receipt == ReceiptStatus.read ? readTickBlue : meta,
+                      color: message.receipt == ReceiptStatus.read ? readTickColor(context.fc) : meta,
                     ),
                   ],
                 ],

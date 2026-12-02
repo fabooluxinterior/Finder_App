@@ -27,7 +27,7 @@ class FinderColors extends ThemeExtension<FinderColors> {
     surface: Color(0xFFFFFFFF),
     ink: Color(0xFF111113),
     ink2: Color(0xFF4B4B52),
-    muted: Color(0xFF8E8E96),
+    muted: Color(0xFF6C6C75), // darkened from 8E8E96 so secondary text and placeholders are readable on light surfaces
     hair: Color(0x14111113),
     accent: Color(0xFFFF4A2B),
     accentSoft: Color(0xFFFFEDE8),
@@ -52,15 +52,28 @@ class FinderColors extends ThemeExtension<FinderColors> {
     ok: Color(0xFF22C79A),
   );
 
+  /// True for the dark look (decided by the page colour, so it works for any palette).
+  bool get isDark => paper.computeLuminance() < 0.5;
+
   /// Dividers between rows and above the tab bar (quieter than [hair]).
-  Color get line => const Color(0xFF1C1C1F);
+  Color get line => isDark ? const Color(0xFF1C1C1F) : const Color(0xFFE6E6E2);
 
   /// Your own chat bubbles: a neutral grey with high-contrast text (readable, and not the orange used for actions).
   Color get sentBubble => paper.computeLuminance() < 0.5 ? const Color(0xFF3A3A40) : const Color(0xFFE3E3E7);
   Color get onSent => paper.computeLuminance() < 0.5 ? Colors.white : const Color(0xFF111113);
 
   /// Secondary copy on surfaces.
-  Color get ink3 => const Color(0xFFA1A1AA);
+  Color get ink3 => isDark ? const Color(0xFFA1A1AA) : const Color(0xFF5F5F68);
+
+  /// Copy that sits next to the gold Fast-Track elements (dark: the original soft gold; light: a deeper gold that can be read).
+  Color get goldTitle => isDark ? const Color(0xFFF3D9A6) : const Color(0xFF6E5121);
+  Color get goldBody => isDark ? const Color(0xFFCDB68C) : const Color(0xFF7A5F2E);
+
+  /// Light grey body text used on dark fades (dark) / the normal secondary ink (light).
+  Color get softText => isDark ? const Color(0xFFC9C9CF) : ink2;
+
+  /// Small orange text: the lighter orange on dark surfaces, a deeper orange on light ones (readable at small sizes).
+  Color get accentText => isDark ? const Color(0xFFFF8A73) : const Color(0xFFC93517);
 
   @override
   FinderColors copyWith() => this;
@@ -84,6 +97,9 @@ class FinderColors extends ThemeExtension<FinderColors> {
     );
   }
 }
+
+/// The dark look, used for full-screen photo and call screens that are dark in both modes (camera, calls, photo overlays).
+final ThemeData immersiveTheme = buildTheme(Brightness.dark);
 
 extension FinderThemeX on BuildContext {
   FinderColors get fc => Theme.of(this).extension<FinderColors>()!;

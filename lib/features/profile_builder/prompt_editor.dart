@@ -220,7 +220,7 @@ class _PromptCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       'Remove phone numbers, handles or links.',
-                      style: const TextStyle(fontSize: 12.5, color: Color(0xFFFF6B5A)),
+                      style: TextStyle(fontSize: 12.5, color: c.isDark ? const Color(0xFFFF6B5A) : const Color(0xFFD7263D)),
                     ),
                   )
                 else
@@ -247,7 +247,7 @@ class _PromptCard extends StatelessWidget {
                         Icon(PhosphorIconsFill.lightbulb, size: 16, color: c.gold),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: Text(def.tip, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Color(0xFFE9D3A8))),
+                          child: Text(def.tip, style: TextStyle(fontSize: 13.5, height: 1.4, color: c.goldTitle)),
                         ),
                       ],
                     ),

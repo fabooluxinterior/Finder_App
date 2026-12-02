@@ -25,6 +25,7 @@ Future<void> main() async {
     const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
   );
   await Fx.instance.init();
+  final savedTheme = await loadThemeMode();
 
   if (AppConfig.isDemo) {
     final demo = DemoBackend(persist: true);
@@ -32,6 +33,7 @@ Future<void> main() async {
     runApp(
       ProviderScope(
         overrides: [
+          initialThemeModeProvider.overrideWithValue(savedTheme),
           backendProvider.overrideWithValue(demo),
           purchasesProvider.overrideWithValue(DemoPurchases(demo)),
           secureKvProvider.overrideWithValue(PlatformSecureKv()),
@@ -67,6 +69,7 @@ Future<void> main() async {
   runApp(
     ProviderScope(
       overrides: [
+        initialThemeModeProvider.overrideWithValue(savedTheme),
         backendProvider.overrideWithValue(backend),
         secureKvProvider.overrideWithValue(kv),
         pushServiceProvider.overrideWithValue(push),
