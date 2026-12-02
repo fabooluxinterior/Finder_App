@@ -1868,15 +1868,27 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                 );
                 if (widget.mine || _revealed) return photo;
                 final bytes = s.data!;
+                // The check runs quietly: the photo simply looks like it is still loading for a moment, then appears
+                // normally. Only a photo that looks like nudity gets the blurred cover. If the check cannot finish in a few
+                // seconds (for example the model is still downloading) the photo is shown as usual.
                 return FutureBuilder<SensitiveVerdict>(
-                  future: _verdict ??= ref.read(sensitiveScannerProvider).scan(bytes),
+                  future: _verdict ??= ref
+                      .read(sensitiveScannerProvider)
+                      .scan(bytes)
+                      .timeout(const Duration(seconds: 8), onTimeout: () => SensitiveVerdict.unknown),
                   builder: (context, v) {
                     final verdict = v.data;
-                    if (verdict == SensitiveVerdict.clear) return photo;
+                    if (verdict == null) {
+                      return ColoredBox(
+                        color: c.hair,
+                        child: const Center(
+                          child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                        ),
+                      );
+                    }
+                    if (verdict != SensitiveVerdict.flagged) return photo;
                     return _SensitiveCover(
                       bytes: bytes,
-                      checking: verdict == null,
-                      flagged: verdict == SensitiveVerdict.flagged,
                       onView: () => setState(() => _revealed = true),
                       onReport: widget.onReport,
                     );
@@ -2462,22 +2474,14 @@ class _OnceTileState extends ConsumerState<_OnceTile> {
 /// A received photo that may contain nudity (or has not been checked yet): blurred, with a semi-transparent label,
 /// a Report button and a way to look anyway.
 class _SensitiveCover extends StatelessWidget {
-  const _SensitiveCover({
-    required this.bytes,
-    required this.checking,
-    required this.flagged,
-    required this.onView,
-    this.onReport,
-  });
+  const _SensitiveCover({required this.bytes, required this.onView, this.onReport});
   final Uint8List bytes;
-  final bool checking;
-  final bool flagged;
   final VoidCallback onView;
   final VoidCallback? onReport;
 
   @override
   Widget build(BuildContext context) {
-    final label = checking ? 'Checking photo…' : (flagged ? 'Nudity included' : 'Sensitive photo');
+    const label = 'Nudity included';
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -2499,7 +2503,7 @@ class _SensitiveCover extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white.withValues(alpha: 0.82)),
                 ),
-                if (!checking) ...[
+                ...[
                   const SizedBox(height: 10),
                   Wrap(
                     alignment: WrapAlignment.center,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -55,6 +56,13 @@ Future<(DemoBackend, List<Connection>)> _world() async {
   final reqs = (await b.incomingRequests()).requests;
   if (reqs.isNotEmpty) await b.respondToRequest(reqs.first.id, accept: true);
   return (b, await b.connections());
+}
+
+class _SlowScanner implements SensitiveScanner {
+  _SlowScanner(this.result);
+  final Future<SensitiveVerdict> result;
+  @override
+  Future<SensitiveVerdict> scan(Uint8List photo) => result;
 }
 
 class _FakeScanner implements SensitiveScanner {
@@ -523,7 +531,7 @@ void main() {
   });
 
   for (final v in [SensitiveVerdict.flagged, SensitiveVerdict.unknown, SensitiveVerdict.clear]) {
-    testWidgets('Chat: a received photo is ${v.name}', (t) async {
+    testWidgets('Chat: a received photo the check says is ${v.name}', (t) async {
       await t.binding.setSurfaceSize(const Size(400, 900));
       addTearDown(() => t.binding.setSurfaceSize(null));
       final (b, all) = (await t.runAsync(_world))!;
@@ -533,18 +541,48 @@ void main() {
       await t.pumpWidget(_app(b, ChatScreen(peer: peer), verdict: v));
       await _settle(t, 800);
       await t.pump(const Duration(milliseconds: 300));
-      if (v == SensitiveVerdict.clear) {
-        expect(find.text('Nudity included'), findsNothing);
+      expect(find.text('Checking photo…'), findsNothing, reason: 'the check is never announced');
+      expect(find.text('Sensitive photo'), findsNothing);
+      if (v != SensitiveVerdict.flagged) {
+        expect(find.text('Nudity included'), findsNothing, reason: 'a normal or unchecked photo is shown as usual');
         expect(find.text('Report'), findsNothing);
         return;
       }
-      expect(find.text(v == SensitiveVerdict.flagged ? 'Nudity included' : 'Sensitive photo'), findsOneWidget);
+      expect(find.text('Nudity included'), findsOneWidget);
       expect(find.text('Report'), findsOneWidget);
       await t.tap(find.text('View'));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Report'), findsNothing, reason: 'after View the photo is shown plainly');
     });
   }
+
+  testWidgets('Chat: while the quiet check runs the photo looks like it is loading, never like a warning', (t) async {
+    await t.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final (b, all) = (await t.runAsync(_world))!;
+    final peer = all.firstWhere((c) => c.hasChat).profile;
+    final png = (await t.runAsync(_pngBytes))!;
+    b.simulatePeerPhoto(peer.id, png);
+    final never = Completer<SensitiveVerdict>();
+    await t.pumpWidget(
+      ProviderScope(
+        overrides: [
+          backendProvider.overrideWithValue(b),
+          purchasesProvider.overrideWithValue(DemoPurchases(b)),
+          sensitiveScannerProvider.overrideWithValue(_SlowScanner(never.future)),
+        ],
+        child: MaterialApp(
+          theme: buildTheme(Brightness.dark),
+          home: ChatScreen(peer: peer),
+        ),
+      ),
+    );
+    await _settle(t, 800);
+    expect(find.text('Checking photo…'), findsNothing);
+    expect(find.text('Nudity included'), findsNothing);
+    await t.pump(const Duration(seconds: 9)); // the check gives up after a few seconds and the photo appears
+    expect(find.text('Nudity included'), findsNothing);
+  });
 
   testWidgets('You: the Premium member card shows for a gifted member and goes away when it is taken back', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 1200));
