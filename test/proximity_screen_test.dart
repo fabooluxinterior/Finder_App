@@ -252,9 +252,11 @@ void main() {
     bubble.onPlayerState(PlayerState.playing);
     expect(prox.isOn, isTrue);
     bubble.onPlayerState(PlayerState.paused);
+    await t.pump(const Duration(milliseconds: 50));
     expect(prox.isOn, isFalse);
     bubble.onPlayerState(PlayerState.playing);
     bubble.onPlayerState(PlayerState.completed);
+    await t.pump(const Duration(seconds: 3)); // an ended note lets go after a moment (the next one may take over)
     expect(prox.isOn, isFalse);
     bubble.onPlayerState(PlayerState.playing);
     expect(prox.isOn, isTrue);
@@ -301,7 +303,7 @@ void main() {
       expect(find.text('Couldn’t play. Tap to retry'), findsNothing);
       expect(route.resets, 0, reason: 'nothing is reset while it plays');
       bubble.onPlayerState(PlayerState.paused);
-      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
       expect(route.resets, 1, reason: 'paused: the phone’s audio settings are given back');
       await t.pumpWidget(const SizedBox());
     });
@@ -321,6 +323,80 @@ void main() {
       await t.pumpWidget(const SizedBox());
     });
   });
+
+  group('voice notes play one after another', () {
+    ChatMessage voice(String id, String from) => ChatMessage(
+      id: id,
+      senderId: from,
+      receiverId: from == 'p' ? 'me' : 'p',
+      createdAt: DateTime(2026, 12, 1, 10),
+      content: null,
+      isRead: false,
+      voice: VoiceRef(path: id, key: Uint8List(32), nonce: Uint8List(12), sha256: Uint8List(32), millis: 5000),
+    );
+
+    Future<_Chain> pumpTwo(WidgetTester t, List<ChatMessage> msgs, List<Object> flow) async {
+      final chain = _Chain(flow);
+      VoiceBubble.chain = chain;
+      VoiceBubble.onChainStart = chain.started.add;
+      addTearDown(() {
+        VoiceBubble.chain = null;
+        VoiceBubble.onChainStart = null;
+      });
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            proximityScreenProvider.overrideWithValue(FakeProximity()),
+            audioRouteProvider.overrideWithValue(_Route()),
+            backendProvider.overrideWithValue(_MeBackend()),
+          ],
+          child: MaterialApp(
+            theme: buildTheme(Brightness.dark),
+            home: Scaffold(
+              body: Column(
+                children: [
+                  for (final m in msgs)
+                    if (m.isVoice) VoiceBubble(key: ValueKey(m.id), message: m, color: Colors.white),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      return chain;
+    }
+
+    testWidgets('a received note hands over to the voice note right below it, and nothing else', (t) async {
+      final a = voice('a', 'p'), b = voice('b', 'p');
+      final chain = await pumpTwo(t, [a, b], [a, b]);
+      final first = t.state(find.byType(VoiceBubble).first) as dynamic;
+      await first.continueChain();
+      expect(chain.started, ['b']);
+    });
+
+    testWidgets('a text message (or a call) below ends autoplay', (t) async {
+      final a = voice('a', 'p'), b = voice('b', 'p');
+      final text = ChatMessage(
+        id: 't',
+        senderId: 'p',
+        receiverId: 'me',
+        createdAt: DateTime(2026, 12, 1, 10),
+        content: 'hi',
+        isRead: false,
+      );
+      final chain = await pumpTwo(t, [a, b], [a, text, b]);
+      final first = t.state(find.byType(VoiceBubble).first) as dynamic;
+      await first.continueChain();
+      expect(chain.started, isEmpty);
+    });
+
+    testWidgets('my own voice notes never autoplay, and never chain into mine', (t) async {
+      final mine = voice('m', 'me'), other = voice('o', 'p');
+      final chain = await pumpTwo(t, [mine, other], [mine, other]);
+      await (t.state(find.byType(VoiceBubble).first) as dynamic).continueChain();
+      expect(chain.started, isEmpty);
+    });
+  });
 }
 
 class _Route extends AudioRoute {
@@ -334,4 +410,26 @@ class _Route extends AudioRoute {
 
   @override
   Future<void> reset() async => resets++;
+}
+
+class _Chain implements VoiceChain {
+  _Chain(this.flow);
+  final List<Object> flow;
+  final revealed = <String>[];
+  final started = <String>[];
+  @override
+  ChatMessage? after(ChatMessage m) {
+    final i = flow.indexWhere((e) => e is ChatMessage && e.id == m.id);
+    if (i < 0 || i + 1 >= flow.length) return null;
+    final n = flow[i + 1];
+    return n is ChatMessage ? n : null;
+  }
+
+  @override
+  Future<void> reveal(String id) async => revealed.add(id);
+}
+
+class _MeBackend extends DemoBackend {
+  @override
+  String? get currentUserId => 'me';
 }

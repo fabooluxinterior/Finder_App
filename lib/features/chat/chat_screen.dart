@@ -64,6 +64,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   Timer? _highlightTimer;
   final _keys = <String, GlobalKey>{};
   List<ChatMessage> _shown = const [];
+  List<Object> _flow = const []; // messages and calls as drawn, oldest first
 
   static String _previewOf(ChatMessage m) {
     if (m.deleted) return 'Message deleted';
@@ -94,7 +95,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
   }
 
   /// Scrolls to the quoted message (loading it first if it is far away) and highlights it for about a second.
-  Future<void> _jumpTo(String id) async {
+  Future<void> _jumpTo(String id, {bool highlight = true}) async {
     final index = _shown.indexWhere((m) => m.id == id);
     if (index < 0) {
       showSnack(context, 'The original message isn’t available.', icon: Icons.info_outline);
@@ -128,7 +129,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         target = (target + (i.isEven ? 1 : -1) * perItem * (i + 1)).clamp(0.0, _scroll.position.maxScrollExtent);
       }
     }
-    if (!mounted) return;
+    if (!mounted || !highlight) return;
     _highlightTimer?.cancel();
     setState(() => _highlightId = id);
     _highlightTimer = Timer(const Duration(seconds: 1), () {
@@ -339,6 +340,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     // No alert for messages in the chat that is already open.
     WidgetsBinding.instance.addObserver(this);
     _openChat = ref.read(openChatProvider.notifier);
+    VoiceBubble.chain = _VoiceHandover(this);
     _backend = ref.read(backendProvider);
     _text.addListener(_onTextChanged);
     _scroll.addListener(_onScrolled);
@@ -504,6 +506,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   @override
   void dispose() {
+    if ((VoiceBubble.chain as _VoiceHandover?)?.chat == this) VoiceBubble.chain = null;
     WidgetsBinding.instance.removeObserver(this);
     final open = _openChat;
     final id = widget.peer.id;
@@ -1127,6 +1130,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                     data: (msgs) {
                       // Messages and finished calls in one list, oldest first.
                       final list = _timeline(msgs, calls);
+                      _flow = list;
                       return list.isEmpty
                           ? ListView(
                               padding: const EdgeInsets.all(16),
@@ -2568,5 +2572,34 @@ class _CoverButton extends StatelessWidget {
         child: Text(label, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: Colors.white, fontSize: 14)),
       ),
     );
+  }
+}
+
+/// Tells a finished voice note what is right below it in this chat, and brings it into view.
+class _VoiceHandover implements VoiceChain {
+  _VoiceHandover(this.chat);
+  final _ChatScreenState chat;
+
+  @override
+  ChatMessage? after(ChatMessage m) {
+    final i = chat._flow.indexWhere((e) => e is ChatMessage && e.id == m.id);
+    if (i < 0 || i + 1 >= chat._flow.length) return null;
+    final next = chat._flow[i + 1];
+    return next is ChatMessage ? next : null;
+  }
+
+  @override
+  Future<void> reveal(String id) async {
+    if (!chat.mounted) return;
+    final ctx = chat._keys[id]?.currentContext;
+    if (ctx == null) {
+      await chat._jumpTo(id, highlight: false);
+    } else {
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 250),
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd, // already on screen: nothing moves
+      );
+    }
   }
 }

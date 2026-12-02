@@ -26,12 +26,29 @@ class VoiceBubble extends ConsumerStatefulWidget {
   final ChatMessage message;
   final Color color;
 
+  /// Set by the open chat: lets a finished voice note hand over to the one right below it.
+  static VoiceChain? chain;
+  static final _bubbles = <String, _VoiceBubbleState>{};
+
+  /// Tests: called with the id of the note autoplay starts, instead of really playing it.
+  @visibleForTesting
+  static void Function(String id)? onChainStart;
+
   /// Voice notes already heard on this phone (this session).
   static final listened = <String>{};
   static final _reportedListen = <String>{};
 
   @override
   ConsumerState<VoiceBubble> createState() => _VoiceBubbleState();
+}
+
+/// What the open chat tells a voice note about its neighbours (see [VoiceBubble.chain]).
+abstract class VoiceChain {
+  /// The message directly below [m] in the chat, or null when there is none.
+  ChatMessage? after(ChatMessage m);
+
+  /// Makes sure that message's bubble is on screen (scrolls to it when it is far away).
+  Future<void> reveal(String id);
 }
 
 class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
@@ -48,6 +65,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   Timer? _watchdog; // a note that says "playing" but is not moving must never stay that way
   int _idleTicks = 0; // watchdog ticks (500 ms) since the position last moved
   int _stalls = 0;
+  Timer? _settle; // a finished note lets go a moment later, so the next one can take over without a flicker
 
   /// How long the position may stand still while "playing" before the note is nudged (then given up on).
   @visibleForTesting
@@ -68,6 +86,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
     super.initState();
     _prox = ref.read(proximityScreenProvider);
     _audio = ref.read(audioRouteProvider);
+    VoiceBubble._bubbles[widget.message.id] = this;
     final ms = widget.message.voice?.millis ?? 0;
     if (ms > 0) _dur = Duration(milliseconds: ms);
   }
@@ -78,6 +97,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   void onPlayerState(PlayerState s) {
     setState(() => _state = s);
     if (s == PlayerState.playing) {
+      _settle?.cancel();
       _prox.hold(this);
       _nearSub ??= _prox.nearChanges.listen((near) => unawaited(_audio.earpiece(near)));
       unawaited(_audio.earpiece(_prox.isNear));
@@ -85,13 +105,26 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       _stalls = 0;
       _watchdog ??= Timer.periodic(const Duration(milliseconds: 500), (_) => unawaited(checkStall()));
     } else {
-      _stopWatching();
-      // Another note starting is the new owner of the speaker settings: only the active (or no) note gives them back.
-      if (_active == this || _active == null) unawaited(_audio.reset());
+      _watchdog?.cancel();
+      _watchdog = null;
+      _settle?.cancel();
+      // Ended: wait a little before letting go, the next voice note may start straight away (screen stays off, same
+      // speaker). Paused or stopped: let go at once.
+      final wait = s == PlayerState.completed ? const Duration(seconds: 2) : Duration.zero;
+      _settle = Timer(wait, _letGo);
     }
   }
 
+  /// Gives the screen and the phone's audio settings back, unless a voice note is playing again by now.
+  void _letGo() {
+    if (_playing) return;
+    _stopWatching();
+    final a = _VoiceBubbleState._active;
+    if ((a == null || a == this || !a._playing)) unawaited(_audio.reset());
+  }
+
   void _stopWatching() {
+    _settle?.cancel();
     _watchdog?.cancel();
     _watchdog = null;
     _prox.release(this);
@@ -135,7 +168,35 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       _failed = true;
     });
     _stopWatching();
-    if (_active == this) unawaited(_audio.reset());
+    unawaited(_audio.reset());
+  }
+
+  /// A received voice note finished: the voice note right below it plays next. Anything else below (text, a photo, a
+  /// call, nothing) ends it, and so does the person starting something else in the meantime.
+  @visibleForTesting
+  Future<void> continueChain() => _continueChain();
+
+  Future<void> _continueChain() async {
+    final chain = VoiceBubble.chain;
+    if (chain == null || !mounted) return;
+    final me = ref.read(backendProvider).currentUserId;
+    if (widget.message.senderId == me) return;
+    final next = chain.after(widget.message);
+    if (next == null || !next.isVoice || next.deleted || next.senderId == me) return;
+    await chain.reveal(next.id);
+    for (var i = 0; i < 6 && VoiceBubble._bubbles[next.id] == null; i++) {
+      await WidgetsBinding.instance.endOfFrame;
+    }
+    final target = VoiceBubble._bubbles[next.id];
+    if (target == null || !target.mounted || target._playing || target._loading) return;
+    final a = _active;
+    if (a != null && a != this && a._playing) return; // the person already started another one
+    final hook = VoiceBubble.onChainStart;
+    if (hook != null) {
+      hook(next.id);
+      return;
+    }
+    await target._toggle();
   }
 
   AudioPlayer get _player => _playerOrNull ??= _createPlayer();
@@ -164,6 +225,7 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
           // A finished clip has released its source: the next tap loads it again from memory.
           _sourceSet = false;
           if (mounted) setState(() => _pos = Duration.zero);
+          unawaited(_continueChain());
         }),
       );
     return p;
@@ -173,6 +235,8 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   void dispose() {
     final wasActive = _active == this;
     if (wasActive) _active = null;
+    if (VoiceBubble._bubbles[widget.message.id] == this) VoiceBubble._bubbles.remove(widget.message.id);
+    _settle?.cancel();
     _watchdog?.cancel();
     _prox.release(this);
     _nearSub?.cancel();
