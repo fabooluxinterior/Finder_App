@@ -11,6 +11,7 @@ import '../../core/config.dart';
 import '../../core/feedback.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import '../../models/access.dart' show MyPremium;
 import '../../models/profile.dart';
 import 'appearance_sheet.dart';
 import 'premium_card.dart';
@@ -79,6 +80,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
             const SizedBox(height: 14),
             _ProfileCard(
               me: me,
+              premium: gift,
               onPreview: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileDetailScreen(profile: me))),
               onEdit: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileEditorScreen())),
             ),
@@ -89,7 +91,6 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
               onPlan: () => showPaywall(context),
             ),
             const SizedBox(height: 16),
-            if (gift != null) ...[PremiumMemberCard(premium: gift), const SizedBox(height: 16)],
             if (gift == null)
               Container(
                 padding: const EdgeInsets.all(16),
@@ -135,7 +136,7 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                   ],
                 ),
               ),
-            const SizedBox(height: 14),
+            if (gift == null) const SizedBox(height: 14),
             CompletionMeter(
               profile: me,
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileEditorScreen())),
@@ -366,8 +367,9 @@ class _Row extends StatelessWidget {
 
 /// Photo inside a completion ring, name, city and Edit.
 class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({required this.me, required this.onPreview, required this.onEdit});
+  const _ProfileCard({required this.me, required this.onPreview, required this.onEdit, this.premium});
   final PublicProfile me;
+  final MyPremium? premium;
   final VoidCallback onPreview;
   final VoidCallback onEdit;
 
@@ -438,6 +440,8 @@ class _ProfileCard extends StatelessWidget {
                       ),
                     ),
                     if (me.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 19)],
+                    // The chip has its own touch padding, so the visible gap stays 6 px.
+                    if (premium != null) ...[PremiumChip(premium: premium!)],
                   ],
                 ),
                 Text(

@@ -4,10 +4,58 @@ import 'package:intl/intl.dart';
 import '../../core/theme.dart';
 import '../../models/access.dart';
 
-/// The "Premium member" card shown on the person's own You screen after an admin gave them Premium.
-/// It is private: it only appears for the account owner and is never part of any public profile.
-class PremiumMemberCard extends StatelessWidget {
-  const PremiumMemberCard({super.key, required this.premium});
+/// A small gold crown beside the person's name on their own You screen (private: never on a public profile). Tapping it
+/// opens the details. Fixed size: the icon is drawn square and is never stretched, whatever the row around it does.
+class PremiumChip extends StatelessWidget {
+  const PremiumChip({super.key, required this.premium});
+  final MyPremium premium;
+
+  static const _circle = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Semantics(
+      button: true,
+      label: 'Premium member. Show details.',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => showPremiumDetails(context, premium),
+        // A wider touch area than the 22 px circle, so it is easy to hit without making the circle bigger.
+        child: SizedBox(
+          width: 34,
+          height: 26, // the same height as the name beside it: the row never grows
+          child: Center(
+            child: Container(
+              width: _circle,
+              height: _circle,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: c.goldSoft,
+                border: Border.all(color: c.gold.withValues(alpha: 0.55)),
+              ),
+              child: Center(child: CrownIcon(color: c.gold, size: 13)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The Premium details sheet: what the membership is, how long it lasts and when it ends.
+Future<void> showPremiumDetails(BuildContext context, MyPremium premium) {
+  return showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: context.fc.surface,
+    showDragHandle: false,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(26))),
+    builder: (_) => _PremiumSheet(premium: premium),
+  );
+}
+
+class _PremiumSheet extends StatelessWidget {
+  const _PremiumSheet({required this.premium});
   final MyPremium premium;
 
   @override
@@ -15,48 +63,63 @@ class PremiumMemberCard extends StatelessWidget {
     final c = context.fc;
     final t = Theme.of(context).textTheme;
     final ends = premium.expiresAt;
-    return Semantics(
-      container: true,
-      label: 'Premium member. Fast-Track access included. Membership ${premium.durationLabel}.',
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: c.gold.withValues(alpha: 0.45)),
-          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [c.goldSoft, c.surface]),
-        ),
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(99)),
+              ),
+            ),
+            const SizedBox(height: 20),
             Row(
               children: [
                 Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(14)),
-                  child: Center(child: CrownIcon(color: c.paper, size: 24)),
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(15)),
+                  child: Center(child: CrownIcon(color: c.paper, size: 26)),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      Text('Premium member', style: t.titleLarge),
+                      const SizedBox(height: 2),
                       Text(
-                        'PREMIUM MEMBER',
-                        style: t.labelLarge?.copyWith(color: c.gold, letterSpacing: 1.6, fontWeight: FontWeight.w700),
+                        'FastTrack access included',
+                        style: TextStyle(color: c.muted, fontSize: 14, height: 20 / 14),
                       ),
-                      Text('FastTrack access included', style: t.titleMedium),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             _Line(label: 'Membership', value: premium.durationLabel),
             const _Line(label: 'Status', value: 'Active', good: true),
-            if (!premium.lifetime && ends != null) _Line(label: 'Expires', value: DateFormat('d MMM yyyy').format(ends)),
-            if (premium.lifetime) const _Line(label: 'Expires', value: 'Never'),
+            _Line(label: 'Expires', value: premium.lifetime || ends == null ? 'Never' : DateFormat('d MMM yyyy').format(ends)),
+            const SizedBox(height: 14),
+            Text(
+              'Only you can see this. It never appears on your public profile.',
+              style: TextStyle(color: c.muted, fontSize: 12.5, height: 18 / 12.5),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: c.ink, foregroundColor: c.paper, shape: const StadiumBorder()),
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Done', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              ),
+            ),
           ],
         ),
       ),
@@ -72,19 +135,23 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 13),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: c.hair)),
+      ),
       child: Row(
         children: [
-          SizedBox(
-            width: 104,
-            child: Text(label, style: TextStyle(color: c.muted, fontSize: 14)),
-          ),
           Expanded(
             child: Text(
-              value,
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: good ? c.ok : c.ink),
+              label,
+              style: TextStyle(color: c.muted, fontSize: 15, height: 20 / 15),
             ),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            value,
+            style: TextStyle(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: good ? c.ok : c.ink),
           ),
         ],
       ),

@@ -17,6 +17,7 @@ import 'package:finder_app/models/support.dart';
 import 'package:finder_app/features/profile/blocked_users_screen.dart';
 import 'package:finder_app/features/profile/follow_lists_screen.dart';
 import 'package:finder_app/features/profile/my_profile_screen.dart';
+import 'package:finder_app/features/profile/premium_card.dart';
 import 'package:finder_app/features/suggestions/suggestion_carousel.dart';
 import 'package:finder_app/models/access.dart';
 import 'package:finder_app/models/follow_request.dart';
@@ -627,15 +628,23 @@ void main() {
     b.setComplimentaryPremium(MyPremium(duration: '6m', expiresAt: DateTime.now().add(const Duration(days: 120))));
     await t.pumpWidget(_app(b, const MyProfileScreen()));
     await _settle(t, 800);
-    expect(find.text('PREMIUM MEMBER'), findsOneWidget);
+    expect(find.byType(PremiumChip), findsOneWidget);
+    expect(find.text('PREMIUM MEMBER'), findsNothing, reason: 'the big card is gone: only a small crown');
+    expect(find.text('Premium member'), findsNothing, reason: 'details only open on tap');
+    await t.tap(find.byType(PremiumChip));
+    await _settle(t, 600);
+    expect(find.text('Premium member'), findsOneWidget);
     expect(find.text('FastTrack access included'), findsOneWidget);
     expect(find.text('6 months'), findsOneWidget);
     expect(find.text('Active'), findsOneWidget);
     expect(find.text('Expires'), findsOneWidget);
     expect(find.textContaining('Google Play'), findsNothing, reason: 'a gift is not a paid plan, so no billing hint');
+    await t.tap(find.text('Done'));
+    await _settle(t, 600);
+    expect(find.text('Premium member'), findsNothing);
     b.setComplimentaryPremium(null);
     await _settle(t, 800);
-    expect(find.text('PREMIUM MEMBER'), findsNothing, reason: 'the card disappears once access is revoked');
+    expect(find.byType(PremiumChip), findsNothing, reason: 'the crown disappears once access is revoked');
   });
 
   testWidgets('You: a lifetime card says Never, an expired one is not shown, and a normal member sees no card', (t) async {
@@ -644,14 +653,16 @@ void main() {
     final (b, _) = (await t.runAsync(_world))!;
     await t.pumpWidget(_app(b, const MyProfileScreen()));
     await _settle(t, 800);
-    expect(find.text('PREMIUM MEMBER'), findsNothing);
+    expect(find.byType(PremiumChip), findsNothing);
     b.setComplimentaryPremium(const MyPremium(duration: 'life'));
     await _settle(t, 800);
+    await t.tap(find.byType(PremiumChip));
+    await _settle(t, 600);
     expect(find.text('Lifetime'), findsOneWidget);
     expect(find.text('Never'), findsOneWidget);
     b.setComplimentaryPremium(MyPremium(duration: '3m', expiresAt: DateTime.now().subtract(const Duration(days: 1))));
     await _settle(t, 800);
-    expect(find.text('PREMIUM MEMBER'), findsNothing, reason: 'an expired grant never shows');
+    expect(find.byType(PremiumChip), findsNothing, reason: 'an expired grant never shows');
   });
 
   test('MyPremium: labels, lifetime and expiry', () {
