@@ -14,6 +14,7 @@ on:
       - 'admin/**'
       - 'supabase/migrations/**'
       - 'tool/gen_admin_manifest.py'
+      - 'site/**'
       - '.github/workflows/admin-pages.yml'
   workflow_dispatch:
 
@@ -64,6 +65,13 @@ jobs:
               --dart-define=ADMIN_DEMO=true
           fi
           cp build/web/index.html build/web/404.html
+      - name: Add the public pages (account deletion)
+        run: |
+          # Public static pages next to the admin app. A page that still has an unfilled placeholder is not published.
+          for f in site/*.html; do
+            if grep -q "_PLACEHOLDER" "$f"; then echo "Skipping $f: placeholder not filled in yet."; continue; fi
+            cp "$f" admin/build/web/
+          done
       - uses: actions/upload-pages-artifact@v3
         with:
           path: admin/build/web
