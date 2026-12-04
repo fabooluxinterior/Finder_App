@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
 import '../core/config.dart';
+import 'delivery_receipt.dart';
 
 /// Phone popup notifications (Firebase Cloud Messaging). Only public identifiers
 /// are in the build; the secret key that sends messages lives on the server.
@@ -67,6 +68,8 @@ class FirebasePush implements PushService {
           projectId: AppConfig.firebaseProjectId,
         ),
       );
+      // The silent "delivered" push: the sender's tick turns double even when this app is closed.
+      FirebaseMessaging.onBackgroundMessage(deliveryBackgroundHandler);
       return FirebasePush._();
     } catch (_) {
       return const NoopPush();

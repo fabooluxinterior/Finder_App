@@ -1,3 +1,5 @@
+import '../../core/mirror_image.dart';
+
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -249,7 +251,10 @@ class DeviceAttachSource implements AttachSource {
     if (c == null || !c.value.isInitialized || c.value.isTakingPicture) return null;
     try {
       final f = await c.takePicture().timeout(const Duration(seconds: 10));
-      return await f.readAsBytes();
+      final bytes = await f.readAsBytes();
+      // Front camera: the preview is a mirror, the saved photo is not. Flip it so the picture matches what was on screen.
+      final front = _cams.isNotEmpty && _cams[_camIndex.clamp(0, _cams.length - 1)].lensDirection == CameraLensDirection.front;
+      return front ? await mirrorPhotoAsync(bytes) : bytes;
     } on TimeoutException {
       lastCameraError = 'capture_timeout';
       return null;

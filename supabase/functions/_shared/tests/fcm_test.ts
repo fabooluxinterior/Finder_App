@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { buildMessage, parseServiceAccount, signServiceJwt } from "../fcm.ts";
+import { buildDeliveryMessage, buildMessage, parseServiceAccount, signServiceJwt } from "../fcm.ts";
 
 async function testKeyPem(): Promise<{ pem: string; pub: CryptoKey }> {
   const kp = await crypto.subtle.generateKey(
@@ -79,4 +79,12 @@ Deno.test("each notification kind goes to a high-importance channel", () => {
   assertEquals(channelFor("message"), "messages");
   assertEquals(channelFor("announcement"), "announcements");
   for (const k of ["request", "match", "suggestions", "trial_24h", "ticket_update", "moderation"]) assertEquals(channelFor(k), "updates", k);
+});
+
+Deno.test("delivery message is silent data only, high priority, and carries just the message id", () => {
+  const m = buildDeliveryMessage("tok", "11111111-1111-4111-8111-111111111111").message as Record<string, unknown>;
+  assertEquals(m.token, "tok");
+  assertEquals(m.notification, undefined);
+  assertEquals(m.data, { kind: "delivery", message_id: "11111111-1111-4111-8111-111111111111" });
+  assertEquals((m.android as { priority: string }).priority, "HIGH");
 });

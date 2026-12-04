@@ -134,6 +134,20 @@ export function buildMessage(token: string, title: string, body: string, extras:
   };
 }
 
+/**
+ * A silent, high-priority message with no notification: it wakes the app's background code, which tells the server
+ * "this message reached this phone" (the sender's double tick), without the person opening the app.
+ */
+export function buildDeliveryMessage(token: string, messageId: string) {
+  return {
+    message: {
+      token,
+      data: { kind: "delivery", message_id: messageId },
+      android: { priority: "HIGH" },
+    },
+  };
+}
+
 export type SendResult = "ok" | "unregistered" | "failed";
 
 export async function sendFcm(
@@ -156,4 +170,13 @@ export async function sendFcm(
   if (res.status === 404 || code === "UNREGISTERED") return "unregistered";
   console.error(`fcm send failed: HTTP ${res.status} ${code}`);
   return "failed";
+}
+
+/** Sends the silent delivery message. Failures are ignored: the normal path (the app opening) still marks it delivered. */
+export async function sendDeliveryFcm(sa: ServiceAccount, accessToken: string, token: string, messageId: string): Promise<void> {
+  await fetch(`https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(buildDeliveryMessage(token, messageId)),
+  }).catch(() => {});
 }
