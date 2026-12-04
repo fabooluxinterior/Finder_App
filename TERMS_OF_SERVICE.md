@@ -2,7 +2,7 @@
 
 **Version 2026-11-19.** Draft: have this reviewed by a lawyer before publishing.
 
-These terms are an agreement between you and **Anilkrishna PV**, **Padinjaruveetil House, Kanjiramukku PO, Ponnani, Malappuram, Kerala, India** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
+These terms are an agreement between you and **Anilkrishna PV**, **Kanjiramukku PO, Ponnani, Malappuram, Kerala, India** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
 
 **Grievance Officer:** Anilkrishna PV, voubysupport@gmail.com
 
@@ -73,4 +73,4 @@ When we change these terms in a way that matters, we update their version and as
 
 ## 12. Contact
 
-Anilkrishna PV, Padinjaruveetil House, Kanjiramukku PO, Ponnani, Malappuram, Kerala, India. Email voubysupport@gmail.com.
+Anilkrishna PV, Kanjiramukku PO, Ponnani, Malappuram, Kerala, India. Email voubysupport@gmail.com.
