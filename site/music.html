@@ -259,6 +259,16 @@
     }
     return null;
   }
+  // Last resort: Apple has no artist portraits in its search API, so use the cover of the artist's top song.
+  async function appleStage(name) {
+    const want = norm(name);
+    const rows = await itunes(name, 'song', 8);
+    const hit = rows.find((r) => r.artworkUrl100 && (norm(r.artistName).includes(want) || want.includes(norm(r.artistName))));
+    if (!hit) return null;
+    const url = safeUrl(String(hit.artworkUrl100).replace('100x100bb', '300x300bb'), IMG_HOSTS);
+    if (!url) return null;
+    return { url, credit: `Cover art of “${hit.trackName}”`, license: 'Apple Music', source: safeUrl(hit.trackViewUrl, STORE_HOSTS), via: 'Apple iTunes' };
+  }
   function fetchWikimediaArtistPhoto(name) {
     const key = norm(name);
     if (!photoJobs.has(key)) {
@@ -266,6 +276,7 @@
         let photo = null, failed = false;
         try { photo = await wikipediaStage(name); } catch { failed = true; }
         if (!photo) { try { photo = await commonsStage(name); failed = false; } catch { failed = true; } }
+        if (!photo) { try { photo = await appleStage(name); if (photo) failed = false; } catch { /* keep failed flag */ } }
         if (failed && !photo && (photoFails.get(key) || 0) < 2) { photoFails.set(key, (photoFails.get(key) || 0) + 1); photoJobs.delete(key); }     // network problem: allow a later retry instead of remembering "no photo"
         else photoStore.set(key, photo);
         return photo;
@@ -452,7 +463,7 @@
       const p = photoOf(a.name);
       rows.push(el('div', { class: 'py-1' },
         el('p', { class: 'font-medium', text: a.name }),
-        p ? el('p', { class: 'text-zinc-300' }, `Photo: ${p.credit} · ${p.license} · ${p.via} `, link(p.source, 'Source ↗'))
+        p ? el('p', { class: 'text-zinc-300' }, `${p.via === 'Apple iTunes' ? 'Image' : 'Photo'}: ${p.credit} · ${p.license} · ${p.via} `, link(p.source, 'Source ↗'))
           : el('p', { class: 'text-zinc-400', text: 'No free-licensed photo found. Initials shown.' })));
     }
     rows.push(heading('Songs'));
