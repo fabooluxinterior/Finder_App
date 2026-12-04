@@ -14,6 +14,10 @@ on:
         description: 'Publish the on-device photo-check model as release models-v1 (true or false)'
         required: false
         default: 'false'
+      disable_email_provider:
+        description: 'Turn OFF email sign-in in Supabase Auth (true or false). Phone sign-in is not touched.'
+        required: false
+        default: 'false'
 
 permissions:
   contents: read
@@ -55,6 +59,26 @@ jobs:
             echo "== $f"
             supabase functions deploy "$f" --project-ref "$PROJECT_REF" --use-api --yes
           done
+
+  disable-email-provider:
+    # Switches off the Supabase Auth email provider (email sign-in). Reads the setting first and last, changes only that one
+    # field, and prints only the two on/off values (never the token).
+    if: ${{ inputs.disable_email_provider == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: smwqghjyicpjulrnkcqp
+    steps:
+      - name: Turn off the email provider
+        run: |
+          [ -n "$SUPABASE_ACCESS_TOKEN" ] || { echo "::error::SUPABASE_ACCESS_TOKEN is not set"; exit 1; }
+          api="https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth"
+          show() { curl -fsS -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "$api" | python3 -c 'import sys,json; d=json.load(sys.stdin); print("email provider enabled:", d.get("external_email_enabled"), "| phone provider enabled:", d.get("external_phone_enabled"))'; }
+          echo "Before:"; show
+          curl -fsS -X PATCH -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+            -d '{"external_email_enabled": false}' "$api" > /dev/null
+          echo "After:"; show
 
   publish-model:
     # Publishes the open_nsfw TensorFlow Lite model (BSD-2) once, as a release asset the app downloads on first use.
