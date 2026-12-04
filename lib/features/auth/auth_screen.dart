@@ -24,7 +24,8 @@ class AuthScreen extends ConsumerStatefulWidget {
 }
 
 class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProviderStateMixin {
-  OtpChannel _channel = OtpChannel.phone;
+  // Sign-in is by mobile number only (email sign-in was removed).
+  final OtpChannel _channel = OtpChannel.phone;
   final _target = TextEditingController();
   final _code = TextEditingController();
   bool _codeSent = false;
@@ -213,18 +214,6 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                           busy: _busy,
                           // OTP can't be requested until the user is 18+ and has agreed.
                           onTap: _targetValid && _agreed ? _sendCode : null,
-                        ),
-                        // Mobile number only for new accounts; email sign-in stays
-                        // for accounts created with an email before this change.
-                        TextButton(
-                          onPressed: () => setState(() {
-                            _channel = _channel == OtpChannel.phone ? OtpChannel.email : OtpChannel.phone;
-                            _target.clear();
-                          }),
-                          child: Text(
-                            _channel == OtpChannel.phone ? 'Signed up with email? Sign in with email' : 'Use mobile number',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.muted),
-                          ),
                         ),
                       ] else ...[
                         Text('Enter the code sent to $_normalizedTarget', style: t.bodyMedium),
