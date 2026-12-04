@@ -2,9 +2,9 @@
 
 **Version 2026-11-19.** Draft: have this reviewed by a lawyer before publishing (India's Digital Personal Data Protection Act, 2023, and Google Play's User Data policy).
 
-Vouby ("we", "us") is operated by **Anilkrishna PV**, **Kanjiramukku PO, Ponnani, Malappuram, Kerala, India**. This policy explains what we collect, how we protect it, and what control you have.
+Vouby ("we", "us") is run from **Ponnani, Malappuram, Kerala, India**. This policy explains what we collect, how we protect it, and what control you have.
 
-- **Grievance Officer:** Anilkrishna PV, voubysupport@gmail.com
+- **Grievance Officer:** Anil Krishna PV, voubysupport@gmail.com
 - **Privacy requests:** voubysupport@gmail.com
 
 ## 1. What we collect
