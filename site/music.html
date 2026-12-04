@@ -110,6 +110,7 @@
     reqId: 0,
   };
   const photoStore = new Map();   // normalised name -> photo | null (resolved)
+  const photoFails = new Map();  // network failures per artist (max 2 retries)
   const photoJobs = new Map();    // normalised name -> Promise
   const $ = (id) => document.getElementById(id);
 
@@ -147,7 +148,13 @@
   }
 
   // ---------- Network (metadata only; nothing is downloaded or stored) ----------
-  async function fetchJson(url, ms = TIMEOUT_MS) {
+  async function fetchJson(url, ms = TIMEOUT_MS, tries = 2) {
+    for (let i = 1; ; i++) {
+      try { return await fetchJsonOnce(url, ms); }
+      catch (e) { if (i >= tries) throw e; await new Promise((r) => setTimeout(r, 700 * i)); }
+    }
+  }
+  async function fetchJsonOnce(url, ms) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
     try {
@@ -186,7 +193,7 @@
   const toArtist = (r) => ({ id: String(r.artistId), name: String(r.artistName || ''), genre: String(r.primaryGenreName || '') });
 
   // ---------- Artist portraits: Wikipedia (non-free rejected) -> Commons bitmap -> monogram ----------
-  const FREE_LICENSE = /^(cc[ -]|cc0|public domain|pd)/i;
+  const FREE_LICENSE = /(^cc|cc0|public domain|^pd|gfdl|free art|attribution|open government|government of)/i;
   function isFree(meta) {
     if (!meta) return false;
     if (String(meta.NonFree && meta.NonFree.value).toLowerCase() === 'true') return false;   // fair use: never shown
@@ -196,7 +203,9 @@
     const t = ' ' + norm(title) + ' ';
     const tokens = norm(name).split(' ').filter((w) => w.length >= 3);
     if (!tokens.length) return t.includes(norm(name));
-    return tokens.every((w) => t.includes(' ' + w + ' '));
+    if (tokens.every((w) => t.includes(' ' + w + ' '))) return true;
+    const hits = tokens.filter((w) => t.includes(' ' + w + ' ')).length;
+    return tokens.length >= 3 && hits >= tokens.length - 1;   // e.g. a middle name missing from the title
   }
   function photoFrom(info, via) {
     const meta = info && info.extmetadata;
@@ -220,13 +229,13 @@
   async function wikipediaStage(name) {
     // Search the article, take its lead image NAME, then read that file's licence (imageinfo only exists on File pages).
     const j = await fetchJson(api('en.wikipedia.org', {
-      generator: 'search', gsrsearch: `${name} singer OR musician OR composer`, gsrlimit: '4',
+      generator: 'search', gsrsearch: `${name} singer OR musician OR composer OR playback`, gsrlimit: '5',
       prop: 'pageimages', piprop: 'name|thumbnail', pithumbsize: '300',
     }));
     const pages = Object.values((j.query && j.query.pages) || {}).sort((a, b) => (a.index || 0) - (b.index || 0));
     let tried = 0;
     for (const p of pages) {
-      if (tried >= 2) break;
+      if (tried >= 3) break;
       if (!p.pageimage || !nameMatches(p.title, name)) continue;
       tried++;
       const j2 = await fetchJson(api('en.wikipedia.org', {
@@ -254,10 +263,11 @@
     const key = norm(name);
     if (!photoJobs.has(key)) {
       photoJobs.set(key, (async () => {
-        let photo = null;
-        try { photo = await wikipediaStage(name); } catch { /* try Commons */ }
-        if (!photo) { try { photo = await commonsStage(name); } catch { /* monogram */ } }
-        photoStore.set(key, photo);
+        let photo = null, failed = false;
+        try { photo = await wikipediaStage(name); } catch { failed = true; }
+        if (!photo) { try { photo = await commonsStage(name); failed = false; } catch { failed = true; } }
+        if (failed && !photo && (photoFails.get(key) || 0) < 2) { photoFails.set(key, (photoFails.get(key) || 0) + 1); photoJobs.delete(key); }     // network problem: allow a later retry instead of remembering "no photo"
+        else photoStore.set(key, photo);
         return photo;
       })());
     }
