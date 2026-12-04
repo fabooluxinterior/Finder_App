@@ -47,4 +47,4 @@ Vouby is a private place to meet people in Kerala. These guidelines keep it resp
 
 ## Appeals
 
-If you think we made a mistake, email our Grievance Officer at <FILL: Grievance Officer email> within 30 days.
+If you think we made a mistake, email our Grievance Officer at voubysupport@gmail.com within 30 days.

@@ -2,9 +2,9 @@
 
 **Version 2026-11-19.** Draft: have this reviewed by a lawyer before publishing.
 
-These terms are an agreement between you and **<FILL: Company name>**, **<FILL: Registered address>** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
+These terms are an agreement between you and **Anilkrishna PV (founder and operator)**, **<FILL: Registered address>** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
 
-**Grievance Officer:** <FILL: Grievance Officer name>, <FILL: Grievance Officer email>
+**Grievance Officer:** Anilkrishna PV (Founder), voubysupport@gmail.com
 
 ## 1. Who can use Vouby
 
@@ -15,7 +15,7 @@ These terms are an agreement between you and **<FILL: Company name>**, **<FILL: 
 ## 2. Your account
 
 - Keep your phone, email and sign-in codes private. You're responsible for what happens on your account.
-- Turn on two-step verification if you can. Tell us at <FILL: Privacy email> if you think someone else has accessed your account.
+- Turn on two-step verification if you can. Tell us at voubysupport@gmail.com if you think someone else has accessed your account.
 - Your date of birth can't be changed after sign-up.
 
 ## 3. Your content
@@ -40,14 +40,14 @@ You must follow the [Community Guidelines](COMMUNITY_GUIDELINES.md). In short, n
 - **7-day free trial for new accounts.** When a new account finishes profile setup it gets Fast-Track free for exactly 7 days (168 hours), once per person (one phone number or email). No payment details are needed and **nothing is charged when it ends**: requests and chat simply pause until you choose to subscribe. Your matches and messages are kept. We remind you in the app 24 hours before it ends and when it ends.
 - **Paid subscription:** you're charged through Google Play only after you confirm the purchase there. The subscription renews monthly until you cancel. Subscribing after a trial (or after a lapse) restores access to your existing conversations.
 - **Cancelling:** Google Play → Profile → Payments & subscriptions → Subscriptions → Vouby → Cancel. You keep access until the end of the paid period.
-- **Refunds** follow Google Play's refund policy. Request one through Google Play, or contact us at <FILL: Privacy email> and we'll help. Nothing in these terms limits your rights under the Consumer Protection Act, 2019.
+- **Refunds** follow Google Play's refund policy. Request one through Google Play, or contact us at voubysupport@gmail.com and we'll help. Nothing in these terms limits your rights under the Consumer Protection Act, 2019.
 - If we remove your account for breaking these terms, we don't refund the current period.
 - We'll tell you in advance before we change the price. A new price applies from your next renewal.
 
 ## 7. Removing content and accounts
 
 - We may remove content, hide a profile from Discover while we review it (for example, after a report that someone appears to be under 18), limit features, or suspend or delete an account that breaks these terms or the law, or that puts others at risk.
-- Where it's safe and lawful, we'll tell you why and how to appeal: email <FILL: Grievance Officer email> within 30 days.
+- Where it's safe and lawful, we'll tell you why and how to appeal: email voubysupport@gmail.com within 30 days.
 - You can delete your account at any time in *You → Privacy & security*.
 
 ## 8. Our service
@@ -73,4 +73,4 @@ When we change these terms in a way that matters, we update their version and as
 
 ## 12. Contact
 
-<FILL: Company name>, <FILL: Registered address>. Email <FILL: Privacy email>.
+Anilkrishna PV (founder and operator), <FILL: Registered address>. Email voubysupport@gmail.com.

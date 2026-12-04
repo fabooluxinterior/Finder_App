@@ -2,10 +2,10 @@
 
 **Version 2026-11-19.** Draft: have this reviewed by a lawyer before publishing (India's Digital Personal Data Protection Act, 2023, and Google Play's User Data policy).
 
-Vouby ("we", "us") is operated by **<FILL: Company name>**, **<FILL: Registered address>**. This policy explains what we collect, how we protect it, and what control you have.
+Vouby ("we", "us") is operated by **Anilkrishna PV (founder and operator)**, **<FILL: Registered address>**. This policy explains what we collect, how we protect it, and what control you have.
 
-- **Grievance Officer:** <FILL: Grievance Officer name>, <FILL: Grievance Officer email>
-- **Privacy requests:** <FILL: Privacy email>
+- **Grievance Officer:** Anilkrishna PV (Founder), voubysupport@gmail.com
+- **Privacy requests:** voubysupport@gmail.com
 
 ## 1. What we collect
 
@@ -94,17 +94,17 @@ Because chats are end-to-end encrypted, moderators can't see them unless **you c
 
 ## 6. Your choices and rights
 
-- **Edit or remove** your profile, photos and interests at any time. Your date of birth can't be changed after sign-up; contact <FILL: Privacy email> if it's wrong.
+- **Edit or remove** your profile, photos and interests at any time. Your date of birth can't be changed after sign-up; contact voubysupport@gmail.com if it's wrong.
 - **Unmatch or block** anyone. This ends the chat for both of you and deletes the conversation data on our servers. We can't delete copies already on the other person's phone.
 - **Two-step verification, devices and sessions:** in *You → Privacy & security* you can turn on an authenticator app, see every signed-in session and device, and remove any of them.
 - **Delete your account** in *Privacy & security*. We delete your profile, photos, date of birth, encryption keys, connections and server-side message data immediately. Backups are overwritten within <FILL: Backup retention> days. Messages already delivered to other people's phones stay on their phones: the people you chatted with keep their copy of the conversation, shown as coming from a deleted account, and can remove it from their own phone at any time. If you choose a reason for leaving, it is stored without your name or account id.
-- Under the DPDP Act you may request access to, correction of, or erasure of your data, withdraw consent, and nominate someone to act for you. Email <FILL: Privacy email>. We respond within 30 days. If you're unhappy with our response, contact our Grievance Officer, and then the Data Protection Board of India.
+- Under the DPDP Act you may request access to, correction of, or erasure of your data, withdraw consent, and nominate someone to act for you. Email voubysupport@gmail.com. We respond within 30 days. If you're unhappy with our response, contact our Grievance Officer, and then the Data Protection Board of India.
 
 ## 7. Sharing
 
 We don't sell your data or use it for advertising. We share only with:
 - **Service providers** that process data for us under contract:
-  - Supabase: database, storage and authentication, hosted in region <FILL: Supabase region>.
+  - Supabase: database, storage and authentication, hosted in region ap-south-1 (Mumbai, India).
   - OpenAI (Moderation) or Google Cloud Vision: photo safety checks.
   - Spotify: only if you connect it. We receive your top artists; Spotify learns that you authorised Vouby.
   - RevenueCat and Google Play: subscriptions.
