@@ -226,7 +226,22 @@
     return pages.length && pages[0].imageinfo ? pages[0].imageinfo[0] : null;
   };
 
+  async function freePhotoOfFile(file) {
+    const j2 = await fetchJson(api('en.wikipedia.org', {
+      titles: 'File:' + file, prop: 'imageinfo', iiprop: 'extmetadata|url', iiurlwidth: '300',
+    }));
+    return photoFrom(firstInfo(j2), 'Wikipedia');
+  }
+  // Exact article title first ("A. R. Rahman" resolves directly, redirects followed): more reliable than a text search.
+  async function wikipediaExact(name) {
+    const j = await fetchJson(api('en.wikipedia.org', { titles: name, redirects: '1', prop: 'pageimages', piprop: 'name' }));
+    for (const p of Object.values((j.query && j.query.pages) || {})) {
+      if (p.pageimage && nameMatches(p.title, name)) { const photo = await freePhotoOfFile(p.pageimage); if (photo) return photo; }
+    }
+    return null;
+  }
   async function wikipediaStage(name) {
+    try { const exact = await wikipediaExact(name); if (exact) return exact; } catch { /* fall through to search */ }
     // Search the article, take its lead image NAME, then read that file's licence (imageinfo only exists on File pages).
     const j = await fetchJson(api('en.wikipedia.org', {
       generator: 'search', gsrsearch: `${name} singer OR musician OR composer OR playback`, gsrlimit: '5',
@@ -263,7 +278,7 @@
   async function appleStage(name) {
     const want = norm(name);
     const rows = await itunes(name, 'song', 8);
-    const hit = rows.find((r) => r.artworkUrl100 && (norm(r.artistName).includes(want) || want.includes(norm(r.artistName))));
+    const hit = rows.find((r) => r.artworkUrl100 && norm(r.artistName) === want);   // exact artist only: never another artist's cover
     if (!hit) return null;
     const url = safeUrl(String(hit.artworkUrl100).replace('100x100bb', '300x300bb'), IMG_HOSTS);
     if (!url) return null;
