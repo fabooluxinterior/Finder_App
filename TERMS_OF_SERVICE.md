@@ -2,9 +2,9 @@
 
 **Version 2026-11-19.** Draft: have this reviewed by a lawyer before publishing.
 
-These terms are an agreement between you and **Anilkrishna PV (founder and operator)**, **<FILL: Registered address>** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
+These terms are an agreement between you and **Anilkrishna PV**, **Padinjaruveetil House, Kanjiramukku PO, Ponnani, Malappuram, Kerala, India** ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
 
-**Grievance Officer:** Anilkrishna PV (Founder), voubysupport@gmail.com
+**Grievance Officer:** Anilkrishna PV, voubysupport@gmail.com
 
 ## 1. Who can use Vouby
 
@@ -73,4 +73,4 @@ When we change these terms in a way that matters, we update their version and as
 
 ## 12. Contact
 
-Anilkrishna PV (founder and operator), <FILL: Registered address>. Email voubysupport@gmail.com.
+Anilkrishna PV, Padinjaruveetil House, Kanjiramukku PO, Ponnani, Malappuram, Kerala, India. Email voubysupport@gmail.com.
