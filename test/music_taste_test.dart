@@ -115,6 +115,7 @@ MockClient fakeWeb({bool free = true, bool commonsHasOne = false, List<String>? 
 });
 
 void main() {
+  songLinkTests();
   group('MusicTasteClient', () {
     test('searches artists (deduplicated) and songs (unsafe links dropped, cover upgraded to 300px)', () async {
       final c = MusicTasteClient(client: fakeWeb());
@@ -288,5 +289,14 @@ void main() {
     expect(saved.songs.single.name, 'Kesariya');
     expect(saved.songs.single.url, 'https://music.apple.com/in/song/501');
     expect(tester.takeException(), isNull);
+  });
+}
+
+void songLinkTests() {
+  test('a song opens the song itself, not its album page', () {
+    const s = TasteSong(id: '1440833098', name: 'x', url: 'https://music.apple.com/in/album/abc/1440833090?i=1440833098');
+    expect(s.songUrl, 'https://music.apple.com/in/song/1440833098');
+    const odd = TasteSong(id: 'abc', name: 'x', url: 'https://music.apple.com/in/album/abc/1?i=2');
+    expect(odd.songUrl, odd.url, reason: 'no numeric id: keep the stored link');
   });
 }

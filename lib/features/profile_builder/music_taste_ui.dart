@@ -159,7 +159,7 @@ class MusicTasteCard extends StatelessWidget {
             for (final s in taste.songs)
               _GlassTap(
                 radius: 14,
-                onTap: s.url == null ? null : () => _open(context, s.url),
+                onTap: s.songUrl == null ? null : () => _open(context, s.songUrl),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
                   child: Row(
@@ -186,7 +186,7 @@ class MusicTasteCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      if (s.url != null) Text('↗', style: TextStyle(fontSize: 16, color: c.muted)),
+                      if (s.songUrl != null) Text('↗', style: TextStyle(fontSize: 16, color: c.muted)),
                     ],
                   ),
                 ),
@@ -239,7 +239,8 @@ class MusicTasteCard extends StatelessWidget {
                       style: TextStyle(fontSize: 13, color: c.ink),
                     ),
                   ),
-                  if (s.url != null) TextButton(onPressed: () => _open(context, s.url), child: const Text('Apple Music ↗')),
+                  if (s.songUrl != null)
+                    TextButton(onPressed: () => _open(context, s.songUrl), child: const Text('Apple Music ↗')),
                 ],
               ),
             ),

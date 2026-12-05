@@ -45,6 +45,10 @@ class TasteSong {
   final String? art;
   final String? url;
 
+  /// The song itself on Apple Music (not its album page, which is what the catalogue link points at). Falls back to the stored
+  /// link for anything without a numeric catalogue id.
+  String? get songUrl => RegExp(r'^\d{4,15}$').hasMatch(id) ? 'https://music.apple.com/in/song/$id' : url;
+
   factory TasteSong.fromJson(Map<String, dynamic> m) => TasteSong(
     id: '${m['id']}',
     name: '${m['name']}',
