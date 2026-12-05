@@ -6,7 +6,6 @@ import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/data/music_taste_client.dart';
 import 'package:finder_app/features/profile_builder/music_taste_ui.dart';
 import 'package:finder_app/models/music_taste.dart';
-import 'package:finder_app/models/profile.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -86,10 +85,11 @@ MockClient fakeWeb({bool free = true, bool commonsHasOne = false, List<String>? 
     });
   }
   if (req.url.host == 'commons.wikimedia.org') {
-    if (!commonsHasOne)
+    if (!commonsHasOne) {
       return _json({
         'query': {'pages': <String, Object>{}},
       });
+    }
     return _json({
       'query': {
         'pages': {
