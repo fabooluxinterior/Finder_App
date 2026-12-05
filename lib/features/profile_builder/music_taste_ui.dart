@@ -657,9 +657,24 @@ class _GlassTap extends StatefulWidget {
 
 class _GlassTapState extends State<_GlassTap> {
   bool _down = false;
+  Timer? _release;
 
   void _set(bool v) {
-    if (_down != v && mounted) setState(() => _down = v);
+    _release?.cancel();
+    if (v) {
+      if (!_down) setState(() => _down = true);
+      return;
+    }
+    // A quick tap still shows the whole glass fade (never a flicker): hold the press ~110 ms before letting it melt away.
+    _release = Timer(const Duration(milliseconds: 110), () {
+      if (mounted && _down) setState(() => _down = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _release?.cancel();
+    super.dispose();
   }
 
   @override
@@ -681,9 +696,9 @@ class _GlassTapState extends State<_GlassTap> {
             }
           : null,
       child: AnimatedScale(
-        scale: _down ? 0.98 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
+        scale: _down ? 0.985 : 1,
+        duration: Duration(milliseconds: _down ? 180 : 420),
+        curve: Curves.easeOutCubic,
         child: Stack(
           children: [
             DecoratedBox(
@@ -694,7 +709,8 @@ class _GlassTapState extends State<_GlassTap> {
               child: IgnorePointer(
                 child: AnimatedOpacity(
                   opacity: _down ? 1 : 0,
-                  duration: Duration(milliseconds: _down ? 70 : 220),
+                  curve: Curves.easeOutCubic,
+                  duration: Duration(milliseconds: _down ? 160 : 480),
                   child: ClipRRect(
                     borderRadius: r,
                     child: BackdropFilter(
