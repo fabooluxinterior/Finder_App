@@ -144,7 +144,7 @@ class MusicTasteCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(PhosphorIconsFill.musicNotes, size: 20, color: c.accent),
+              const VinylIcon(),
               const SizedBox(width: 8),
               Text(
                 'Music taste',
@@ -279,7 +279,7 @@ class MusicTastePanel extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Icon(PhosphorIconsFill.musicNotes, size: 20, color: c.accent),
+              const VinylIcon(),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -732,4 +732,85 @@ class _GlassTapState extends State<_GlassTap> {
       ),
     );
   }
+}
+
+/// The Music taste mark: a small vinyl record that turns slowly, always (stops only if the phone asks for less motion).
+class VinylIcon extends StatefulWidget {
+  const VinylIcon({super.key, this.size = 26});
+  final double size;
+
+  @override
+  State<VinylIcon> createState() => _VinylIconState();
+}
+
+class _VinylIconState extends State<VinylIcon> with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _spin.stop();
+    } else if (!_spin.isAnimating) {
+      _spin.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Semantics(
+      label: 'Music',
+      excludeSemantics: true,
+      child: RepaintBoundary(
+        child: RotationTransition(
+          turns: _spin,
+          child: CustomPaint(size: Size.square(widget.size), painter: _VinylPainter(c.accent, c.isDark)),
+        ),
+      ),
+    );
+  }
+}
+
+class _VinylPainter extends CustomPainter {
+  const _VinylPainter(this.label, this.dark);
+  final Color label;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2;
+    final o = Offset(r, r);
+    canvas.drawCircle(o, r, Paint()..color = const Color(0xFF111113));
+    if (dark) {
+      canvas.drawCircle(
+        o,
+        r - 0.5,
+        Paint()
+          ..color = const Color(0x22FFFFFF)
+          ..style = PaintingStyle.stroke,
+      );
+    }
+    final groove = Paint()
+      ..color = const Color(0x22FFFFFF)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    canvas.drawCircle(o, r * 0.72, groove);
+    canvas.drawCircle(o, r * 0.5, groove..color = const Color(0x18FFFFFF));
+    canvas.drawCircle(o, r * 0.26, Paint()..color = label);
+    // a small shine so the turning is visible
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(r - 1.5, 1.5, 3, r * 0.38), const Radius.circular(2)),
+      Paint()..color = const Color(0x77FFFFFF),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_VinylPainter old) => old.label != label || old.dark != dark;
 }

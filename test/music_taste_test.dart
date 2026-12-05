@@ -239,7 +239,7 @@ void main() {
     expect(find.text('Kesariya'), findsOneWidget);
     expect(find.text('Zero audio stored'), findsOneWidget);
     await tester.tap(find.byTooltip('Credits and sources'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 600)); // the vinyl icon turns forever, so never pumpAndSettle here
     expect(find.text('Credits & sources'), findsOneWidget);
     expect(find.text('Apple Music ↗'), findsOneWidget, reason: 'only the song with a link has one');
     expect(tester.takeException(), isNull);
