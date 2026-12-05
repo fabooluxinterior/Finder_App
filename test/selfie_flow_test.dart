@@ -104,31 +104,24 @@ void main() {
     return (b, cam);
   }
 
-  testWidgets('selfie flow: guidelines, then each tap goes straight to the next angle, and Submit after three', (t) async {
+  testWidgets('selfie flow: guidelines, then one tap takes the single front photo, and Submit sends it', (t) async {
     final (_, cam) = await (() async {
       await t.binding.setSurfaceSize(const Size(390, 844));
       return open(t, [
         const FaceReading(faces: 1, yaw: 2), // front
-        const FaceReading(faces: 1, yaw: 26), // left
-        const FaceReading(faces: 1, yaw: -25), // right
       ]);
     })();
     expect(selfieFlowOpen.value, isTrue);
     expect(find.text('Camera on'), findsOneWidget);
+    expect(find.text('Look straight at the camera'), findsOneWidget);
 
-    // Each tap moves on at once, without waiting for the photo or the face check.
+    // One tap moves on at once, without waiting for the photo or the face check.
     await t.tap(find.text('Capture selfie').last);
-    await t.pump(const Duration(milliseconds: 50));
-    expect(find.text('Turn your head to the left'), findsOneWidget);
-    await t.pump(const Duration(milliseconds: 300));
-    await _tapCapture(t);
-    expect(find.text('Turn your head to the right'), findsOneWidget);
-    await _tapCapture(t);
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Check your photos'), findsOneWidget);
-    expect(find.text('Submit'), findsOneWidget, reason: 'after the third photo the button becomes Submit');
+    expect(find.text('Check your photo'), findsOneWidget);
+    expect(find.text('Submit'), findsOneWidget, reason: 'after the one photo the button becomes Submit');
     expect(find.text('Capture selfie'), findsNothing);
-    expect(cam.shots, 3);
+    expect(cam.shots, 1);
 
     await t.tap(find.text('Submit'));
     await t.pump(const Duration(milliseconds: 200));
@@ -139,35 +132,29 @@ void main() {
     await t.pump(const Duration(seconds: 7)); // the demo backend's own timers
   });
 
-  testWidgets('selfie flow: a photo that was not turned enough is caught at Submit and retaken', (t) async {
+  testWidgets('selfie flow: a head that is not facing the camera is caught at Submit and retaken', (t) async {
     await t.binding.setSurfaceSize(const Size(390, 844));
     await open(t, [
-      const FaceReading(faces: 1, yaw: 2), // front ok
-      const FaceReading(faces: 1, yaw: 5), // left: not turned enough
-      const FaceReading(faces: 1, yaw: -25), // right ok
-      const FaceReading(faces: 1, yaw: 26), // left again
-      const FaceReading(faces: 1, yaw: -24), // right again
+      const FaceReading(faces: 1, yaw: 26), // turned away
+      const FaceReading(faces: 1, yaw: 2), // straight
     ]);
-    await _tapCapture(t);
-    await _tapCapture(t);
     await _tapCapture(t);
     await t.tap(find.text('Submit'));
     await t.pump(const Duration(milliseconds: 100));
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Left photo: Turn your head a little more.'), findsOneWidget);
-    expect(find.text('Turn your head to the left'), findsOneWidget, reason: 'it goes back to the angle to retake');
-    await _tapCapture(t);
+    expect(find.textContaining('Front photo:'), findsOneWidget);
+    expect(find.text('Look straight at the camera'), findsOneWidget, reason: 'it goes back to retake');
     await _tapCapture(t);
     await t.pump(const Duration(milliseconds: 400));
     expect(find.text('Submit'), findsOneWidget);
   });
 
-  testWidgets('selfie flow: a slow face check never holds up the next photo, and the pictures turn green', (t) async {
+  testWidgets('selfie flow: a slow face check never holds up the photo, and a face that does not fit turns red', (t) async {
     await t.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final png = (await t.runAsync(_png))!;
-    final gates = [Completer<FaceReading>(), Completer<FaceReading>(), Completer<FaceReading>()];
+    final gates = [Completer<FaceReading>()];
     var n = 0;
     final cam = FakeCam(png);
     await t.pumpWidget(
@@ -185,21 +172,16 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     await t.pump(const Duration(milliseconds: 900));
     await _tapCapture(t);
-    await _tapCapture(t);
-    await _tapCapture(t);
-    expect(cam.shots, 3, reason: 'all three photos were taken while no face check had finished');
+    expect(cam.shots, 1, reason: 'the photo was taken while no face check had finished');
     expect(find.byIcon(Icons.check_rounded), findsNothing);
-    gates[0].complete(const FaceReading(faces: 1, yaw: 1));
-    gates[1].complete(const FaceReading(faces: 1, yaw: 27));
-    gates[2].complete(const FaceReading(faces: 1, yaw: -27, fitHint: 'Keep your whole face inside the circle.'));
+    gates[0].complete(const FaceReading(faces: 1, yaw: 1, fitHint: 'Keep your whole face inside the circle.'));
     await t.pump(const Duration(milliseconds: 100));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.byIcon(Icons.check_rounded), findsNWidgets(2), reason: 'front and left fit the circle: green');
-    expect(find.byIcon(Icons.close_rounded), findsOneWidget, reason: 'right does not fit: red');
-    expect(find.textContaining('Right photo: Keep your whole face inside the circle.'), findsOneWidget);
-    await t.tap(find.text('Right'));
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget, reason: 'the face does not fit: red');
+    expect(find.textContaining('Front photo: Keep your whole face inside the circle.'), findsOneWidget);
+    await t.tap(find.text('Front'));
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('Turn your head to the right'), findsOneWidget, reason: 'tapping the red picture retakes it');
+    expect(find.text('Look straight at the camera'), findsOneWidget, reason: 'tapping the red picture retakes it');
     await t.pump(const Duration(seconds: 7));
   });
 
@@ -267,18 +249,15 @@ void main() {
     expect(cam.on, isTrue, reason: 'back in front: the camera is on again');
 
     await _tapCapture(t);
-    await _tapCapture(t);
-    expect(cam.on, isTrue, reason: 'still taking photos');
-    await _tapCapture(t);
     await t.pump(const Duration(milliseconds: 400));
-    expect(cam.on, isFalse, reason: 'all three taken: the camera is released before Submit');
+    expect(cam.on, isFalse, reason: 'the photo is taken: the camera is released before Submit');
     expect(find.text('Submit'), findsOneWidget, reason: 'Submit still works without the camera');
 
     // Back to the last step: the camera is needed again; back to the guidelines: it is released.
     await t.tap(find.bySemanticsLabel('Back'));
     await t.pump(const Duration(milliseconds: 400));
     expect(cam.on, isTrue);
-    for (var i = 0; i < 3; i++) {
+    for (var i = 0; i < 1; i++) {
       await t.tap(find.bySemanticsLabel('Back'));
       await t.pump(const Duration(milliseconds: 150));
     }

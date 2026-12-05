@@ -139,7 +139,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
           Text('Get the Verified badge', style: t.headlineSmall, textAlign: TextAlign.center),
           const SizedBox(height: 8),
           Text(
-            'Take a quick selfie copying a pose we show you. Our team checks it matches your profile photo.',
+            'Take one quick selfie looking straight at the camera. Our team checks it matches your profile photo.',
             textAlign: TextAlign.center,
             style: t.bodyMedium?.copyWith(color: c.muted),
           ),

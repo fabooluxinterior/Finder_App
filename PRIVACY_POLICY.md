@@ -34,7 +34,7 @@ Vouby is only for people **aged 18 or older**. Where the law needs your consent 
 | Prompt answers (up to 3) | Conversation starters on your profile | Every signed-in Vouby user, as above |
 | Music taste: up to 6 favourite artists and 6 songs you pick (see §9) | Showing your taste and finding shared taste | Every signed-in Vouby user, as above |
 | Discovery preferences (age range, who you want to see) | Choosing who appears in Discover and Suggestions, both ways | Only you and our systems |
-| Verification selfie and the pose you were asked to make | Confirming your photos are really you | Only our trained verification staff. Never other users |
+| Verification selfie (one photo looking at the camera) | Confirming your photos are really you | Only our trained verification staff. Never other users |
 | Support tickets: category, subject, description, optional screenshot, ticket history | Answering your request | You and our support staff |
 | Reports you make: the messages or photos you choose to include, and your description | Keeping Vouby safe | Our safety team only |
 | Your reason for deleting your account (optional) | Learning why people leave | Stored without your name or account id |

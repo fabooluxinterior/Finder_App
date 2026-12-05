@@ -20,8 +20,8 @@ final selfieFlowOpen = ValueNotifier<bool>(false);
 
 const _red = Color(0xFFE5484D);
 
-/// Guided selfie check: guidelines, then the camera switches on inside the circle for three photos (front, left,
-/// right). The picture of the person for the profile (man or woman) shows each pose.
+/// Guided selfie check: guidelines, then the camera switches on inside the circle for one photo, looking straight at the
+/// camera. The picture of the person for the profile (man or woman) shows the pose.
 class SelfieFlow extends ConsumerStatefulWidget {
   const SelfieFlow({super.key, this.wasRejected = false, this.notice});
   final bool wasRejected;
@@ -36,6 +36,8 @@ class SelfieFlow extends ConsumerStatefulWidget {
 enum _Stage { intro, capture, sending, done }
 
 class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  /// How many photos are taken: one, facing the camera.
+  static const _n = 1;
   _Stage _stage = _Stage.intro;
   int _pose = 0;
   final _shots = <SelfieShot?>[null, null, null];
@@ -103,7 +105,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
   }
 
   Future<void> _startCamera({bool again = false}) async {
-    if (_starting || _cameraOn || _stage != _Stage.capture || _pose >= 3) return;
+    if (_starting || _cameraOn || _stage != _Stage.capture || _pose >= _n) return;
     if (again) setState(() => _cameraFailed = false);
     _starting = true;
     CameraStart result;
@@ -116,7 +118,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       await _cam.release();
       return;
     }
-    if (result == CameraStart.ok && (_stage != _Stage.capture || _pose >= 3 || _stopAfterStart)) {
+    if (result == CameraStart.ok && (_stage != _Stage.capture || _pose >= _n || _stopAfterStart)) {
       await _cam.release(); // the person moved on, or the app went away, while it was starting
       return;
     }
@@ -166,7 +168,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       });
       await _startCamera();
     } else if (_stage == _Stage.capture) {
-      if (_pose >= 3) {
+      if (_pose >= _n) {
         await _submit();
       } else {
         _capture();
@@ -178,7 +180,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
 
   /// One tap: the screen moves to the next angle at once; the photo is taken and read in the background.
   void _capture() {
-    if (!_cameraOn || _pose > 2 || _stage != _Stage.capture) return;
+    if (!_cameraOn || _pose >= _n || _stage != _Stage.capture) return;
     final idx = _pose, gen = _gen;
     HapticFeedback.lightImpact();
     setState(() {
@@ -193,7 +195,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     });
     _inflight = _inflight.then((_) => _take(idx, gen)).then((_) {
       // The third photo is in: the camera is no longer needed, so the green dot goes out before the check and send.
-      if (mounted && gen == _gen && _pose >= 3 && _shots[2] != null) unawaited(_stopCamera());
+      if (mounted && gen == _gen && _pose >= _n && _shots[_n - 1] != null) unawaited(_stopCamera());
     });
   }
 
@@ -240,7 +242,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     if (_stage != _Stage.capture || _busy || _ok[i] != false) return;
     _gen++;
     setState(() {
-      for (var k = i; k < 3; k++) {
+      for (var k = i; k < _n; k++) {
         _shots[k] = null;
         _yaws[k] = null;
         _readings[k] = null;
@@ -252,7 +254,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     unawaited(_startCamera());
   }
 
-  /// After the third photo: check all three (face seen, right angles, sides turned opposite ways), then send.
+  /// After the photo: check it (face seen, looking straight), then send.
   Future<void> _submit() async {
     if (_busy) return;
     setState(() {
@@ -263,7 +265,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     if (!mounted) return;
     String? problem;
     var at = 0;
-    for (var i = 0; i < 3 && problem == null; i++) {
+    for (var i = 0; i < _n && problem == null; i++) {
       final r = _readings[i];
       if (_shots[i] == null || r == null) {
         problem = 'The ${_poseLabel[i].toLowerCase()} photo could not be read. Take it again.';
@@ -283,7 +285,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     if (problem != null) {
       _gen++;
       setState(() {
-        for (var i = at; i < 3; i++) {
+        for (var i = at; i < _n; i++) {
           _shots[i] = null;
           _yaws[i] = null;
           _readings[i] = null;
@@ -309,7 +311,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     try {
       final backend = ref.read(backendProvider);
       final start = await backend.startVerification();
-      // The three poses are checked on this phone; the front photo goes through the existing secure upload.
+      // The photo is checked on this phone; the front photo goes through the existing secure upload.
       await backend.submitVerificationSelfie(start.requestId, _shots[0]!.bytes);
       final status = await backend.verificationStatus();
       ref.invalidate(verificationStatusProvider);
@@ -333,10 +335,10 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
       _stage = _Stage.capture;
       _gen++;
       _pose = 0;
-      _shots.fillRange(0, 3, null);
-      _yaws.fillRange(0, 3, null);
-      _readings.fillRange(0, 3, null);
-      _ok.fillRange(0, 3, null);
+      _shots.fillRange(0, _n, null);
+      _yaws.fillRange(0, _n, null);
+      _readings.fillRange(0, _n, null);
+      _ok.fillRange(0, _n, null);
     });
     unawaited(_startCamera());
   }
@@ -372,13 +374,8 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
     final t = Theme.of(context).textTheme;
     final title = switch (_stage) {
       _Stage.intro => 'Ready to take a selfie?',
-      _Stage.capture => [
-        'Capture selfie',
-        'Turn your head to the left',
-        'Turn your head to the right',
-        'Check your photos',
-      ][_pose],
-      _Stage.sending => 'Checking your photos',
+      _Stage.capture => _pose >= _n ? 'Check your photo' : 'Look straight at the camera',
+      _Stage.sending => 'Checking your photo',
       _Stage.done => '',
     };
     final subtitle = switch (_stage) {
@@ -388,12 +385,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
             : widget.wasRejected
             ? 'Your last selfie could not be matched. Follow the guidelines below and try again.'
             : 'Make sure to follow the guidelines below',
-      _Stage.capture =>
-        _pose == 0
-            ? 'Keep your face inside the circle.'
-            : _pose == 3
-            ? 'All three photos taken. Tap Submit to send them.'
-            : 'Turn slowly, like the small picture below.',
+      _Stage.capture => _pose == 0 ? 'Keep your face inside the circle.' : 'Photo taken. Tap Submit to send it.',
       _Stage.sending => 'This takes a few seconds.',
       _Stage.done => '',
     };
@@ -460,16 +452,18 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                       Padding(
                         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                         child: _InkButton(
-                          label: _stage == _Stage.intro ? 'Next' : (_pose >= 3 ? 'Submit' : 'Capture selfie'),
+                          label: _stage == _Stage.intro ? 'Next' : (_pose >= _n ? 'Submit' : 'Capture selfie'),
                           icon: _stage == _Stage.intro
                               ? null
-                              : (_pose >= 3 ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.camera),
+                              : (_pose >= _n ? PhosphorIconsFill.checkCircle : PhosphorIconsRegular.camera),
                           arrow: _stage == _Stage.intro,
                           busy:
                               _busy ||
                               _stage == _Stage.sending ||
-                              (_stage == _Stage.capture && _pose < 3 && !_cameraOn && !_cameraFailed),
-                          onTap: _stage == _Stage.sending || (_stage == _Stage.capture && _pose < 3 && !_cameraOn) ? null : _next,
+                              (_stage == _Stage.capture && _pose < _n && !_cameraOn && !_cameraFailed),
+                          onTap: _stage == _Stage.sending || (_stage == _Stage.capture && _pose < _n && !_cameraOn)
+                              ? null
+                              : _next,
                         ),
                       ),
                     ],
@@ -482,7 +476,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
 
   /// Green once the last photo showed a face that fits the circle, red when it did not, soft orange otherwise.
   Color get _ringColor {
-    final last = _pose > 0 && _pose <= 3 ? _ok[_pose - 1] : null;
+    final last = _pose > 0 && _pose <= _n ? _ok[_pose - 1] : null;
     return last == true ? const Color(0xFF2FAE6A) : (last == false ? const Color(0xFFE5484D) : const Color(0xFFFFD9CF));
   }
 
@@ -517,16 +511,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                   AnimatedOpacity(
                     duration: const Duration(milliseconds: 700),
                     opacity: cam && _cameraOn ? 0 : 1,
-                    child: Image.asset(
-                      _hero(
-                        cam && _pose > 0
-                            ? _poseName[_pose.clamp(0, 2)][0] == 'l'
-                                  ? 'left'
-                                  : 'right'
-                            : 'front',
-                      ),
-                      fit: BoxFit.cover,
-                    ),
+                    child: Image.asset(_hero('front'), fit: BoxFit.cover),
                   ),
                   if (cam && _cameraOn) Positioned.fill(child: _cam.preview(context)),
                   if (cam && _cameraFailed)
@@ -728,7 +713,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                 child: Text(
                   _error ??
                       _hint ??
-                      (_busy ? 'Checking' : (_pose >= 3 ? 'Ready to submit' : (_cameraOn ? 'Camera on' : 'Starting camera'))),
+                      (_busy ? 'Checking' : (_pose >= _n ? 'Ready to submit' : (_cameraOn ? 'Camera on' : 'Starting camera'))),
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
                   textAlign: TextAlign.center,
                 ),
@@ -763,7 +748,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            for (var i = 0; i < 3; i++) ...[
+            for (var i = 0; i < _n; i++) ...[
               if (i > 0) const SizedBox(width: 22),
               _TrayItem(
                 label: _poseLabel[i],
