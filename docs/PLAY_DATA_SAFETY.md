@@ -40,7 +40,7 @@ Notes for the answers:
   answer from ZEGOCLOUD (email sent to their data protection address) before relying on this. If they say they store audio,
   declare "Voice or sound recordings: shared" and update the privacy policy.
 - **Profile photos** are sent to Microsoft Azure AI Content Safety only to get a safety rating (service provider).
-- **Spotify** is optional and started by the person; the music card holds top artists and tracks they chose to connect.
+- **Music taste** (up to 6 artists and 6 songs the person picks) is searched on the phone directly against Apple's iTunes Search API and Wikipedia/Wikimedia; those two services receive the typed search words and the IP address, we do not. Spotify is no longer offered in the app; data imported by older versions is not used and is deleted with the account.
 
 ## Security practices (form questions)
 - Data encrypted in transit: **Yes** (HTTPS everywhere).
