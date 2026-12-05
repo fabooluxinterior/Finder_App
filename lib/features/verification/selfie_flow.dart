@@ -573,7 +573,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                   boxShadow: const [BoxShadow(color: Color(0x402E7CF6), blurRadius: 16, offset: Offset(0, 6))],
                 ),
                 child: Center(
-                  child: VerifiedTickPop(key: ValueKey(widget.key), size: badge, delay: const Duration(milliseconds: 450)),
+                  child: VerifiedTick(key: ValueKey(widget.key), size: badge, intro: true),
                 ),
               ),
             ),
@@ -800,7 +800,7 @@ class _SelfieFlowState extends ConsumerState<SelfieFlow> with SingleTickerProvid
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (ok)
-                    const VerifiedTickPop(size: 112, delay: Duration(milliseconds: 200))
+                    const VerifiedTick(size: 112, intro: true)
                   else
                     Container(
                       width: 112,

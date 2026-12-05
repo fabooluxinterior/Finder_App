@@ -348,11 +348,12 @@ class FastTrackBadge extends StatelessWidget {
 }
 
 class VerifiedBadge extends StatelessWidget {
-  const VerifiedBadge({super.key, this.size = 20});
+  const VerifiedBadge({super.key, this.size = 20, this.intro = false});
   final double size;
+  final bool intro;
 
   @override
-  Widget build(BuildContext context) => VerifiedTick(size: size);
+  Widget build(BuildContext context) => VerifiedTick(size: size, intro: intro);
 }
 
 /// Small rounded label with an icon (city, distance, privacy…).

@@ -53,7 +53,6 @@ class _CelebrationState extends State<_Celebration> with SingleTickerProviderSta
     builder: (context, _) {
       final t = _c.value;
       final fade = t > 0.82 ? (1 - (t - 0.82) / 0.18) : 1.0;
-      final pop = Curves.elasticOut.transform((t / 0.4).clamp(0.0, 1.0));
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onDone,
@@ -69,7 +68,7 @@ class _CelebrationState extends State<_Celebration> with SingleTickerProviderSta
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.scale(scale: 0.2 + 0.8 * pop, child: const VerifiedBadge(size: 96)),
+                      const VerifiedBadge(size: 96, intro: true),
                       const SizedBox(height: 18),
                       Opacity(
                         opacity: ((t - 0.15) / 0.2).clamp(0.0, 1.0),

@@ -281,10 +281,14 @@ class _TabPainter extends CustomPainter {
   bool shouldRepaint(_TabPainter old) => old.active != active || old.color != color || old.index != index || old.cutout != cutout;
 }
 
-/// Blue scalloped verified tick.
-class VerifiedTick extends StatelessWidget {
-  const VerifiedTick({super.key, this.size = 20});
+/// Blue scalloped verified tick with a soft moving glass shine. The tick never changes size: only the glass band moves
+/// (one sweep every 3 s). With [intro] it first plays the starting animation (seal fades in, the check draws itself, one
+/// bright sweep) and then settles into the same loop. Use [intro] only when someone gets verified or opens the
+/// Verification page. Reduced motion shows the plain, still tick.
+class VerifiedTick extends StatefulWidget {
+  const VerifiedTick({super.key, this.size = 20, this.intro = false});
   final double size;
+  final bool intro;
 
   /// A smooth 8-lobe rosette (the familiar verified badge), built once on the 24 px grid.
   static final _seal = () {
@@ -302,57 +306,36 @@ class VerifiedTick extends StatelessWidget {
   static final _tick = parseSvgPath('M7.6 12.4l3 3 5.9-6.1');
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: 'Verified',
-    child: SizedBox.square(
-      dimension: size,
-      child: CustomPaint(painter: _TickPainter()),
-    ),
+  State<VerifiedTick> createState() => _VerifiedTickState();
+}
+
+class _VerifiedTickState extends State<VerifiedTick> with SingleTickerProviderStateMixin {
+  static const _loopMs = 3000;
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: _loopMs),
   );
-}
-
-class _TickPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24);
-    canvas.drawPath(VerifiedTick._seal, Paint()..color = const Color(0xFF2E7CF6));
-    canvas.drawPath(
-      VerifiedTick._tick,
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-  }
+  bool _introDone = false;
+  bool _started = false;
 
   @override
-  bool shouldRepaint(_TickPainter old) => false;
-}
-
-/// The Verified tick popping in: it spins and grows, the check draws itself, and a soft ring ripples out.
-class VerifiedTickPop extends StatefulWidget {
-  const VerifiedTickPop({super.key, this.size = 96, this.delay = Duration.zero});
-  final double size;
-  final Duration delay;
-
-  @override
-  State<VerifiedTickPop> createState() => _VerifiedTickPopState();
-}
-
-class _VerifiedTickPopState extends State<VerifiedTickPop> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.delay == Duration.zero) {
-      _c.forward();
-    } else {
-      Future<void>.delayed(widget.delay, () {
-        if (mounted) _c.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _introDone = true;
+      return;
+    }
+    if (widget.intro) {
+      _c.forward().whenComplete(() {
+        if (!mounted) return;
+        _introDone = true;
+        _c.repeat();
       });
+    } else {
+      _introDone = true;
+      _c.repeat();
     }
   }
 
@@ -365,42 +348,83 @@ class _VerifiedTickPopState extends State<VerifiedTickPop> with SingleTickerProv
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Verified',
-    child: SizedBox.square(
-      dimension: widget.size,
-      child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, _) => CustomPaint(painter: _PopTickPainter(_c.value)),
+    child: RepaintBoundary(
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) => CustomPaint(
+            painter: _TickPainter(
+              ms: _c.isAnimating || _c.value > 0 ? _c.value * _loopMs : null,
+              intro: widget.intro && !_introDone,
+            ),
+          ),
+        ),
       ),
     ),
   );
 }
 
-class _PopTickPainter extends CustomPainter {
-  _PopTickPainter(this.t);
-  final double t;
+class _TickPainter extends CustomPainter {
+  _TickPainter({this.ms, this.intro = false});
+
+  /// Position in the 3 s cycle; null = still picture (reduced motion).
+  final double? ms;
+  final bool intro;
+
+  static const _blue = Color(0xFF2E7CF6);
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24);
-    final pop = Curves.elasticOut.transform((t / 0.55).clamp(0.0, 1.0));
-    final draw = Curves.easeOut.transform(((t - 0.4) / 0.4).clamp(0.0, 1.0));
-    final ring = ((t - 0.35) / 0.65).clamp(0.0, 1.0);
-    if (ring > 0 && ring < 1) {
-      canvas.drawCircle(
-        const Offset(12, 12),
-        10.4 * (0.8 + 0.7 * ring),
+    final t = ms;
+    final seal = intro && t != null ? Curves.easeOut.transform((t / 550).clamp(0.0, 1.0)) : 1.0;
+    final draw = intro && t != null ? const Cubic(.3, .7, .2, 1).transform(((t - 450) / 500).clamp(0.0, 1.0)) : 1.0;
+
+    canvas.drawPath(VerifiedTick._seal, Paint()..color = _blue.withValues(alpha: seal));
+    if (seal > 0) {
+      canvas.save();
+      canvas.clipPath(VerifiedTick._seal);
+      // faint specular shine, top-left
+      canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 24, 24),
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 0.9
-          ..color = const Color(0xFF2E7CF6).withValues(alpha: 0.6 * (1 - ring)),
+          ..shader = RadialGradient(
+            center: const Alignment(-0.4, -0.56),
+            radius: 0.7,
+            colors: [
+              Colors.white.withValues(alpha: 0.4 * seal),
+              Colors.white.withValues(alpha: 0),
+            ],
+          ).createShader(const Rect.fromLTWH(0, 0, 24, 24)),
       );
+      // the moving glass band
+      if (t != null) {
+        double? dx;
+        if (intro) {
+          if (t >= 950) dx = -4 + 44 * const Cubic(.45, 0, .2, 1).transform(((t - 950) / 1000).clamp(0.0, 1.0));
+        } else {
+          dx = 40 * const Cubic(.45, 0, .25, 1).transform((t / (_VerifiedTickState._loopMs * 0.55)).clamp(0.0, 1.0));
+        }
+        if (dx != null && dx > -4 && dx < 40) {
+          canvas.translate(dx, 0);
+          canvas.transform(Matrix4.skewX(-20 * math.pi / 180).storage);
+          const band = Rect.fromLTWH(-9, -6, 7, 36);
+          canvas.drawRect(
+            band,
+            Paint()
+              ..shader = LinearGradient(
+                colors: [
+                  Colors.white.withValues(alpha: 0),
+                  Colors.white.withValues(alpha: 0.8),
+                  Colors.white.withValues(alpha: 0),
+                ],
+              ).createShader(band),
+          );
+        }
+      }
+      canvas.restore();
     }
-    canvas.save();
-    canvas.translate(12, 12);
-    canvas.rotate((1 - pop) * -0.9);
-    canvas.scale(pop.clamp(0.0, 1.4));
-    canvas.translate(-12, -12);
-    canvas.drawPath(VerifiedTick._seal, Paint()..color = const Color(0xFF2E7CF6));
     if (draw > 0) {
       for (final m in VerifiedTick._tick.computeMetrics()) {
         canvas.drawPath(
@@ -414,11 +438,10 @@ class _PopTickPainter extends CustomPainter {
         );
       }
     }
-    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_PopTickPainter old) => old.t != t;
+  bool shouldRepaint(_TickPainter old) => old.ms != ms || old.intro != intro;
 }
 
 /// Lightning bolt for Fast-Track.

@@ -108,7 +108,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
     Widget body;
     if (status == VerificationStatus.approved) {
       body = _Message(
-        leading: const VerifiedTick(size: 56),
+        leading: const VerifiedTick(size: 56, intro: true),
         title: 'You’re verified',
         text: 'Your profile shows the blue Verified badge.',
       );
@@ -134,7 +134,7 @@ class _VerificationScreenState extends ConsumerState<VerificationScreen> {
                 style: t.bodySmall?.copyWith(color: c.ink),
               ),
             ),
-          const VerifiedTick(size: 52),
+          const VerifiedTick(size: 52, intro: true),
           const SizedBox(height: 16),
           Text('Get the Verified badge', style: t.headlineSmall, textAlign: TextAlign.center),
           const SizedBox(height: 8),

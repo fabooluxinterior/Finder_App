@@ -211,7 +211,7 @@ void main() {
       expect(find.text('Appearance'), findsOneWidget);
       expect(find.text('System default'), findsOneWidget, reason: 'the row names the current choice');
       await t.tap(find.text('Appearance'));
-      await t.pumpAndSettle();
+      await t.pump(const Duration(milliseconds: 600)); // the verified tick shines forever, so never pumpAndSettle here
       expect(find.text('Choose how Vouby looks on this phone.'), findsOneWidget);
     });
   });
