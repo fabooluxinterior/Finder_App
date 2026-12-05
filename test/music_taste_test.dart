@@ -6,6 +6,7 @@ import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/data/music_taste_client.dart';
 import 'package:finder_app/features/profile_builder/music_taste_ui.dart';
 import 'package:finder_app/models/music_taste.dart';
+import 'package:finder_app/models/profile.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -176,7 +177,9 @@ void main() {
 
   test('demo backend: save, read back, capped at 6, counts toward completion', () async {
     final b = DemoBackend();
-    await b.verifyOtp(OtpChannel.email, 'asha@example.com', '123456');
+    await b.verifyOtp(OtpChannel.phone, '+919876543210', '123456');
+    await b.setDob(DateTime(1998, 3, 3));
+    await b.createProfile(fullName: 'Asha Menon', city: 'Kochi', details: const ProfilePatch({}));
     final me = (await b.myProfile())!;
     expect((await b.musicTasteOf(me.id)).isEmpty, isTrue);
     await b.saveMusicTaste(
@@ -239,7 +242,7 @@ void main() {
     await tester.tap(find.byTooltip('Photo credits and sources'));
     await tester.pumpAndSettle();
     expect(find.text('Credits & sources'), findsOneWidget);
-    expect(find.textContaining('No free-licensed photo found'), findsOneWidget);
+    expect(find.textContaining('No free-licensed photo found'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -248,15 +251,20 @@ void main() {
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
     final backend = DemoBackend();
-    await backend.verifyOtp(OtpChannel.email, 'asha@example.com', '123456');
-    final me = (await backend.myProfile())!;
+    late final String myId;
+    await tester.runAsync(() async {
+      await backend.verifyOtp(OtpChannel.phone, '+919876543210', '123456');
+      await backend.setDob(DateTime(1998, 3, 3));
+      await backend.createProfile(fullName: 'Asha Menon', city: 'Kochi', details: const ProfilePatch({}));
+      myId = (await backend.myProfile())!.id;
+    });
     final client = MusicTasteClient(client: fakeWeb());
     await tester.pumpWidget(
       ProviderScope(
         overrides: [backendProvider.overrideWithValue(backend), musicTasteClientProvider.overrideWithValue(client)],
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
-          home: Scaffold(body: MusicTastePickerSheet(myId: me.id)),
+          home: Scaffold(body: MusicTastePickerSheet(myId: myId)),
         ),
       ),
     );
@@ -277,9 +285,12 @@ void main() {
     await tester.tap(find.text('Kesariya').first);
     await tester.pump();
     expect(find.text('Songs 1/6'), findsOneWidget);
-    await tester.tap(find.text('Save'));
-    await tester.pump(const Duration(milliseconds: 300));
-    final saved = await backend.musicTasteOf(me.id);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save'));
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+    });
+    await tester.pump();
+    final saved = await backend.musicTasteOf(myId);
     expect(saved.artists.single.name, 'A. R. Rahman');
     expect(
       saved.artists.single.photo,

@@ -71,7 +71,7 @@ class MusicTaste {
   factory MusicTaste.fromJson(Object? json) {
     if (json is! Map) return empty;
     List<T> list<T>(Object? v, T Function(Map<String, dynamic>) f) => [
-      for (final e in (v as List? ?? const []))
+      for (final e in (v is List ? v : const []))
         if (e is Map) f(e.cast<String, dynamic>()),
     ];
     return MusicTaste(artists: list(json['artists'], TasteArtist.fromJson), songs: list(json['songs'], TasteSong.fromJson));
