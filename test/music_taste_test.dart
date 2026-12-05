@@ -215,16 +215,15 @@ void main() {
     expect(t.songs.single.artist, 'X');
   });
 
-  testWidgets('profile card shows artists, songs and the credits sheet', (tester) async {
+  testWidgets('profile card shows the songs and the credits sheet (no artists)', (tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
     const taste = MusicTaste(
-      artists: [
-        TasteArtist(id: '1', name: 'A. R. Rahman', credit: 'Jane', license: 'CC BY-SA 4.0'),
-        TasteArtist(id: '2', name: 'Shreya Ghoshal'),
+      songs: [
+        TasteSong(id: '9', name: 'Kesariya', artist: 'Arijit Singh', url: 'https://music.apple.com/in/song/9'),
+        TasteSong(id: '10', name: 'Naatu Naatu', artist: 'Rahul Sipligunj'),
       ],
-      songs: [TasteSong(id: '9', name: 'Kesariya', artist: 'Arijit Singh', url: 'https://music.apple.com/in/song/9')],
     );
     await tester.pumpWidget(
       MaterialApp(
@@ -235,18 +234,18 @@ void main() {
       ),
     );
     expect(find.text('Music taste'), findsOneWidget);
-    expect(find.text('A. R. Rahman'), findsOneWidget);
+    expect(find.text('FAV SONGS'), findsOneWidget);
+    expect(find.text('FAVOURITE ARTISTS'), findsNothing);
     expect(find.text('Kesariya'), findsOneWidget);
     expect(find.text('Zero audio stored'), findsOneWidget);
-    expect(find.text('AR'), findsOneWidget, reason: 'initials when there is no photo');
-    await tester.tap(find.byTooltip('Photo credits and sources'));
+    await tester.tap(find.byTooltip('Credits and sources'));
     await tester.pumpAndSettle();
     expect(find.text('Credits & sources'), findsOneWidget);
-    expect(find.textContaining('No free-licensed photo found'), findsNWidgets(2));
+    expect(find.text('Apple Music ↗'), findsOneWidget, reason: 'only the song with a link has one');
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('picker: search, add up to 6, save, and it shows on the profile', (tester) async {
+  testWidgets('picker: search songs, add up to 6, save, and it is stored on the profile', (tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
     tester.view.devicePixelRatio = 2.625;
     addTearDown(tester.view.reset);
@@ -269,35 +268,25 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Artists 0/6'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), 'rahman');
+    expect(find.text('Favourite songs'), findsOneWidget);
+    expect(find.text('0/6'), findsOneWidget);
+    expect(find.text('Artists 0/6'), findsNothing, reason: 'artists were removed');
+    await tester.enterText(find.byType(TextField), 'kesariya');
     await tester.pump(const Duration(milliseconds: 450)); // debounce
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Shreya Ghoshal'), findsWidgets);
-    await tester.tap(find.text('A. R. Rahman').first);
-    await tester.pump();
-    expect(find.text('Artists 1/6'), findsOneWidget);
-    expect(find.text('Added ✓'), findsOneWidget);
-    // switch to songs
-    await tester.tap(find.text('Songs 0/6'));
-    await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.text('Kesariya').first);
     await tester.pump();
-    expect(find.text('Songs 1/6'), findsOneWidget);
+    expect(find.text('1/6'), findsOneWidget);
+    expect(find.text('Added ✓'), findsOneWidget);
     await tester.runAsync(() async {
       await tester.tap(find.text('Save'));
       await Future<void>.delayed(const Duration(milliseconds: 600));
     });
     await tester.pump();
     final saved = await backend.musicTasteOf(myId);
-    expect(saved.artists.single.name, 'A. R. Rahman');
-    expect(
-      saved.artists.single.photo,
-      'https://upload.wikimedia.org/thumb/AR.jpg',
-      reason: 'the portrait is looked up and saved with its credit',
-    );
+    expect(saved.artists, isEmpty);
     expect(saved.songs.single.name, 'Kesariya');
+    expect(saved.songs.single.url, 'https://music.apple.com/in/song/501');
     expect(tester.takeException(), isNull);
   });
 }
