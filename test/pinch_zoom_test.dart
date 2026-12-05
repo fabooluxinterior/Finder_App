@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:finder_app/core/pinch_zoom.dart';
 
 void main() {
+  pinchInList();
   testWidgets('two fingers zoom in place and glide back; one finger or a tap does nothing', (tester) async {
     var taps = 0;
     await tester.pumpWidget(
@@ -44,5 +45,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('photo')), findsOneWidget);
     expect(tester.getCenter(find.byKey(const Key('photo'))), c);
+  });
+}
+
+void pinchInList() {
+  testWidgets('works inside a scrolling page with a child that is not itself hit-testable (like an image)', (tester) async {
+    final controller = ScrollController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            controller: controller,
+            children: const [
+              SizedBox(height: 100),
+              PinchZoom(child: SizedBox(key: Key('img'), width: 300, height: 300)),
+              SizedBox(height: 1500),
+            ],
+          ),
+        ),
+      ),
+    );
+    final c = tester.getCenter(find.byKey(const Key('img')));
+    final a = await tester.startGesture(c - const Offset(20, 0), pointer: 1);
+    final b = await tester.startGesture(c + const Offset(20, 0), pointer: 2);
+    await a.moveTo(c - const Offset(80, 30));
+    await b.moveTo(c + const Offset(80, 30));
+    await tester.pump();
+    expect(find.byKey(const Key('img')), findsNWidgets(2));
+    expect(controller.offset, 0); // the page did not scroll
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('img')), findsOneWidget);
   });
 }

@@ -127,8 +127,17 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
   );
 
   @override
-  Widget build(BuildContext context) =>
-      Listener(onPointerDown: _down, onPointerMove: _move, onPointerUp: _up, onPointerCancel: _up, child: widget.child);
+  Widget build(BuildContext context) => Listener(
+    // Opaque: a photo itself is not hit-testable, so without this the touches never reach us.
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _up,
+    // A scale recogniser makes the two-finger gesture win over the page scroll (so the page stays still while zooming);
+    // with one finger it does nothing and the page scrolls as usual.
+    child: GestureDetector(behavior: HitTestBehavior.opaque, onScaleUpdate: (_) {}, child: widget.child),
+  );
 }
 
 class _Zoom {
