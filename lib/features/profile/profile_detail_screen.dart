@@ -9,7 +9,7 @@ import '../../providers.dart';
 import '../deck/profile_card.dart';
 import '../onboarding/onboarding_flow.dart' show lifestyleIcon;
 import '../profile_builder/icebreaker_sheet.dart';
-import '../profile_builder/spotify_card.dart';
+import '../profile_builder/music_taste_ui.dart';
 import '../../core/phosphor.dart';
 import '../../models/profile_catalog.dart';
 import '../safety/safety_actions.dart';
@@ -90,10 +90,10 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
         if (i < prompts.length) promptCard(prompts[i]),
         if (i == 0) _BasicsSection(profile: profile),
         if (i < extra.length) _PhotoCard(url: extra[i], name: profile.fullName),
-        if (i == 1 && SpotifyProfileCard.hasContent(profile)) SpotifyProfileCard(profile: profile),
+        if (i == 1) MusicTasteSection(userId: profile.id),
       ],
       if (prompts.isEmpty && extra.isEmpty) _BasicsSection(profile: profile),
-      if (SpotifyProfileCard.hasContent(profile) && prompts.length < 2 && extra.length < 2) SpotifyProfileCard(profile: profile),
+      if (prompts.length < 2 && extra.length < 2) MusicTasteSection(userId: profile.id),
     ];
 
     return Scaffold(

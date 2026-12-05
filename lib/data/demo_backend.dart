@@ -19,6 +19,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/music_taste.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/profile_catalog.dart';
@@ -883,6 +884,23 @@ class DemoBackend implements FinderBackend {
     _music = _music.copyWith(status: MusicStatus.reauthRequired);
     _persist();
     return MusicSyncResult.reauthRequired;
+  }
+
+  final Map<String, MusicTaste> _taste = {};
+
+  @override
+  Future<MusicTaste> musicTasteOf(String userId) async => _taste[userId] ?? MusicTaste.empty;
+
+  @override
+  Future<void> saveMusicTaste(MusicTaste taste) async {
+    await _latency();
+    final me = _me;
+    if (me == null) return;
+    _taste[me.id] = MusicTaste(
+      artists: taste.artists.take(MusicTaste.maxPerList).toList(),
+      songs: taste.songs.take(MusicTaste.maxPerList).toList(),
+    );
+    _me = _rescore(me.copyWith(musicLinked: _taste[me.id]!.isNotEmpty || me.musicLinked));
   }
 
   @override

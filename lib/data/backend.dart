@@ -7,6 +7,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/music_taste.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
@@ -153,6 +154,10 @@ abstract class FinderBackend {
 
   /// Saves hand-picked favorites (replaces the stored lists). The server looks them up again by id.
   Future<void> saveMusicPicks({required List<MusicArtist> artists, required List<MusicTrack> tracks});
+
+  /// Music Taste: up to 6 favourite artists and 6 songs, shown on the profile. Search runs on the phone ([MusicTasteClient]).
+  Future<MusicTaste> musicTasteOf(String userId);
+  Future<void> saveMusicTaste(MusicTaste taste);
 
   Future<List<PublicProfile>> fetchFeed();
 

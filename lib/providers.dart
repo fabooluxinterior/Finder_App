@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/media_cache.dart' show mediaDropped;
 import 'data/backend.dart';
 import 'data/media_service.dart';
+import 'data/music_taste_client.dart';
 import 'data/local_notifier.dart';
 import 'data/purchases_service.dart';
 import 'data/push_service.dart';
@@ -13,6 +14,7 @@ import 'models/fun_lines.dart';
 import 'models/access.dart';
 import 'models/follow_request.dart';
 import 'models/message.dart';
+import 'models/music_taste.dart';
 import 'models/presence.dart';
 import 'models/profile.dart';
 import 'models/profile_update.dart';
@@ -253,6 +255,19 @@ final photoSlotsProvider = FutureProvider<List<PhotoSlot>>((ref) async {
 final musicStateProvider = FutureProvider<MusicState>((ref) async {
   ref.watch(authUserProvider);
   return ref.watch(backendProvider).musicState();
+});
+
+/// Searches iTunes and Wikimedia from the phone. Tests override it with a fake HTTP client.
+final musicTasteClientProvider = Provider<MusicTasteClient>((ref) {
+  final c = MusicTasteClient();
+  ref.onDispose(c.close);
+  return c;
+});
+
+/// Someone's Music Taste (artists + songs). Refetched when a profile is saved.
+final musicTasteProvider = FutureProvider.family<MusicTaste, String>((ref, userId) async {
+  ref.watch(authUserProvider);
+  return ref.watch(backendProvider).musicTasteOf(userId);
 });
 
 /// Full profile cards (with shared artists/interests), kept for the session

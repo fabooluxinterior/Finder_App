@@ -81,7 +81,7 @@ class ProfileCompletion {
     } else if ((p.occupation ?? '').isEmpty || (p.education ?? '').isEmpty) {
       next = 'Add your work and education';
     } else if (!p.musicLinked) {
-      next = 'Connect Spotify (+5%)';
+      next = 'Add your music taste (+5%)';
     }
     return ProfileCompletion._(score, next, parts);
   }

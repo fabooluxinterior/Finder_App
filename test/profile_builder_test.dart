@@ -137,7 +137,7 @@ void main() {
         languages: const ['English'],
         lifestyle: const {'intention': 'a', 'activity': 'b', 'drinking': 'c', 'smoking': 'd', 'zodiac': 'e', 'culture': 'f'},
       );
-      expect(ProfileCompletion.of(full).nextStep, 'Connect Spotify (+5%)');
+      expect(ProfileCompletion.of(full).nextStep, 'Add your music taste (+5%)');
       expect(ProfileCompletion.of(full.copyWith(musicLinked: true)).nextStep, isNull);
     });
   });

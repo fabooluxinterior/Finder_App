@@ -14,7 +14,7 @@ import '../onboarding/onboarding_flow.dart' show AttributeRow, lifestyleIcon;
 import '../profile_builder/choice_sheet.dart';
 import '../profile_builder/completion_meter.dart';
 import '../profile_builder/interest_picker.dart';
-import '../profile_builder/music_panel.dart';
+import '../profile_builder/music_taste_ui.dart';
 import '../profile_builder/photo_grid.dart';
 import '../profile_builder/prompt_editor.dart';
 import 'profile_detail_screen.dart';
@@ -274,8 +274,8 @@ class _ProfileEditorScreenState extends ConsumerState<ProfileEditorScreen> {
             ],
           ),
 
-          const SectionLabel('Connected accounts', padding: EdgeInsets.fromLTRB(4, 26, 4, 10)),
-          const MusicPanel(),
+          const SectionLabel('Music taste', padding: EdgeInsets.fromLTRB(4, 26, 4, 10)),
+          const MusicTastePanel(),
           const SizedBox(height: 12),
           Text(
             'Your profile is visible to signed-in members except people you’ve blocked. '

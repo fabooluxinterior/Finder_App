@@ -18,6 +18,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/music_taste.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/security.dart';
@@ -574,6 +575,18 @@ class SupabaseBackend implements FinderBackend {
     } on FunctionException {
       return MusicSyncResult.cached; // keep showing the stored list
     }
+  });
+
+  @override
+  Future<MusicTaste> musicTasteOf(String userId) =>
+      _guard(() async => MusicTaste.fromJson(await _db.rpc('music_taste_of', params: {'p_user': userId})));
+
+  @override
+  Future<void> saveMusicTaste(MusicTaste taste) => _guard(() async {
+    await _db.rpc('save_music_taste', params: {
+      'p_artists': [for (final a in taste.artists) a.toJson()],
+      'p_songs': [for (final s in taste.songs) s.toJson()],
+    });
   });
 
   @override

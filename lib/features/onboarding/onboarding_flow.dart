@@ -16,7 +16,7 @@ import '../../providers.dart';
 import '../profile_builder/choice_sheet.dart';
 import '../profile_builder/completion_meter.dart';
 import '../profile_builder/interest_picker.dart';
-import '../profile_builder/music_panel.dart';
+import '../profile_builder/music_taste_ui.dart';
 import '../profile_builder/photo_grid.dart';
 import '../profile_builder/prompt_editor.dart';
 import 'dob.dart';
@@ -607,9 +607,9 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     final c = context.fc;
     final me = ref.watch(myProfileProvider).value;
     return [
-      Text('Link your music if you like, then you’re ready.', style: TextStyle(fontSize: 16, height: 1.45, color: c.ink3)),
+      Text('Add your favourite artists and songs if you like, then you’re ready.', style: TextStyle(fontSize: 16, height: 1.45, color: c.ink3)),
       const SizedBox(height: 18),
-      const MusicPanel(),
+      const MusicTastePanel(),
       const SizedBox(height: 14),
       if (me != null) CompletionMeter(profile: me),
     ];
