@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/brand.dart';
 import '../../core/errors.dart';
 import '../../core/phosphor.dart';
 import '../../core/theme.dart';
@@ -625,13 +626,20 @@ class _Row extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
-                  color: on ? c.accent : Colors.transparent,
+                  color: Colors.transparent,
                   borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: on ? c.accent : c.hair),
+                  border: Border.all(color: on ? c.ink.withValues(alpha: 0.35) : c.hair),
                 ),
-                child: Text(
-                  on ? 'Added' : '+ Add',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : c.ink),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The same verified tick the rest of the app uses.
+                    if (on) ...[const VerifiedTick(size: 16), const SizedBox(width: 6)],
+                    Text(
+                      on ? 'Added' : '+ Add',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.ink),
+                    ),
+                  ],
                 ),
               ),
             ],
