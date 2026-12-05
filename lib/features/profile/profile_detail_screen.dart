@@ -111,19 +111,16 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      PinchZoom(
-                        zoomChild: ProfilePhoto(url: photos[index], name: profile.fullName),
-                        child: AnimatedSwitcher(
-                          duration: Motion.of(context, const Duration(milliseconds: 220)),
-                          layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
-                          child: index == 0
-                              ? Hero(
-                                  key: const ValueKey(0),
-                                  tag: ProfileCard.heroTag(profile.id),
-                                  child: ProfilePhoto(url: photos[0], name: profile.fullName),
-                                )
-                              : ProfilePhoto(key: ValueKey(index), url: photos[index], name: profile.fullName),
-                        ),
+                      AnimatedSwitcher(
+                        duration: Motion.of(context, const Duration(milliseconds: 220)),
+                        layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                        child: index == 0
+                            ? Hero(
+                                key: const ValueKey(0),
+                                tag: ProfileCard.heroTag(profile.id),
+                                child: ProfilePhoto(url: photos[0], name: profile.fullName),
+                              )
+                            : ProfilePhoto(key: ValueKey(index), url: photos[index], name: profile.fullName),
                       ),
                       const IgnorePointer(
                         child: DecoratedBox(
