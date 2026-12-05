@@ -5,6 +5,7 @@ import 'package:finder_app/core/pinch_zoom.dart';
 
 void main() {
   pinchInList();
+  gliding();
   testWidgets('two fingers zoom in place and glide back; one finger or a tap does nothing', (tester) async {
     var taps = 0;
     await tester.pumpWidget(
@@ -77,5 +78,44 @@ void pinchInList() {
     await b.up();
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('img')), findsOneWidget);
+  });
+}
+
+void gliding() {
+  testWidgets('gliding back never dips down or up: a centred pinch stays centred every frame, even if the page is nudged', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListView(
+            controller: controller,
+            children: const [
+              SizedBox(height: 100),
+              PinchZoom(child: SizedBox(key: Key('img'), width: 300, height: 300)),
+              SizedBox(height: 1500),
+            ],
+          ),
+        ),
+      ),
+    );
+    final c = tester.getCenter(find.byKey(const Key('img')));
+    final a = await tester.startGesture(c - const Offset(20, 0), pointer: 1);
+    final b = await tester.startGesture(c + const Offset(20, 0), pointer: 2);
+    await a.moveTo(c - const Offset(90, 0));
+    await b.moveTo(c + const Offset(90, 0));
+    await tester.pump();
+    await a.up();
+    await b.up();
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final copy = find.byKey(const Key('img'));
+      final centre = tester.getCenter(copy.last);
+      expect((centre.dy - c.dy).abs(), lessThan(1.0), reason: 'frame $i: the photo must not drift up or down');
+    }
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(find.byKey(const Key('img'))), c);
+    expect(controller.offset, 0);
   });
 }

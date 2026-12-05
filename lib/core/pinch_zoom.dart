@@ -27,6 +27,7 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
     ..addListener(_tickBack);
   final _view = ValueNotifier<_Zoom>(const _Zoom(1, Offset.zero));
   OverlayEntry? _entry;
+  ScrollHoldController? _hold;
   bool _hideOriginal = false;
   Rect _rect = Rect.zero;
   double _startDist = 1;
@@ -35,6 +36,7 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
 
   @override
   void dispose() {
+    _hold?.cancel();
     _back.dispose();
     _entry?.remove();
     _entry = null;
@@ -65,6 +67,8 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
     _startFocal = _focal;
     _view.value = const _Zoom(1, Offset.zero);
     if (_entry == null) {
+      // Freeze the page behind the photo while it is zoomed, so it cannot slide (and bounce back) under the fingers.
+      _hold = Scrollable.maybeOf(context)?.position.hold(() => _hold = null);
       _entry = OverlayEntry(builder: _overlay);
       Overlay.of(context, rootOverlay: true).insert(_entry!);
       setState(() => _hideOriginal = true);
@@ -101,11 +105,16 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
   }
 
   void _tickBack() {
-    _measure();
+    final start = _rect;
+    final live = _measure() ? _rect : start;
+    _rect = start;
     final t = Curves.easeOutQuart.transform(_back.value);
-    _view.value = _Zoom(_from.scale + (1 - _from.scale) * t, _from.shift * (1 - t));
+    // The photo glides back to where it sits on the page right now (not where it sat when the pinch began), so it lands exactly.
+    _view.value = _Zoom(_from.scale + (1 - _from.scale) * t, _from.shift * (1 - t), Rect.lerp(start, live, t));
     if (_back.isCompleted) {
       // Show the original again in the same frame the copy goes away: both sit on the same spot, so nothing blinks.
+      _hold?.cancel();
+      _hold = null;
       if (mounted) setState(() => _hideOriginal = false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _entry?.remove();
@@ -125,7 +134,7 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
               child: ColoredBox(color: Colors.black.withValues(alpha: dim)),
             ),
             Positioned.fromRect(
-              rect: _rect,
+              rect: z.rect ?? _rect,
               child: Transform.translate(
                 offset: z.shift,
                 child: Transform.scale(
@@ -159,7 +168,10 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
 }
 
 class _Zoom {
-  const _Zoom(this.scale, this.shift);
+  const _Zoom(this.scale, this.shift, [this.rect]);
   final double scale;
   final Offset shift;
+
+  /// Where the photo is drawn; null = where it was when the pinch began.
+  final Rect? rect;
 }
