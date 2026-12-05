@@ -203,6 +203,12 @@ abstract class FinderBackend {
   /// Deletes a message you sent from both phones; "Message deleted" stays in its place.
   Future<void> deleteMessage(String peerId, String messageId);
 
+  /// Removes the messages from this phone only. Works for any message, sent or received.
+  Future<void> deleteMessagesForMe(String peerId, List<String> messageIds);
+
+  /// Deletes the messages for both people. Only your own messages sent within [ChatMessage.everyoneWindow].
+  Future<void> deleteMessagesForEveryone(String peerId, List<String> messageIds);
+
   /// Tells the server you are using the app (for "online" / "last seen"). Cheap and rate-limited server side.
   Future<void> touchPresence();
 

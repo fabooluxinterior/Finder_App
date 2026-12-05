@@ -60,6 +60,13 @@ class MessageVault {
     return list;
   }
 
+  /// "Delete for me": drops these messages from this phone's copy only (the other person keeps theirs).
+  Future<List<ChatMessage>> remove(String me, String peer, Set<String> ids) => _serial(() async {
+    final list = (await load(me, peer)).where((x) => !ids.contains(x.id)).toList();
+    await _kv.write(_key(me, peer), jsonEncode(list.map((e) => e.toJson()).toList()));
+    return list;
+  });
+
   Future<void> deleteThread(String me, String peer) => _kv.delete(_key(me, peer));
 
   /// Client message ids already accepted (replay / duplicate guard).

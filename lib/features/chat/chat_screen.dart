@@ -322,6 +322,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
 
   /// Messages picked (long-press) to report as evidence.
   final _selected = <String>{};
+  final _trashKey = GlobalKey();
 
   /// Messages present when the thread opened don't animate; new ones do.
   Set<String>? _initialIds;
@@ -794,108 +795,90 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _text.clear();
   }
 
-  Future<void> _deleteMessage(ChatMessage m) async {
-    final c = context.fc;
-    final ok = await showModalBottomSheet<bool>(
+  /// Long-press starts selecting (like WhatsApp); tap adds or removes more. The top bar then offers delete and report,
+  /// and, while exactly one message is picked, reply / info / edit.
+  void _startSelecting(ChatMessage m) {
+    Fx.instance.tap();
+    _toggle(m);
+  }
+
+  Future<void> _deleteSelected(List<ChatMessage> thread, String me) async {
+    final picked = thread.where((m) => _selected.contains(m.id)).toList();
+    if (picked.isEmpty) return;
+    final box = _trashKey.currentContext?.findRenderObject() as RenderBox?;
+    final anchor = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
+    final now = DateTime.now();
+    // "Delete for everyone" only when every picked message is yours and was sent in the last 7 days.
+    final canEveryone = picked.every((m) => m.canDeleteForEveryone(me, now));
+    final choice = await showGeneralDialog<String>(
       context: context,
-      backgroundColor: c.surface,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Delete this message?',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'It is removed for both of you. ${widget.peer.firstName} will only see that a message was deleted.',
-                style: TextStyle(fontSize: 14.5, height: 1.4, color: c.ink3),
-              ),
-              const SizedBox(height: 16),
-              PillButton(label: 'Delete for everyone', onTap: () => Navigator.pop(ctx, true)),
-              const SizedBox(height: 8),
-              Center(
-                child: TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              ),
-            ],
-          ),
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: Colors.black.withValues(alpha: 0.28),
+      transitionDuration: Motion.of(context, const Duration(milliseconds: 180)),
+      pageBuilder: (ctx, _, _) => _DeletePopup(anchor: anchor, canEveryone: canEveryone),
+      transitionBuilder: (ctx, anim, _, child) => FadeTransition(
+        opacity: anim,
+        child: ScaleTransition(
+          alignment: Alignment.topRight,
+          scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: anim, curve: Motion.easeOut)),
+          child: child,
         ),
       ),
     );
-    if (ok != true || !mounted) return;
+    if (!mounted || choice == null || choice == 'cancel') return;
+    final ids = picked.map((m) => m.id).toList();
     try {
-      await ref.read(backendProvider).deleteMessage(widget.peer.id, m.id);
+      if (choice == 'everyone') {
+        await ref.read(backendProvider).deleteMessagesForEveryone(widget.peer.id, ids);
+      } else {
+        await ref.read(backendProvider).deleteMessagesForMe(widget.peer.id, ids);
+      }
       Fx.instance.tap();
+      if (mounted) setState(_selected.clear);
     } catch (e) {
       await _handleError(e);
     }
   }
 
-  /// Long-press: your own messages can be edited or deleted; anyone's can be picked to report.
-  Future<void> _messageActions(ChatMessage m, bool mine) async {
-    if (m.deleted) return;
-    Fx.instance.tap();
+  /// The top bar while messages are picked: cancel, count, (reply / info / edit for one), report, delete.
+  Widget _selectionBar(List<ChatMessage> thread, String me) {
     final c = context.fc;
-    final canEdit = mine && m.content != null && !m.isVoice && !m.isImage;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: c.surface,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: Icon(Icons.reply_rounded, color: c.ink2),
-              title: const Text('Reply'),
-              onTap: () => Navigator.pop(ctx, 'reply'),
-            ),
-            if (mine)
-              ListTile(
-                leading: Icon(Icons.info_outline, color: c.ink2),
-                title: const Text('Message info'),
-                onTap: () => Navigator.pop(ctx, 'info'),
-              ),
-            if (canEdit)
-              ListTile(
-                leading: Icon(Icons.edit_outlined, color: c.ink2),
-                title: const Text('Edit'),
-                onTap: () => Navigator.pop(ctx, 'edit'),
-              ),
-            if (mine)
-              ListTile(
-                leading: Icon(PhosphorIconsRegular.trash, color: c.accent),
-                title: Text('Delete for everyone', style: TextStyle(color: c.accent)),
-                onTap: () => Navigator.pop(ctx, 'delete'),
-              ),
-            ListTile(
-              leading: Icon(PhosphorIconsRegular.flag, color: c.ink2),
-              title: const Text('Select to report'),
-              onTap: () => Navigator.pop(ctx, 'report'),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
-    );
-    if (!mounted) return;
-    switch (choice) {
-      case 'reply':
-        _startReply(m);
-      case 'info':
-        await _messageInfo(m);
-      case 'edit':
-        _startEdit(m);
-      case 'delete':
-        await _deleteMessage(m);
-      case 'report':
-        _toggle(m);
+    final picked = thread.where((m) => _selected.contains(m.id)).toList();
+    final one = picked.length == 1 ? picked.first : null;
+    void done(VoidCallback f) {
+      setState(_selected.clear);
+      f();
     }
+
+    Widget action(String tip, Widget icon, VoidCallback? onTap, {Key? key}) =>
+        IconButton(key: key, tooltip: tip, onPressed: onTap, icon: icon);
+
+    return Row(
+      key: const ValueKey('select'),
+      children: [
+        IconButton(
+          onPressed: () => setState(_selected.clear),
+          tooltip: 'Cancel',
+          icon: VIcon(VIcons.close, size: 24, color: c.ink2),
+        ),
+        Expanded(
+          child: Text(
+            '${picked.length} selected',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink),
+          ),
+        ),
+        if (one != null && !one.deleted && !widget.peer.isDeleted) ...[
+          action('Reply', Icon(Icons.reply_rounded, color: c.ink2), () => done(() => _startReply(one))),
+          if (one.senderId == me)
+            action('Message info', Icon(Icons.info_outline, color: c.ink2), () => done(() => _messageInfo(one))),
+          if (one.senderId == me && one.content != null && !one.isVoice && !one.isImage)
+            action('Edit', Icon(Icons.edit_outlined, color: c.ink2), () => done(() => _startEdit(one))),
+        ],
+        action('Select to report', Icon(PhosphorIconsRegular.flag, color: c.ink2), () => _reportSelected(thread)),
+        action('Delete', Icon(PhosphorIconsRegular.trash, color: c.ink), () => _deleteSelected(thread, me), key: _trashKey),
+      ],
+    );
   }
 
   /// Reports one received photo straight from its warning overlay.
@@ -971,115 +954,125 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: c.line)),
             ),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: () => Navigator.maybePop(context),
-                  icon: VIcon(VIcons.back, size: 24, color: c.ink),
-                  tooltip: 'Back',
-                ),
-                Expanded(
-                  child: Pressable(
-                    scale: 0.98,
-                    haptic: false,
-                    onTap: gone ? null : _openProfile,
-                    child: Row(
-                      children: [
-                        Avatar(url: gone ? null : widget.peer.primaryPhoto, name: widget.peer.fullName, size: 44),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
+            child: _selected.isNotEmpty
+                ? _selectionBar(thread, me ?? '')
+                : Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: VIcon(VIcons.back, size: 24, color: c.ink),
+                        tooltip: 'Back',
+                      ),
+                      Expanded(
+                        child: Pressable(
+                          scale: 0.98,
+                          haptic: false,
+                          onTap: gone ? null : _openProfile,
+                          child: Row(
                             children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      widget.peer.firstName,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.ink),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  if (widget.peer.isVerified) const VerifiedBadge(size: 16),
-                                ],
-                              ),
-                              // What they are doing uses the same quiet words with a sweeping light as the line
-                              // under the messages; otherwise online / last seen.
-                              AnimatedSwitcher(
-                                duration: Motion.of(context, const Duration(milliseconds: 180)),
-                                transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
-                                layoutBuilder: (current, previous) =>
-                                    Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                                child: gone
-                                    ? Text(
-                                        'Account deleted',
-                                        key: const ValueKey('gone'),
-                                        style: TextStyle(fontSize: 13, height: 18 / 13, color: c.muted),
-                                      )
-                                    : theirState != PeerState.idle
-                                    ? SizedBox(
-                                        key: ValueKey(theirState),
-                                        height: 18,
-                                        child: WordsLine(words: theirState.words, size: 13, color: c.accent),
-                                      )
-                                    : Text(
-                                        _presenceText ?? widget.peer.city,
-                                        key: const ValueKey('presence'),
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          height: 18 / 13,
-                                          color: _presenceText == 'online' ? c.accent : c.muted,
+                              Avatar(url: gone ? null : widget.peer.primaryPhoto, name: widget.peer.fullName, size: 44),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            widget.peer.firstName,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              height: 22 / 17,
+                                              fontWeight: FontWeight.w600,
+                                              color: c.ink,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 4),
+                                        if (widget.peer.isVerified) const VerifiedBadge(size: 16),
+                                      ],
+                                    ),
+                                    // What they are doing uses the same quiet words with a sweeping light as the line
+                                    // under the messages; otherwise online / last seen.
+                                    AnimatedSwitcher(
+                                      duration: Motion.of(context, const Duration(milliseconds: 180)),
+                                      transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
+                                      layoutBuilder: (current, previous) =>
+                                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                                      child: gone
+                                          ? Text(
+                                              'Account deleted',
+                                              key: const ValueKey('gone'),
+                                              style: TextStyle(fontSize: 13, height: 18 / 13, color: c.muted),
+                                            )
+                                          : theirState != PeerState.idle
+                                          ? SizedBox(
+                                              key: ValueKey(theirState),
+                                              height: 18,
+                                              child: WordsLine(words: theirState.words, size: 13, color: c.accent),
+                                            )
+                                          : Text(
+                                              _presenceText ?? widget.peer.city,
+                                              key: const ValueKey('presence'),
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                height: 18 / 13,
+                                                color: _presenceText == 'online' ? c.accent : c.muted,
+                                              ),
+                                            ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      if (!gone) CallButton(peer: widget.peer, connectedAt: conn?.connectedAt),
+                      PopupMenuButton<String>(
+                        icon: VIcon(VIcons.more, size: 24, color: c.ink),
+                        color: c.surface,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        onSelected: (v) async {
+                          switch (v) {
+                            case 'remove':
+                              if (await _confirmRemoveDeleted() && context.mounted) Navigator.pop(context);
+                            case 'scheduled':
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(builder: (_) => ScheduledMessagesScreen(peer: widget.peer)),
+                              );
+                            case 'disappearing':
+                              _chooseDisappearing();
+                            case 'verify':
+                              Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyNumberScreen(peer: widget.peer)));
+                            case 'report':
+                              if (await showReportSheet(context, widget.peer, thread: thread) && context.mounted) {
+                                Navigator.pop(context);
+                              }
+                            case 'block':
+                              if (await confirmBlock(context, ref, widget.peer) && context.mounted) Navigator.pop(context);
+                            case 'unmatch':
+                              if (await confirmUnmatch(context, ref, widget.peer) && context.mounted) Navigator.pop(context);
+                          }
+                        },
+                        itemBuilder: (_) => gone
+                            ? [_menuItem('remove', PhosphorIconsRegular.trash, 'Remove chat')]
+                            : [
+                                _menuItem('scheduled', Icons.schedule, 'Scheduled messages'),
+                                _menuItem('disappearing', Icons.timer_outlined, 'Disappearing messages'),
+                                if (backend.isEndToEndEncrypted)
+                                  _menuItem('verify', PhosphorIconsRegular.shieldCheck, 'Verify encryption'),
+                                _menuItem('report', PhosphorIconsRegular.flag, 'Report'),
+                                _menuItem('block', PhosphorIconsRegular.prohibit, 'Block'),
+                                _menuItem('unmatch', PhosphorIconsRegular.userMinus, 'Unmatch'),
+                              ],
+                      ),
+                    ],
                   ),
-                ),
-                if (!gone) CallButton(peer: widget.peer, connectedAt: conn?.connectedAt),
-                PopupMenuButton<String>(
-                  icon: VIcon(VIcons.more, size: 24, color: c.ink),
-                  color: c.surface,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                  onSelected: (v) async {
-                    switch (v) {
-                      case 'remove':
-                        if (await _confirmRemoveDeleted() && context.mounted) Navigator.pop(context);
-                      case 'scheduled':
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => ScheduledMessagesScreen(peer: widget.peer)));
-                      case 'disappearing':
-                        _chooseDisappearing();
-                      case 'verify':
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => SafetyNumberScreen(peer: widget.peer)));
-                      case 'report':
-                        if (await showReportSheet(context, widget.peer, thread: thread) && context.mounted) {
-                          Navigator.pop(context);
-                        }
-                      case 'block':
-                        if (await confirmBlock(context, ref, widget.peer) && context.mounted) Navigator.pop(context);
-                      case 'unmatch':
-                        if (await confirmUnmatch(context, ref, widget.peer) && context.mounted) Navigator.pop(context);
-                    }
-                  },
-                  itemBuilder: (_) => gone
-                      ? [_menuItem('remove', PhosphorIconsRegular.trash, 'Remove chat')]
-                      : [
-                          _menuItem('scheduled', Icons.schedule, 'Scheduled messages'),
-                          _menuItem('disappearing', Icons.timer_outlined, 'Disappearing messages'),
-                          if (backend.isEndToEndEncrypted)
-                            _menuItem('verify', PhosphorIconsRegular.shieldCheck, 'Verify encryption'),
-                          _menuItem('report', PhosphorIconsRegular.flag, 'Report'),
-                          _menuItem('block', PhosphorIconsRegular.prohibit, 'Block'),
-                          _menuItem('unmatch', PhosphorIconsRegular.userMinus, 'Unmatch'),
-                        ],
-                ),
-              ],
-            ),
           ),
         ),
       ),
@@ -1180,13 +1173,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                 final picked = _selected.contains(m.id);
                                 final bubble = GestureDetector(
                                   behavior: HitTestBehavior.translucent,
-                                  onLongPress: () => _selected.isEmpty ? _messageActions(m, mine) : _toggle(m),
+                                  onLongPress: () => _selected.isEmpty ? _startSelecting(m) : _toggle(m),
                                   onTap: _selected.isEmpty ? null : () => _toggle(m),
                                   child: AnimatedContainer(
                                     duration: Motion.of(context, Motion.fast),
                                     decoration: BoxDecoration(
                                       color: picked
-                                          ? c.accent.withValues(alpha: 0.16)
+                                          ? c.ink.withValues(alpha: 0.09)
                                           : (_highlightId == m.id ? c.accent.withValues(alpha: 0.24) : Colors.transparent),
                                       borderRadius: BorderRadius.circular(16),
                                     ),
@@ -1231,14 +1224,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
             child: AnimatedSwitcher(
               duration: Motion.of(context, Motion.fast),
               switchInCurve: Motion.easeOut,
-              child: _selected.isNotEmpty
-                  ? _SelectionBar(
-                      key: const ValueKey('select'),
-                      count: _selected.length,
-                      onCancel: () => setState(_selected.clear),
-                      onReport: () => _reportSelected(thread),
-                    )
-                  : _recording
+              child: _recording
                   ? VoiceRecorderBar(
                       key: const ValueKey('rec'),
                       recorder: _recorder,
@@ -2110,45 +2096,6 @@ class _ChatPhotoViewerState extends State<ChatPhotoViewer> with SingleTickerProv
   );
 }
 
-class _SelectionBar extends StatelessWidget {
-  const _SelectionBar({super.key, required this.count, required this.onCancel, required this.onReport});
-  final int count;
-  final VoidCallback onCancel;
-  final VoidCallback onReport;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.fc;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: c.line)),
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            onPressed: onCancel,
-            tooltip: 'Cancel',
-            icon: Icon(PhosphorIconsRegular.x, color: c.ink2),
-          ),
-          Expanded(
-            child: Text(
-              '$count selected',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.ink),
-            ),
-          ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
-            onPressed: onReport,
-            icon: const Icon(PhosphorIconsRegular.flag, size: 18),
-            label: const Text('Report'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _DayChip extends StatelessWidget {
   const _DayChip(this.date);
   final DateTime date;
@@ -2602,4 +2549,84 @@ class _VoiceHandover implements VoiceChain {
       );
     }
   }
+}
+
+/// The small card that drops from the trash button: delete for everyone (only when allowed), delete for me, cancel.
+class _DeletePopup extends StatelessWidget {
+  const _DeletePopup({required this.anchor, required this.canEveryone});
+  final Rect? anchor;
+  final bool canEveryone;
+
+  static const _width = 244.0;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) => _card(context, box.biggest));
+
+  Widget _card(BuildContext context, Size size) {
+    final c = context.fc;
+    final a = anchor ?? Rect.fromLTWH(size.width - 52, MediaQuery.paddingOf(context).top + 10, 44, 44);
+    final right = (size.width - a.right).clamp(8.0, size.width - _width - 8);
+    Widget item(String label, Color color, String value, {FontWeight w = FontWeight.w500}) => InkWell(
+      onTap: () => Navigator.pop(context, value),
+      child: Container(
+        height: 48,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 16, fontWeight: w, color: color),
+        ),
+      ),
+    );
+    final divider = Divider(height: 1, thickness: 1, color: c.line);
+    return Stack(
+      children: [
+        Positioned(
+          top: a.bottom + 2,
+          right: right + (a.width / 2) - 11,
+          child: CustomPaint(size: const Size(22, 10), painter: _CaretPainter(c.surface)),
+        ),
+        Positioned(
+          top: a.bottom + 11,
+          right: right,
+          width: _width,
+          child: Material(
+            color: c.surface,
+            elevation: 12,
+            shadowColor: Colors.black54,
+            borderRadius: BorderRadius.circular(18),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 4),
+                if (canEveryone) ...[item('Delete for everyone', c.accent, 'everyone', w: FontWeight.w600), divider],
+                item('Delete for me', c.ink, 'me', w: FontWeight.w600),
+                divider,
+                item('Cancel', c.muted, 'cancel'),
+                const SizedBox(height: 4),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CaretPainter extends CustomPainter {
+  const _CaretPainter(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(0, size.height)
+      ..lineTo(size.width / 2, 0)
+      ..lineTo(size.width, size.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_CaretPainter old) => old.color != color;
 }

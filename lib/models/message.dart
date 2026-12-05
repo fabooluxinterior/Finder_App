@@ -186,6 +186,11 @@ class ChatMessage {
     replyTo: replyTo,
   );
 
+  /// "Delete for everyone" is offered only for your own messages, and only for this long after sending.
+  static const everyoneWindow = Duration(days: 7);
+
+  bool canDeleteForEveryone(String me, DateTime now) => senderId == me && !deleted && now.difference(createdAt) <= everyoneWindow;
+
   /// Deleted for everyone: the content, voice note and photo reference are dropped.
   ChatMessage asDeleted() => ChatMessage(
     id: id,

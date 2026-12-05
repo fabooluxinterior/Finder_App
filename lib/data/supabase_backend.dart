@@ -261,7 +261,11 @@ class SupabaseBackend implements FinderBackend {
     final target = p.editTarget ?? p.deleteTarget!;
     return _vault.update(me, peer, (x) {
       if (x.id != target || x.senderId != sender || x.deleted) return x;
-      if (p.deleteTarget != null) return x.asDeleted();
+      if (p.deleteTarget != null) {
+        // Newer apps only delete for everyone within 7 days (an hour of slack for clocks).
+        if (p.sentAt.difference(x.createdAt) > ChatMessage.everyoneWindow + const Duration(hours: 1)) return x;
+        return x.asDeleted();
+      }
       if (x.content == null || x.isVoice || x.isImage) return x;
       return x.withEditedText(p.text ?? '');
     });
@@ -1576,6 +1580,9 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<void> deleteMessage(String peerId, String messageId) async {
     final m = await _mine(peerId, messageId);
+    if (!m.canDeleteForEveryone(_me, DateTime.now())) {
+      throw const AppException(AppErrorCode.invalidInput, 'Messages can be deleted for everyone only within 7 days.');
+    }
     await _sendControl(peerId, SecurePayload(clientId: _uuid.v4(), sentAt: DateTime.now(), deleteTarget: messageId), 2);
     final list = await _vault.update(_me, peerId, (x) => x.id == messageId ? x.asDeleted() : x);
     _threads[peerId]?.add(list);
@@ -1585,6 +1592,32 @@ class SupabaseBackend implements FinderBackend {
       if (m.voice != null) await _db.storage.from('voice_notes').remove([m.voice!.path]);
       if (m.image != null) await _db.storage.from('chat_images').remove([m.image!.path]);
     } catch (_) {}
+  }
+
+  @override
+  Future<void> deleteMessagesForMe(String peerId, List<String> messageIds) async {
+    final list = await _vault.remove(_me, peerId, messageIds.toSet());
+    _threads[peerId]?.add(list);
+    _social.add(null);
+  }
+
+  @override
+  Future<void> deleteMessagesForEveryone(String peerId, List<String> messageIds) async {
+    // Check everything first so a mixed pick never half-deletes.
+    final mine = await _vault.load(_me, peerId);
+    final now = DateTime.now();
+    for (final id in messageIds) {
+      final m = mine.where((x) => x.id == id).firstOrNull;
+      if (m == null || !m.canDeleteForEveryone(_me, now)) {
+        throw const AppException(
+          AppErrorCode.invalidInput,
+          'Only your own messages sent in the last 7 days can be deleted for everyone.',
+        );
+      }
+    }
+    for (final id in messageIds) {
+      await deleteMessage(peerId, id);
+    }
   }
 
   @override

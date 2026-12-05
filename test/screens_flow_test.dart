@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:finder_app/models/message.dart';
 import 'package:finder_app/core/sensitive_scan.dart';
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/backend.dart';
@@ -312,7 +313,8 @@ void main() {
     await _settle(t, 800);
     await t.longPress(find.text('Original question'));
     await _settle(t);
-    await t.tap(find.text('Reply'));
+    expect(find.text('1 selected'), findsOneWidget);
+    await t.tap(find.byTooltip('Reply'));
     await _settle(t);
     expect(find.textContaining('Replying to'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'My answer');
@@ -325,7 +327,7 @@ void main() {
     // Message info on the sent reply.
     await t.longPress(find.text('My answer'));
     await _settle(t);
-    await t.tap(find.text('Message info'));
+    await t.tap(find.byTooltip('Message info'));
     await _settle(t);
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Delivered'), findsOneWidget);
@@ -397,7 +399,7 @@ void main() {
     // long-press: Edit
     await t.longPress(find.text('Helo there'));
     await _settle(t);
-    await t.tap(find.text('Edit'));
+    await t.tap(find.byTooltip('Edit'));
     await _settle(t);
     expect(find.text('Editing message'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'Hello there');
@@ -409,12 +411,67 @@ void main() {
     // long-press: Delete for everyone
     await t.longPress(find.text('Hello there'));
     await _settle(t);
-    await t.tap(find.text('Delete for everyone'));
+    await t.tap(find.byTooltip('Delete'));
     await _settle(t);
+    expect(find.text('Delete for me'), findsOneWidget);
     await t.tap(find.text('Delete for everyone'));
     await _settle(t, 800);
     expect(find.text('Message deleted'), findsWidgets);
     expect(find.text('Hello there'), findsNothing);
+  });
+
+  testWidgets('Chat: select several messages; a received one removes "Delete for everyone"; delete for me removes only mine', (
+    t,
+  ) async {
+    await t.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final (b, all) = (await t.runAsync(_world))!;
+    final peer = all.firstWhere((c) => c.hasChat).profile;
+    await t.runAsync(() async {
+      await b.sendText(peer.id, 'First of mine');
+      await b.sendText(peer.id, 'Second of mine');
+    });
+    await t.pumpWidget(_app(b, ChatScreen(peer: peer)));
+    await _settle(t, 800);
+    // Two of my own messages: both options are offered.
+    await t.longPress(find.text('First of mine'));
+    await _settle(t);
+    await t.tap(find.text('Second of mine'));
+    await _settle(t);
+    expect(find.text('2 selected'), findsOneWidget);
+    await t.tap(find.byTooltip('Delete'));
+    await _settle(t);
+    expect(find.text('Delete for everyone'), findsOneWidget);
+    expect(find.text('Delete for me'), findsOneWidget);
+    // Cancel changes nothing.
+    await t.tap(find.text('Cancel'));
+    await _settle(t);
+    expect(find.text('First of mine'), findsOneWidget);
+    expect(find.text('2 selected'), findsOneWidget);
+    // Add a message from them: only "Delete for me" remains.
+    final theirs = (await t.runAsync(() => b.watchMessages(peer.id).first))!
+        .lastWhere((m) => m.senderId != 'me' && m.content != null);
+    await t.tap(find.text(theirs.content!).first);
+    await _settle(t);
+    expect(find.text('3 selected'), findsOneWidget);
+    await t.tap(find.byTooltip('Delete'));
+    await _settle(t);
+    expect(find.text('Delete for everyone'), findsNothing);
+    await t.tap(find.text('Delete for me'));
+    await _settle(t, 800);
+    expect(find.text('First of mine'), findsNothing);
+    expect(find.text('Second of mine'), findsNothing);
+    expect(find.text('3 selected'), findsNothing);
+  });
+
+  test('delete for everyone only for my own messages sent within 7 days', () {
+    final now = DateTime(2026, 12, 20);
+    ChatMessage m(String from, DateTime at, {bool deleted = false}) =>
+        ChatMessage(id: 'x', senderId: from, receiverId: 'y', content: 'hi', isRead: true, createdAt: at, deleted: deleted);
+    expect(m('me', now.subtract(const Duration(days: 6, hours: 23))).canDeleteForEveryone('me', now), isTrue);
+    expect(m('me', now.subtract(const Duration(days: 7, hours: 1))).canDeleteForEveryone('me', now), isFalse);
+    expect(m('them', now).canDeleteForEveryone('me', now), isFalse);
+    expect(m('me', now, deleted: true).canDeleteForEveryone('me', now), isFalse);
   });
 
   testWidgets('Help chat: welcome, topic buttons, typing, a matching answer, "solved?" and the ticket button', (t) async {

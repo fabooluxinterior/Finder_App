@@ -1596,8 +1596,38 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> deleteMessage(String peerId, String messageId) async {
-    _mineOrThrow(peerId, messageId);
+    final m = _mineOrThrow(peerId, messageId);
+    if (!m.canDeleteForEveryone(meId, DateTime.now())) {
+      throw const AppException(AppErrorCode.invalidInput, 'Messages can be deleted for everyone only within 7 days.');
+    }
     _replace(peerId, messageId, (x) => x.asDeleted());
+  }
+
+  @override
+  Future<void> deleteMessagesForMe(String peerId, List<String> messageIds) async {
+    final t = _threads[peerId];
+    if (t == null) return;
+    final ids = messageIds.toSet();
+    t.removeWhere((x) => ids.contains(x.id));
+    _threadCtl[peerId]?.add(List.unmodifiable(t));
+    _social.add(null);
+  }
+
+  @override
+  Future<void> deleteMessagesForEveryone(String peerId, List<String> messageIds) async {
+    final now = DateTime.now();
+    for (final id in messageIds) {
+      final m = _mineOrThrow(peerId, id);
+      if (!m.canDeleteForEveryone(meId, now)) {
+        throw const AppException(
+          AppErrorCode.invalidInput,
+          'Only your own messages sent in the last 7 days can be deleted for everyone.',
+        );
+      }
+    }
+    for (final id in messageIds) {
+      _replace(peerId, id, (x) => x.asDeleted());
+    }
   }
 
   @override
