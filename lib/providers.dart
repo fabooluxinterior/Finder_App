@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -391,3 +393,24 @@ final funLinesProvider = FutureProvider<FunLines>((ref) => ref.watch(backendProv
 
 /// Days a connection must wait before calling opens.
 final callUnlockDaysProvider = FutureProvider<int>((ref) => ref.watch(backendProvider).callUnlockDays());
+
+/// Whether a connected person is in the app right now (for the green dot). Checked now and every 30 s while a row is on screen;
+/// people you are not connected to (or who blocked you) read as offline, because the server shows presence only to connections.
+final peerOnlineProvider = StreamProvider.autoDispose.family<bool, String>((ref, peerId) {
+  final backend = ref.watch(backendProvider);
+  final out = StreamController<bool>();
+  Future<void> poll() async {
+    try {
+      final p = await backend.peerPresence(peerId);
+      if (!out.isClosed) out.add(p?.online ?? false);
+    } catch (_) {}
+  }
+
+  unawaited(poll());
+  final timer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(poll()));
+  ref.onDispose(() {
+    timer.cancel();
+    out.close();
+  });
+  return out.stream;
+});

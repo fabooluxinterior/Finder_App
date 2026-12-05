@@ -6,6 +6,7 @@ import '../../core/phosphor.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'peer_avatar.dart';
 import '../../models/follow_request.dart';
 import '../../providers.dart';
 import '../paywall/paywall_sheet.dart';
@@ -375,7 +376,7 @@ class PersonRow extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 11, 14, 11),
         child: Row(
           children: [
-            Avatar(url: p.primaryPhoto, name: p.fullName, size: 52),
+            PeerAvatar(peerId: p.id, url: p.primaryPhoto, name: p.fullName, size: 52),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -477,7 +478,7 @@ class _ChatRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Avatar(url: p.primaryPhoto, name: p.fullName, size: 52),
+              PeerAvatar(peerId: p.id, url: p.primaryPhoto, name: p.fullName, size: 52),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
+import 'peer_avatar.dart';
 import '../../models/follow_request.dart';
 import '../../providers.dart';
 import '../chat/chat_screen.dart';
@@ -35,7 +36,7 @@ Future<void> showPersonSheet(BuildContext context, WidgetRef ref, Connection c) 
           children: [
             Row(
               children: [
-                Avatar(url: p.primaryPhoto, name: p.fullName, size: 52),
+                PeerAvatar(peerId: p.id, url: p.primaryPhoto, name: p.fullName, size: 52),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

@@ -970,7 +970,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                           onTap: gone ? null : _openProfile,
                           child: Row(
                             children: [
-                              Avatar(url: gone ? null : widget.peer.primaryPhoto, name: widget.peer.fullName, size: 44),
+                              Avatar(
+                                url: gone ? null : widget.peer.primaryPhoto,
+                                name: widget.peer.fullName,
+                                size: 44,
+                                online: _online && !gone,
+                              ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: Column(

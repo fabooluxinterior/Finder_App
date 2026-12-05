@@ -119,11 +119,17 @@ class _Initials extends StatelessWidget {
 }
 
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, required this.url, required this.name, this.size = 48, this.heroTag});
+  const Avatar({super.key, required this.url, required this.name, this.size = 48, this.heroTag, this.online = false, this.ring});
   final String? url;
   final String name;
   final double size;
   final Object? heroTag;
+
+  /// A small green dot at the bottom right while the person is online.
+  final bool online;
+
+  /// The colour of the thin ring around the dot (the colour of what the picture sits on).
+  final Color? ring;
 
   @override
   Widget build(BuildContext context) {
@@ -134,8 +140,96 @@ class Avatar extends StatelessWidget {
         child: ProfilePhoto(url: url, name: name, decodeWidth: px),
       ),
     );
-    return heroTag == null ? img : Hero(tag: heroTag!, child: img);
+    final pic = heroTag == null ? img : Hero(tag: heroTag!, child: img);
+    if (!online) return pic;
+    final d = (size * 0.19).clamp(8.0, 14.0);
+    final inset = size * 0.03;
+    return SizedBox.square(
+      dimension: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          pic,
+          Positioned(
+            right: inset,
+            bottom: inset,
+            child: OnlineDot(size: d, ring: ring ?? context.fc.paper),
+          ),
+        ],
+      ),
+    );
   }
+}
+
+/// The online dot: solid green with a thin ring in the background colour, and a soft ripple every few seconds.
+class OnlineDot extends StatefulWidget {
+  const OnlineDot({super.key, this.size = 10, required this.ring});
+  final double size;
+  final Color ring;
+
+  @override
+  State<OnlineDot> createState() => _OnlineDotState();
+}
+
+class _OnlineDotState extends State<OnlineDot> with SingleTickerProviderStateMixin {
+  static const _green = Color(0xFF2FAE6A);
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) _c.repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Online',
+    child: RepaintBoundary(
+      child: SizedBox.square(
+        dimension: widget.size,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, _) {
+            final t = (_c.value / 0.7).clamp(0.0, 1.0);
+            return Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                if (_c.isAnimating)
+                  Transform.scale(
+                    scale: 1 + 0.9 * t,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _green.withValues(alpha: 0.55 * (1 - t)),
+                      ),
+                      child: SizedBox.square(dimension: widget.size),
+                    ),
+                  ),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _green,
+                    boxShadow: [BoxShadow(color: widget.ring, spreadRadius: 2)],
+                  ),
+                  child: SizedBox.square(dimension: widget.size),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
 }
 
 /// Every pressable thing shrinks slightly on touch-down (100–160 ms,
