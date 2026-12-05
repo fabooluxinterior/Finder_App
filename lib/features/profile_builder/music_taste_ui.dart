@@ -630,7 +630,7 @@ class _Row extends StatelessWidget {
                   border: Border.all(color: on ? c.accent : c.hair),
                 ),
                 child: Text(
-                  on ? 'Added ✓' : '+ Add',
+                  on ? 'Added' : '+ Add',
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : c.ink),
                 ),
               ),

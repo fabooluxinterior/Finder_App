@@ -277,7 +277,7 @@ void main() {
     await tester.tap(find.text('Kesariya').first);
     await tester.pump();
     expect(find.text('1/6'), findsOneWidget);
-    expect(find.text('Added ✓'), findsOneWidget);
+    expect(find.text('Added'), findsOneWidget);
     await tester.runAsync(() async {
       await tester.tap(find.text('Save'));
       await Future<void>.delayed(const Duration(milliseconds: 600));
