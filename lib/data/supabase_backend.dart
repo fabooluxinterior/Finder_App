@@ -583,10 +583,13 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<void> saveMusicTaste(MusicTaste taste) => _guard(() async {
-    await _db.rpc('save_music_taste', params: {
-      'p_artists': [for (final a in taste.artists) a.toJson()],
-      'p_songs': [for (final s in taste.songs) s.toJson()],
-    });
+    await _db.rpc(
+      'save_music_taste',
+      params: {
+        'p_artists': [for (final a in taste.artists) a.toJson()],
+        'p_songs': [for (final s in taste.songs) s.toJson()],
+      },
+    );
   });
 
   @override

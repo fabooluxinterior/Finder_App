@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+/// Two-finger zoom in place: the photo grows from where it sits (over the rest of the screen, with a soft dim) and, when the
+/// fingers lift, glides back to exactly the same spot. One finger never does anything here (taps and scrolling are untouched),
+/// and nothing opens.
+class PinchZoom extends StatefulWidget {
+  const PinchZoom({super.key, required this.child, this.zoomChild, this.maxScale = 4});
+
+  /// What is shown in the layout.
+  final Widget child;
+
+  /// What is shown while zoomed (defaults to [child]); pass a plain copy when [child] contains a Hero or global key.
+  final Widget? zoomChild;
+  final double maxScale;
+
+  @override
+  State<PinchZoom> createState() => _PinchZoomState();
+}
+
+class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMixin {
+  final _pointers = <int, Offset>{};
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 380))
+    ..addListener(_tickBack);
+  final _view = ValueNotifier<_Zoom>(const _Zoom(1, Offset.zero));
+  OverlayEntry? _entry;
+  Rect _rect = Rect.zero;
+  double _startDist = 1;
+  Offset _startFocal = Offset.zero;
+  _Zoom _from = const _Zoom(1, Offset.zero);
+
+  @override
+  void dispose() {
+    _back.dispose();
+    _entry?.remove();
+    _entry = null;
+    _view.dispose();
+    super.dispose();
+  }
+
+  double get _dist {
+    final p = _pointers.values.toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  Offset get _focal {
+    final p = _pointers.values.toList();
+    return (p[0] + p[1]) / 2;
+  }
+
+  void _down(PointerDownEvent e) {
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length == 2) _begin();
+  }
+
+  void _begin() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return;
+    _back.stop();
+    _rect = box.localToGlobal(Offset.zero) & box.size;
+    _startDist = _dist.clamp(1, double.infinity);
+    _startFocal = _focal;
+    _view.value = const _Zoom(1, Offset.zero);
+    if (_entry == null) {
+      _entry = OverlayEntry(builder: _overlay);
+      Overlay.of(context, rootOverlay: true).insert(_entry!);
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _move(PointerMoveEvent e) {
+    if (!_pointers.containsKey(e.pointer)) return;
+    _pointers[e.pointer] = e.position;
+    if (_pointers.length != 2 || _entry == null) return;
+    final scale = (_dist / _startDist).clamp(1.0, widget.maxScale);
+    // Zoom around the fingers: the point under the starting focal stays under the current focal.
+    final centre = _rect.center;
+    final shift = (_focal - _startFocal) - (_startFocal - centre) * (scale - 1);
+    _view.value = _Zoom(scale, shift);
+  }
+
+  void _up(PointerEvent e) {
+    final had = _pointers.length;
+    _pointers.remove(e.pointer);
+    if (had == 2 && _entry != null) {
+      _from = _view.value;
+      _back.forward(from: 0);
+    }
+  }
+
+  void _tickBack() {
+    final t = Curves.easeOutCubic.transform(_back.value);
+    _view.value = _Zoom(_from.scale + (1 - _from.scale) * t, _from.shift * (1 - t));
+    if (_back.isCompleted) {
+      _entry?.remove();
+      _entry = null;
+    }
+  }
+
+  Widget _overlay(BuildContext context) => ValueListenableBuilder<_Zoom>(
+    valueListenable: _view,
+    builder: (_, z, _) {
+      final dim = ((z.scale - 1) / 1.5).clamp(0.0, 1.0) * 0.55;
+      return IgnorePointer(
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ColoredBox(color: Colors.black.withValues(alpha: dim)),
+            ),
+            Positioned.fromRect(
+              rect: _rect,
+              child: Transform.translate(
+                offset: z.shift,
+                child: Transform.scale(
+                  scale: z.scale,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(z.scale > 1 ? 16 : 0),
+                    child: widget.zoomChild ?? widget.child,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) =>
+      Listener(onPointerDown: _down, onPointerMove: _move, onPointerUp: _up, onPointerCancel: _up, child: widget.child);
+}
+
+class _Zoom {
+  const _Zoom(this.scale, this.shift);
+  final double scale;
+  final Offset shift;
+}

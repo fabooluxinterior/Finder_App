@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/brand.dart';
 import '../../core/spotify_logo.dart';
 
+import '../../core/pinch_zoom.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
@@ -115,9 +116,16 @@ class _ProfileCardState extends State<ProfileCard> {
                     PhotoPage(:final url) when _page == 0 => Hero(
                       key: const ValueKey('p0'),
                       tag: ProfileCard.heroTag(profile.id),
+                      child: PinchZoom(
+                        zoomChild: ProfilePhoto(url: url, name: profile.fullName),
+                        child: ProfilePhoto(url: url, name: profile.fullName),
+                      ),
+                    ),
+                    PhotoPage(:final url) => PinchZoom(
+                      key: ValueKey('p$_page'),
+                      zoomChild: ProfilePhoto(url: url, name: profile.fullName),
                       child: ProfilePhoto(url: url, name: profile.fullName),
                     ),
-                    PhotoPage(:final url) => ProfilePhoto(key: ValueKey('p$_page'), url: url, name: profile.fullName),
                     PromptPage(:final prompt) => _PromptFace(
                       key: ValueKey('q$_page'),
                       prompt: prompt,

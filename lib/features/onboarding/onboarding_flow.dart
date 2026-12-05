@@ -607,7 +607,10 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
     final c = context.fc;
     final me = ref.watch(myProfileProvider).value;
     return [
-      Text('Add your favourite songs if you like, then you’re ready.', style: TextStyle(fontSize: 16, height: 1.45, color: c.ink3)),
+      Text(
+        'Add your favourite songs if you like, then you’re ready.',
+        style: TextStyle(fontSize: 16, height: 1.45, color: c.ink3),
+      ),
       const SizedBox(height: 18),
       const MusicTastePanel(),
       const SizedBox(height: 14),
