@@ -507,7 +507,8 @@ class _PhotoCard extends StatelessWidget {
       child: AspectRatio(
         aspectRatio: 4 / 5,
         child: PinchZoom(
-          zoomChild: ProfilePhoto(url: url, name: name),
+          radius: 28,
+          zoomChild: ProfilePhoto(url: url, name: name, fadeIn: false),
           child: ProfilePhoto(url: url, name: name),
         ),
       ),

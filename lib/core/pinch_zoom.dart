@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 /// fingers lift, glides back to exactly the same spot. One finger never does anything here (taps and scrolling are untouched),
 /// and nothing opens.
 class PinchZoom extends StatefulWidget {
-  const PinchZoom({super.key, required this.child, this.zoomChild, this.maxScale = 4});
+  const PinchZoom({super.key, required this.child, this.zoomChild, this.maxScale = 4, this.radius = 0});
 
   /// What is shown in the layout.
   final Widget child;
@@ -14,16 +14,20 @@ class PinchZoom extends StatefulWidget {
   final Widget? zoomChild;
   final double maxScale;
 
+  /// Corner radius of the surrounding clip, so the zoomed copy has exactly the same corners as the original.
+  final double radius;
+
   @override
   State<PinchZoom> createState() => _PinchZoomState();
 }
 
 class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMixin {
   final _pointers = <int, Offset>{};
-  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 380))
+  late final AnimationController _back = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
     ..addListener(_tickBack);
   final _view = ValueNotifier<_Zoom>(const _Zoom(1, Offset.zero));
   OverlayEntry? _entry;
+  bool _hideOriginal = false;
   Rect _rect = Rect.zero;
   double _startDist = 1;
   Offset _startFocal = Offset.zero;
@@ -54,24 +58,32 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
   }
 
   void _begin() {
-    final box = context.findRenderObject() as RenderBox?;
-    if (box == null || !box.attached) return;
-    _back.stop();
-    _rect = box.localToGlobal(Offset.zero) & box.size;
+    // A new pinch while the photo is still gliding back is ignored, so it never jumps.
+    if (_back.isAnimating) return;
+    if (!_measure()) return;
     _startDist = _dist.clamp(1, double.infinity);
     _startFocal = _focal;
     _view.value = const _Zoom(1, Offset.zero);
     if (_entry == null) {
       _entry = OverlayEntry(builder: _overlay);
       Overlay.of(context, rootOverlay: true).insert(_entry!);
+      setState(() => _hideOriginal = true);
       HapticFeedback.selectionClick();
     }
+  }
+
+  /// Where the photo sits on screen right now (measured again every time, so a page that moved never leaves it behind).
+  bool _measure() {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached) return false;
+    _rect = box.localToGlobal(Offset.zero) & box.size;
+    return true;
   }
 
   void _move(PointerMoveEvent e) {
     if (!_pointers.containsKey(e.pointer)) return;
     _pointers[e.pointer] = e.position;
-    if (_pointers.length != 2 || _entry == null) return;
+    if (_pointers.length != 2 || _entry == null || _back.isAnimating) return;
     final scale = (_dist / _startDist).clamp(1.0, widget.maxScale);
     // Zoom around the fingers: the point under the starting focal stays under the current focal.
     final centre = _rect.center;
@@ -82,18 +94,23 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
   void _up(PointerEvent e) {
     final had = _pointers.length;
     _pointers.remove(e.pointer);
-    if (had == 2 && _entry != null) {
+    if (had == 2 && _entry != null && !_back.isAnimating) {
       _from = _view.value;
       _back.forward(from: 0);
     }
   }
 
   void _tickBack() {
-    final t = Curves.easeOutCubic.transform(_back.value);
+    _measure();
+    final t = Curves.easeOutQuart.transform(_back.value);
     _view.value = _Zoom(_from.scale + (1 - _from.scale) * t, _from.shift * (1 - t));
     if (_back.isCompleted) {
-      _entry?.remove();
-      _entry = null;
+      // Show the original again in the same frame the copy goes away: both sit on the same spot, so nothing blinks.
+      if (mounted) setState(() => _hideOriginal = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _entry?.remove();
+        _entry = null;
+      });
     }
   }
 
@@ -113,10 +130,7 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
                 offset: z.shift,
                 child: Transform.scale(
                   scale: z.scale,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(z.scale > 1 ? 16 : 0),
-                    child: widget.zoomChild ?? widget.child,
-                  ),
+                  child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.zoomChild ?? widget.child),
                 ),
               ),
             ),
@@ -136,7 +150,11 @@ class _PinchZoomState extends State<PinchZoom> with SingleTickerProviderStateMix
     onPointerCancel: _up,
     // A scale recogniser makes the two-finger gesture win over the page scroll (so the page stays still while zooming);
     // with one finger it does nothing and the page scrolls as usual.
-    child: GestureDetector(behavior: HitTestBehavior.opaque, onScaleUpdate: (_) {}, child: widget.child),
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onScaleUpdate: (_) {},
+      child: Opacity(opacity: _hideOriginal ? 0 : 1, child: widget.child),
+    ),
   );
 }
 
