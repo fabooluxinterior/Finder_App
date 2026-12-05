@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -155,11 +157,11 @@ class MusicTasteCard extends StatelessWidget {
             Text('FAV SONGS', style: _label(c)),
             const SizedBox(height: 6),
             for (final s in taste.songs)
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
+              _GlassTap(
+                radius: 14,
                 onTap: s.url == null ? null : () => _open(context, s.url),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 6),
                   child: Row(
                     children: [
                       _Cover(url: s.art),
@@ -585,58 +587,131 @@ class _Row extends StatelessWidget {
     final c = context.fc;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: on ? c.accentSoft : c.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: on ? c.accent : c.hair),
-            ),
-            child: Row(
-              children: [
-                lead,
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+      child: _GlassTap(
+        radius: 18,
+        onTap: onTap,
+        fill: on ? (c.isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000)) : c.surface,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: on ? c.ink.withValues(alpha: 0.35) : c.hair),
+          ),
+          child: Row(
+            children: [
+              lead,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+                    ),
+                    if (subtitle.isNotEmpty)
                       Text(
-                        title,
+                        subtitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+                        style: TextStyle(fontSize: 13, color: c.muted),
                       ),
-                      if (subtitle.isNotEmpty)
-                        Text(
-                          subtitle,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 13, color: c.muted),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(
-                    color: on ? c.accent : Colors.transparent,
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: on ? c.accent : c.hair),
-                  ),
-                  child: Text(
-                    on ? 'Added ✓' : '+ Add',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : c.ink),
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                decoration: BoxDecoration(
+                  color: on ? c.accent : Colors.transparent,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: on ? c.accent : c.hair),
                 ),
-              ],
-            ),
+                child: Text(
+                  on ? 'Added ✓' : '+ Add',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : c.ink),
+                ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Neutral "glass" press feedback: the row dips slightly and a frosted, translucent sheet (blurred backdrop, white in dark
+/// mode, black in light mode, never the brand orange) fades in while a finger is down.
+class _GlassTap extends StatefulWidget {
+  const _GlassTap({required this.child, required this.onTap, this.radius = 14, this.fill});
+  final Widget child;
+  final VoidCallback? onTap;
+  final double radius;
+  final Color? fill;
+
+  @override
+  State<_GlassTap> createState() => _GlassTapState();
+}
+
+class _GlassTapState extends State<_GlassTap> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v && mounted) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final enabled = widget.onTap != null;
+    final r = BorderRadius.circular(widget.radius);
+    final tint = c.isDark ? const Color(0x24FFFFFF) : const Color(0x14000000);
+    final edge = c.isDark ? const Color(0x40FFFFFF) : const Color(0x26000000);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: enabled ? (_) => _set(true) : null,
+      onTapUp: enabled ? (_) => _set(false) : null,
+      onTapCancel: enabled ? () => _set(false) : null,
+      onTap: enabled
+          ? () {
+              HapticFeedback.selectionClick();
+              widget.onTap!();
+            }
+          : null,
+      child: AnimatedScale(
+        scale: _down ? 0.98 : 1,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: Stack(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: widget.fill, borderRadius: r),
+              child: widget.child,
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: AnimatedOpacity(
+                  opacity: _down ? 1 : 0,
+                  duration: Duration(milliseconds: _down ? 70 : 220),
+                  child: ClipRRect(
+                    borderRadius: r,
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: tint,
+                          borderRadius: r,
+                          border: Border.all(color: edge, width: 1),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
