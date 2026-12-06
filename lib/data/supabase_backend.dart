@@ -984,13 +984,15 @@ class SupabaseBackend implements FinderBackend {
   /// already limits it to my calls). A failure only means the list shows messages alone.
   Future<Map<String, List<CallLog>>> _callsByPeer(String me) async {
     try {
-      final rows = await _db
-          .from('voice_calls')
-          .select('id, caller_id, callee_id, state, created_at, answered_at, ended_at')
-          .or('caller_id.eq.$me,callee_id.eq.$me')
-          .order('created_at', ascending: false)
-          .limit(300)
-          .timeout(const Duration(seconds: 5));
+      final rows = (await _cachedRows(
+        'calls:$me',
+        () async => await _db
+            .from('voice_calls')
+            .select('id, caller_id, callee_id, state, created_at, answered_at, ended_at')
+            .or('caller_id.eq.$me,callee_id.eq.$me')
+            .order('created_at', ascending: false)
+            .limit(300),
+      )).cast<Map<String, dynamic>>();
       final out = <String, List<CallLog>>{};
       final now = DateTime.now();
       for (final r in rows) {
@@ -1830,20 +1832,28 @@ class SupabaseBackend implements FinderBackend {
   /// Reads from the server and keeps a copy on this phone; with no internet the last copy is used instead, so Chats and
   /// You still open. Nothing is shown from the copy while the server answers.
   Future<List<dynamic>> _cachedRows(String key, Future<List<dynamic>> Function() fetch) async {
+    String? raw;
     try {
-      final rows = await fetch().timeout(const Duration(seconds: 6));
+      raw = await _kv.read('cache:$key');
+    } catch (_) {}
+    // Already known to be offline a moment ago: show the saved copy straight away instead of waiting for another failure.
+    if (raw != null && DateTime.now().isBefore(_offlineUntil)) return jsonDecode(raw) as List;
+    try {
+      final rows = await fetch().timeout(Duration(seconds: raw != null ? 3 : 8));
       try {
         await _kv.write('cache:$key', jsonEncode(rows));
       } catch (_) {}
       return rows;
     } catch (e) {
       if (_isOffline(e)) {
-        final raw = await _kv.read('cache:$key');
+        _offlineUntil = DateTime.now().add(const Duration(seconds: 20));
         if (raw != null) return jsonDecode(raw) as List;
       }
       rethrow;
     }
   }
+
+  DateTime _offlineUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
   static bool _isOffline(Object e) {
     if (e is TimeoutException || e is AuthRetryableFetchException) return true;

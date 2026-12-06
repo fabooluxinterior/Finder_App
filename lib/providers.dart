@@ -77,11 +77,31 @@ class PremiumNotifier extends AsyncNotifier<bool> {
     try {
       await purchases.identify(uid);
     } catch (_) {}
-    final results = await Future.wait([
-      purchases.isFastTrackActive().catchError((_) => false),
-      ref.watch(backendProvider).serverPremium().catchError((_) => false),
-    ]);
-    return results.any((v) => v);
+    // null = could not ask (no internet). Then the last answer is used, so Chats and messages still open offline.
+    Future<bool?> ask(Future<bool> f) => f.timeout(const Duration(seconds: 6)).then<bool?>((v) => v).catchError((_) => null);
+    final results = await Future.wait([ask(purchases.isFastTrackActive()), ask(ref.watch(backendProvider).serverPremium())]);
+    final kv = ref.read(secureKvProvider);
+    final key = 'premium_last_$uid';
+    if (results.any((v) => v == true)) {
+      try {
+        await kv.write(key, '1|${DateTime.now().millisecondsSinceEpoch}');
+      } catch (_) {}
+      return true;
+    }
+    if (results.every((v) => v != null)) {
+      try {
+        await kv.write(key, '0|${DateTime.now().millisecondsSinceEpoch}');
+      } catch (_) {}
+      return false;
+    }
+    try {
+      final parts = (await kv.read(key))?.split('|');
+      if (parts != null && parts.length == 2) {
+        final fresh = DateTime.now().millisecondsSinceEpoch - int.parse(parts[1]) < const Duration(days: 14).inMilliseconds;
+        if (fresh) return parts[0] == '1';
+      }
+    } catch (_) {}
+    return false;
   }
 
   Future<bool> purchase() async {
