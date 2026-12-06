@@ -94,7 +94,11 @@ class ChatMessage {
     this.replyTo,
     this.viewOnce = false,
     this.viewed = false,
+    this.pending = false,
   });
+
+  /// Written without internet: kept on this phone and sent by itself when the connection is back.
+  final bool pending;
 
   /// Server message id (or a client id until confirmed).
   final String id;
@@ -146,8 +150,11 @@ class ChatMessage {
   );
 
   /// What a sender sees under their own message: sent, delivered or read.
-  ReceiptStatus get receipt =>
-      (isRead || readAt != null) ? ReceiptStatus.read : (deliveredAt != null ? ReceiptStatus.delivered : ReceiptStatus.sent);
+  ReceiptStatus get receipt => pending
+      ? ReceiptStatus.pending
+      : (isRead || readAt != null)
+      ? ReceiptStatus.read
+      : (deliveredAt != null ? ReceiptStatus.delivered : ReceiptStatus.sent);
 
   bool get isVoice => voice != null || localAudioPath != null;
 
@@ -221,6 +228,7 @@ class ChatMessage {
     if (replyTo != null) 'rp': replyTo!.toJson(),
     if (viewOnce) 'vo': true,
     if (viewed) 'vw': true,
+    if (pending) 'pn': true,
   };
 
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
@@ -240,12 +248,13 @@ class ChatMessage {
     replyTo: j['rp'] == null ? null : ReplyRef.fromJson((j['rp'] as Map).cast<String, dynamic>()),
     viewOnce: j['vo'] == true,
     viewed: j['vw'] == true,
+    pending: j['pn'] == true,
   );
 
   static DateTime? _t(Object? v) => v == null ? null : DateTime.tryParse(v as String)?.toLocal();
 }
 
-enum ReceiptStatus { sent, delivered, read }
+enum ReceiptStatus { pending, sent, delivered, read }
 
 /// A quoted message: which one it was (server id), who wrote it and a short snapshot of what it said.
 class ReplyRef {

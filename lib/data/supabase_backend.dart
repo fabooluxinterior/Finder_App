@@ -73,6 +73,7 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Stream<String?> authChanges() async* {
+    _startOutboxTimer();
     yield currentUserId;
     yield* _db.auth.onAuthStateChange.map((s) => s.session?.user.id).distinct();
   }
@@ -328,7 +329,10 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<PublicProfile?> myProfile() => _guard(() async {
-    final row = await _db.from('profiles').select().eq('id', _me).maybeSingle();
+    final me = _me;
+    final row =
+        (await _cachedRows('me:$me', () async => [await _db.from('profiles').select().eq('id', me).maybeSingle()])).first
+            as Map<String, dynamic>?;
     if (row == null) return null;
     return PublicProfile.fromProfileRow(row, resolve: _mediaUrl);
   });
@@ -758,7 +762,9 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<PrivateProfile> privateProfileOf(String userId) => _guard(() async {
-    final row = await _db.from('profile_private').select().eq('id', userId).maybeSingle();
+    Future<List<dynamic>> fetch() async => [await _db.from('profile_private').select().eq('id', userId).maybeSingle()];
+    final row =
+        (userId == _me ? (await _cachedRows('private:$userId', fetch)).first : (await fetch()).first) as Map<String, dynamic>?;
     if (row == null) return PrivateProfile.empty;
     return PrivateProfile(
       interests: ((row['interests'] as List?) ?? const []).cast<String>(),
@@ -831,12 +837,15 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<List<Connection>> connections() => _guard(() async {
     final me = _me;
-    final rows = await _db
-        .from('swipes_and_requests')
-        .select('created_at, responded_at, sender_id, intro_prompt_id, intro_text, $_senderJoin, $_receiverJoin')
-        .eq('action', 'accepted')
-        .or('sender_id.eq.$me,receiver_id.eq.$me')
-        .order('responded_at', ascending: false);
+    final rows = (await _cachedRows(
+      'connections:$me',
+      () async => await _db
+          .from('swipes_and_requests')
+          .select('created_at, responded_at, sender_id, intro_prompt_id, intro_text, $_senderJoin, $_receiverJoin')
+          .eq('action', 'accepted')
+          .or('sender_id.eq.$me,receiver_id.eq.$me')
+          .order('responded_at', ascending: false),
+    )).cast<Map<String, dynamic>>();
 
     // One card per person, even when both directions were stored; remember who followed whom.
     final first = <String, Map<String, dynamic>>{};
@@ -1493,13 +1502,17 @@ class SupabaseBackend implements FinderBackend {
     return Stream.multi((listener) {
       final sub = ctl.stream.listen(listener.add, onError: listener.addError);
       () async {
+        // The history lives on this phone, so it shows at once, with or without internet.
+        try {
+          listener.add(await _vault.load(_me, peerId));
+        } catch (_) {}
         try {
           await _ready();
           listener.add(await _vault.load(_me, peerId));
           await _drain();
           unawaited(_syncReceipts(peerId));
         } catch (e) {
-          listener.addError(_map(e));
+          if (!_isOffline(e)) listener.addError(_map(e));
         }
       }();
       listener.onCancel = sub.cancel;
@@ -1789,8 +1802,126 @@ class SupabaseBackend implements FinderBackend {
   }
 
   @override
-  Future<void> sendText(String peerId, String text, {ReplyRef? replyTo}) =>
-      _sendPayload(peerId, SecurePayload(clientId: _uuid.v4(), sentAt: DateTime.now(), text: text, reply: replyTo));
+  Future<void> sendText(String peerId, String text, {ReplyRef? replyTo}) async {
+    final payload = SecurePayload(clientId: _uuid.v4(), sentAt: DateTime.now(), text: text, reply: replyTo);
+    try {
+      await _sendPayload(peerId, payload);
+    } catch (e) {
+      // No internet: keep the message on this phone (with a clock) and send it when the connection is back.
+      if (!_isOffline(e)) rethrow;
+      await _queueText(peerId, payload);
+    }
+  }
+
+  /// Reads from the server and keeps a copy on this phone; with no internet the last copy is used instead, so Chats and
+  /// You still open. Nothing is shown from the copy while the server answers.
+  Future<List<dynamic>> _cachedRows(String key, Future<List<dynamic>> Function() fetch) async {
+    try {
+      final rows = await fetch();
+      try {
+        await _kv.write('cache:$key', jsonEncode(rows));
+      } catch (_) {}
+      return rows;
+    } catch (e) {
+      if (_isOffline(e)) {
+        final raw = await _kv.read('cache:$key');
+        if (raw != null) return jsonDecode(raw) as List;
+      }
+      rethrow;
+    }
+  }
+
+  static bool _isOffline(Object e) {
+    final m = e is AppException ? e : _map(e);
+    return m is AppException && m.code == AppErrorCode.network;
+  }
+
+  String get _outboxKey => 'outbox:$_me';
+  Timer? _outboxTimer;
+
+  void _startOutboxTimer() {
+    _outboxTimer ??= Timer.periodic(const Duration(seconds: 15), (_) {
+      if (currentUserId != null) unawaited(_flushOutbox());
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> _readOutbox() async {
+    final raw = await _kv.read(_outboxKey);
+    if (raw == null) return [];
+    return (jsonDecode(raw) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
+  }
+
+  Future<void> _queueText(String peerId, SecurePayload p) async {
+    final me = _me;
+    final box = await _readOutbox();
+    box.add({
+      'peer': peerId,
+      'id': p.clientId,
+      'text': p.text,
+      'at': p.sentAt.toUtc().toIso8601String(),
+      if (p.reply != null) 'rp': p.reply!.toJson(),
+    });
+    await _kv.write(_outboxKey, jsonEncode(box));
+    final list = await _vault.upsert(
+      me,
+      peerId,
+      ChatMessage(
+        id: 'pending:${p.clientId}',
+        senderId: me,
+        receiverId: peerId,
+        content: p.text,
+        isRead: false,
+        createdAt: p.sentAt,
+        replyTo: p.reply,
+        pending: true,
+      ),
+    );
+    _threads[peerId]?.add(list);
+    _social.add(null);
+    _startOutboxTimer();
+  }
+
+  bool _flushing = false;
+
+  /// Sends the messages written without internet, oldest first. Stops at the first one that still cannot go.
+  Future<void> _flushOutbox() async {
+    if (_flushing || currentUserId == null) return;
+    _flushing = true;
+    try {
+      final me = _me;
+      var box = await _readOutbox();
+      while (box.isNotEmpty) {
+        final e = box.first;
+        final peer = e['peer'] as String;
+        final id = e['id'] as String;
+        try {
+          await _sendPayload(
+            peer,
+            SecurePayload(
+              clientId: id,
+              sentAt: DateTime.parse(e['at'] as String).toLocal(),
+              text: e['text'] as String?,
+              reply: e['rp'] == null ? null : ReplyRef.fromJson((e['rp'] as Map).cast<String, dynamic>()),
+            ),
+          );
+        } catch (err) {
+          final m = err is AppException ? err : _map(err);
+          final keep = m is AppException && (m.code == AppErrorCode.network || m.code == AppErrorCode.rateLimited);
+          if (keep) break;
+          // Cannot be sent at all (for example the person blocked you): drop the unsent copy.
+        }
+        final list = await _vault.remove(me, peer, {'pending:$id'});
+        _threads[peer]?.add(list);
+        box = (await _readOutbox()).where((x) => x['id'] != id).toList();
+        await _kv.write(_outboxKey, jsonEncode(box));
+        _social.add(null);
+      }
+    } catch (_) {
+      /* try again on the next tick */
+    } finally {
+      _flushing = false;
+    }
+  }
 
   @override
   Future<void> sendVoice(String peerId, Uint8List aacBytes, {String? localPath, Duration duration = Duration.zero}) =>

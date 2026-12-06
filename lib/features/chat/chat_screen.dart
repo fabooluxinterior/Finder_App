@@ -1614,7 +1614,11 @@ class _Bubble extends StatelessWidget {
           const SizedBox(width: 3),
           // One grey tick: sent. Two grey ticks: delivered. Two blue ticks: read.
           Icon(
-            message.receipt == ReceiptStatus.sent ? PhosphorIconsBold.check : PhosphorIconsBold.checks,
+            message.receipt == ReceiptStatus.pending
+                ? PhosphorIconsFill.clock
+                : message.receipt == ReceiptStatus.sent
+                ? PhosphorIconsBold.check
+                : PhosphorIconsBold.checks,
             size: 14,
             color: message.receipt == ReceiptStatus.read ? readTickColor(context.fc) : mc,
           ),
@@ -1782,7 +1786,11 @@ class _Bubble extends StatelessWidget {
                     const SizedBox(width: 3),
                     // One grey tick: sent. Two grey ticks: delivered. Two blue ticks: read.
                     Icon(
-                      message.receipt == ReceiptStatus.sent ? PhosphorIconsBold.check : PhosphorIconsBold.checks,
+                      message.receipt == ReceiptStatus.pending
+                          ? PhosphorIconsFill.clock
+                          : message.receipt == ReceiptStatus.sent
+                          ? PhosphorIconsBold.check
+                          : PhosphorIconsBold.checks,
                       size: 14,
                       color: message.receipt == ReceiptStatus.read ? readTickColor(context.fc) : meta,
                     ),
