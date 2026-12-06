@@ -1827,6 +1827,9 @@ class _PhotoContent extends ConsumerStatefulWidget {
 }
 
 class _PhotoContentState extends ConsumerState<_PhotoContent> {
+  /// The result of the on-phone safety check per message, so a redrawn chat never checks (or shows a spinner) again.
+  static final _verdicts = <String, SensitiveVerdict>{};
+
   // Fetched and decrypted once per bubble, so rebuilds never reload or flash the photo.
   late final Future<Uint8List> _future = ref.read(backendProvider).imageBytes(widget.message);
 
@@ -1852,6 +1855,8 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
             aspectRatio: ratio.clamp(0.6, 1.6),
             child: FutureBuilder(
               future: _future,
+              // A photo already opened once shows at once (no spinner) when the chat redraws, for example after a delete.
+              initialData: ref.read(backendProvider).cachedImageBytes(message),
               builder: (context, s) {
                 if (s.hasError) {
                   return ColoredBox(
@@ -1875,7 +1880,9 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                 // normally. Only a photo that looks like nudity gets the blurred cover. If the check cannot finish in a few
                 // seconds (for example the model is still downloading) the photo is shown as usual.
                 final scanner = ref.read(sensitiveScannerProvider);
+                final verdictKey = message.id;
                 return FutureBuilder<SensitiveVerdict>(
+                  initialData: _verdicts[verdictKey],
                   // Normally the check takes a moment. The very first time, the detector has to be downloaded; the photo then
                   // waits (up to 90 seconds) and a small note says why. After that the photo is shown as usual.
                   future: _verdict ??= scanner
@@ -1883,7 +1890,8 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                       .timeout(
                         scanner.preparing.value ? const Duration(seconds: 90) : const Duration(seconds: 8),
                         onTimeout: () => SensitiveVerdict.unknown,
-                      ),
+                      )
+                      .then((v) => _verdicts[verdictKey] = v),
                   builder: (context, v) {
                     final verdict = v.data;
                     if (verdict == null) {

@@ -1,5 +1,3 @@
-import 'core/errors.dart';
-
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -7,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/offline_gate.dart';
+import 'core/skeleton.dart';
 import 'core/brand.dart';
 import 'core/theme.dart';
 import 'features/auth/add_email_screen.dart';
@@ -86,8 +85,9 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
   Widget build(BuildContext context) {
     final uid = ref.watch(authUserProvider);
     return uid.when(
+      skipError: true,
       loading: () => const _Splash(),
-      error: (e, _) => Scaffold(body: Center(child: Text(friendlyError(e)))),
+      error: (e, _) => const AppLoadingSkeleton(),
       data: (id) {
         if (id == null) {
           _home = null;
@@ -101,8 +101,15 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
           if (!blocked) return const HomeShell();
         }
         // Accounts with two-step verification must complete it first.
-        Widget wait([Object? err, VoidCallback? retry]) =>
-            GateWaiting(uid: id, error: err, onRetry: retry, open: () => const HomeShell());
+        Widget wait([Object? err, VoidCallback? retry]) => GateWaiting(
+          uid: id,
+          error: err,
+          onRetry: retry,
+          open: () {
+            _home = id;
+            return const HomeShell();
+          },
+        );
         final mfa = ref.watch(mfaStateProvider);
         if (mfa.hasError && !mfa.hasValue) return wait(mfa.error, () => ref.invalidate(mfaStateProvider));
         if (mfa.isLoading) return wait();

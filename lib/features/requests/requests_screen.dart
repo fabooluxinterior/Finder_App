@@ -9,6 +9,7 @@ import '../../core/brand.dart';
 import '../../core/errors.dart';
 import '../../core/feedback.dart';
 import '../../core/illustrations.dart';
+import '../../core/skeleton.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/follow_request.dart';
@@ -61,6 +62,11 @@ class RequestsScreen extends ConsumerWidget {
               ),
               if (incoming.isLoading && !incoming.hasValue)
                 const SliverToBoxAdapter(child: SizedBox(height: 200))
+              else if (incoming.hasError && !incoming.hasValue)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: NoInternetView(onRetry: () => ref.invalidate(incomingRequestsProvider)),
+                )
               else if (count == 0)
                 SliverFillRemaining(hasScrollBody: false, child: _EmptyState(bottom: bottomBar))
               else if (!premium)

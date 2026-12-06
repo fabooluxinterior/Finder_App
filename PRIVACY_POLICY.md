@@ -4,7 +4,7 @@
 
 ## 1. Introduction
 
-Vouby ("we", "us", "our") is a dating and social-discovery app run from **Ponnani, Malappuram, Kerala, India**. This policy explains what personal data we collect, why, who can see it, who helps us run the app, how long we keep it, how we protect it, and what control you have.
+Vouby ("we", "us", "our") is a dating and social-discovery app run from **Malappuram, Kerala, India**. This policy explains what personal data we collect, why, who can see it, who helps us run the app, how long we keep it, how we protect it, and what control you have.
 
 - **Operator:** <FILL: Registered business name and address>
 - **Grievance Officer:** Anil Krishna PV, voubysupport@gmail.com

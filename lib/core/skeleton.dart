@@ -150,7 +150,7 @@ class NoInternetView extends StatelessWidget {
             Text('No internet connection', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 6),
             Text(
-              'Your saved chats open as soon as you have been online once.',
+              'Connect to the internet and try again.',
               textAlign: TextAlign.center,
               style: TextStyle(color: c.muted),
             ),

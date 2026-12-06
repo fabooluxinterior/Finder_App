@@ -280,6 +280,9 @@ abstract class FinderBackend {
   /// Downloads and decrypts a photo message.
   Future<Uint8List> imageBytes(ChatMessage message);
 
+  /// The photo's bytes when they are already on this phone and ready (so the chat can show them without a spinner).
+  Uint8List? cachedImageBytes(ChatMessage message);
+
   /// 60-digit number to compare in person; null when not available.
   Future<String?> safetyNumber(String peerId);
 

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide OtpChannel;
 import 'package:uuid/uuid.dart';
@@ -75,7 +77,8 @@ class SupabaseBackend implements FinderBackend {
   Stream<String?> authChanges() async* {
     _startOutboxTimer();
     yield currentUserId;
-    yield* _db.auth.onAuthStateChange.map((s) => s.session?.user.id).distinct();
+    // A failed token refresh (no internet) is reported as an error on this stream; it must never turn the screen into an error page.
+    yield* _db.auth.onAuthStateChange.map((s) => s.session?.user.id).distinct().handleError((_) {});
   }
 
   static String _mediaUrl(String id) => '${AppConfig.supabaseUrl}/functions/v1/media/$id';
@@ -120,6 +123,12 @@ class SupabaseBackend implements FinderBackend {
   @override
   Future<void> signOut() async {
     await _stopInbox();
+    try {
+      final base = await getApplicationCacheDirectory();
+      final dir = Directory('${base.path}/vouby_chat');
+      if (dir.existsSync()) await dir.delete(recursive: true);
+    } catch (_) {}
+    _imageCache.clear();
     await _db.auth.signOut();
     _readyFor = null;
   }
@@ -917,7 +926,11 @@ class SupabaseBackend implements FinderBackend {
     String? Function(ChatMessage?) previewOf,
   ) async {
     try {
-      final rows = await _db.from('deleted_peers').select('peer_id, deleted_at').eq('owner_id', me);
+      final rows = await _db
+          .from('deleted_peers')
+          .select('peer_id, deleted_at')
+          .eq('owner_id', me)
+          .timeout(const Duration(seconds: 5));
       final out = <Connection>[];
       for (final r in rows) {
         final id = r['peer_id'] as String;
@@ -976,7 +989,8 @@ class SupabaseBackend implements FinderBackend {
           .select('id, caller_id, callee_id, state, created_at, answered_at, ended_at')
           .or('caller_id.eq.$me,callee_id.eq.$me')
           .order('created_at', ascending: false)
-          .limit(300);
+          .limit(300)
+          .timeout(const Duration(seconds: 5));
       final out = <String, List<CallLog>>{};
       final now = DateTime.now();
       for (final r in rows) {
@@ -1817,7 +1831,7 @@ class SupabaseBackend implements FinderBackend {
   /// You still open. Nothing is shown from the copy while the server answers.
   Future<List<dynamic>> _cachedRows(String key, Future<List<dynamic>> Function() fetch) async {
     try {
-      final rows = await fetch();
+      final rows = await fetch().timeout(const Duration(seconds: 6));
       try {
         await _kv.write('cache:$key', jsonEncode(rows));
       } catch (_) {}
@@ -2002,6 +2016,21 @@ class SupabaseBackend implements FinderBackend {
   final _imageCache = <String, Uint8List>{};
 
   @override
+  Uint8List? cachedImageBytes(ChatMessage message) {
+    final path = message.image?.path;
+    return path == null ? null : _imageCache[path];
+  }
+
+  /// The sealed (still encrypted) photo as the server holds it, kept in this phone's private cache so a photo opened
+  /// once is never downloaded again. Only ciphertext is stored; the key stays in the encrypted message vault.
+  Future<File> _sealedFile(String path) async {
+    final base = await getApplicationCacheDirectory();
+    final dir = Directory('${base.path}/vouby_chat/${_me.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}');
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return File('${dir.path}/${path.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_')}');
+  }
+
+  @override
   Future<void> markPhotoViewed(String peerId, String messageId) async {
     final me = _me;
     final target = (await _vault.load(me, peerId)).where((m) => m.id == messageId).firstOrNull;
@@ -2018,7 +2047,22 @@ class SupabaseBackend implements FinderBackend {
     final img = message.image!;
     final cached = _imageCache[img.path];
     if (cached != null) return cached;
-    final ciphertext = await _db.storage.from('chat_images').download(img.path);
+    Uint8List? ciphertext;
+    File? file;
+    try {
+      file = await _sealedFile(img.path);
+      if (file.existsSync()) ciphertext = await file.readAsBytes();
+    } catch (_) {
+      file = null;
+    }
+    if (ciphertext == null || ciphertext.isEmpty) {
+      ciphertext = await _db.storage.from('chat_images').download(img.path);
+      try {
+        await file?.writeAsBytes(ciphertext, flush: true);
+      } catch (_) {
+        /* disk full: the photo still shows */
+      }
+    }
     final bytes = await E2eeEngine.openAttachment(
       key: img.key,
       nonce: img.nonce,
@@ -2026,7 +2070,7 @@ class SupabaseBackend implements FinderBackend {
       sha256: img.sha256,
       aad: 'image:${img.path}',
     );
-    if (_imageCache.length > 40) _imageCache.remove(_imageCache.keys.first);
+    if (_imageCache.length > 150) _imageCache.remove(_imageCache.keys.first);
     return _imageCache[img.path] = bytes;
   });
 

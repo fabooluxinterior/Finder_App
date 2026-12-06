@@ -1775,6 +1775,12 @@ class DemoBackend implements FinderBackend {
   }
 
   @override
+  Uint8List? cachedImageBytes(ChatMessage message) {
+    final url = message.localImageUrl;
+    return url == null ? null : MemoryImages.get(url);
+  }
+
+  @override
   Future<Uint8List> imageBytes(ChatMessage message) async {
     final url = message.localImageUrl;
     final bytes = url == null ? null : MemoryImages.get(url);

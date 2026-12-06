@@ -2,7 +2,7 @@
 
 **Version 2026-12-05.** Draft: have this reviewed by a lawyer before publishing.
 
-These terms are an agreement between you and **Vouby**, Ponnani, Malappuram, Kerala, India ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
+These terms are an agreement between you and **Vouby**, Malappuram, Kerala, India ("Vouby", "we", "us"). By creating an account you accept these terms, our [Privacy Policy](PRIVACY_POLICY.md) and our [Community Guidelines](COMMUNITY_GUIDELINES.md).
 
 **Grievance Officer:** Anil Krishna PV, voubysupport@gmail.com
 
@@ -73,4 +73,4 @@ When we change these terms in a way that matters, we update their version and as
 
 ## 12. Contact
 
-Vouby, Ponnani, Malappuram, Kerala, India. Email voubysupport@gmail.com.
+Vouby, Malappuram, Kerala, India. Email voubysupport@gmail.com.
