@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/phosphor.dart';
 
+import '../../core/skeleton.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import 'peer_avatar.dart';
@@ -98,13 +99,10 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                 onRefresh: () => ref.refresh(connectionsProvider.future),
                 child: connections.when(
                   skipLoadingOnReload: true,
-                  loading: () => const SizedBox.shrink(),
+                  loading: () => ChatListSkeleton(bottom: bottomBar),
                   error: (e, _) => ListView(
-                    children: [
-                      Center(
-                        child: Padding(padding: const EdgeInsets.all(32), child: Text('$e')),
-                      ),
-                    ],
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [SizedBox(height: 420, child: NoInternetView(onRetry: () => ref.invalidate(connectionsProvider)))],
                   ),
                   data: (all) {
                     if (query.isNotEmpty) return _Results(all: all, query: query, bottom: bottomBar);

@@ -68,17 +68,36 @@ class _SmoothScroll extends MaterialScrollBehavior {
   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
 }
 
-class _AuthGate extends ConsumerWidget {
+class _AuthGate extends ConsumerStatefulWidget {
   const _AuthGate();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends ConsumerState<_AuthGate> {
+  /// The account whose Home is already on screen. A later refresh of a start-up check (resume, no internet) never takes
+  /// the person back to a blank page.
+  String? _home;
+
+  @override
+  Widget build(BuildContext context) {
     final uid = ref.watch(authUserProvider);
     return uid.when(
       loading: () => const _Splash(),
       error: (e, _) => Scaffold(body: Center(child: Text('$e'))),
       data: (id) {
-        if (id == null) return const AuthScreen();
+        if (id == null) {
+          _home = null;
+          return const AuthScreen();
+        }
+        if (_home == id) {
+          final m = ref.watch(mfaStateProvider).value;
+          final consent = ref.watch(consentOkProvider).value;
+          final p = ref.watch(myProfileProvider).value;
+          final blocked = (m?.needsChallenge ?? false) || consent == false || (p != null && !p.isOnboarded);
+          if (!blocked) return const HomeShell();
+        }
         // Accounts with two-step verification must complete it first.
         Widget wait([Object? err, VoidCallback? retry]) =>
             GateWaiting(uid: id, error: err, onRetry: retry, open: () => const HomeShell());
@@ -115,6 +134,7 @@ class _AuthGate extends ConsumerWidget {
             if (dob.isLoading && !dob.hasValue) return wait();
             if (dob.value == false) return const DobRequiredScreen();
             OfflineGate.remember(ref, id);
+            _home = id;
             return const HomeShell();
           },
         );

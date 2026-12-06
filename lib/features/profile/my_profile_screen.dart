@@ -9,6 +9,7 @@ import '../update/app_update.dart';
 import '../../core/brand.dart';
 import '../../core/config.dart';
 import '../../core/feedback.dart';
+import '../../core/skeleton.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/access.dart' show MyPremium;
@@ -63,7 +64,14 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
     // Paid Fast-Track only (an active trial also unlocks chat, but nothing is
     // billed, so it isn't shown as a subscription).
     final premium = isPremium(ref) && !inTrial;
-    if (me == null) return const Scaffold(body: SizedBox.shrink());
+    if (me == null) {
+      final failed = ref.watch(myProfileProvider).hasError;
+      return Scaffold(
+        body: SafeArea(
+          child: failed ? NoInternetView(onRetry: () => ref.invalidate(myProfileProvider)) : const ChatListSkeleton(rows: 3),
+        ),
+      );
+    }
     // extendBody: the shell already adds the tab bar to the bottom padding.
     final bottomBar = MediaQuery.paddingOf(context).bottom;
 

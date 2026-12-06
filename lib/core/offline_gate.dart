@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../providers.dart';
 import 'config.dart';
+import 'skeleton.dart';
 
 /// Remembers (on this phone only) that this account already passed every start-up check (two-step, policies, setup), so
 /// the app can open without internet. Nothing is skipped on a first sign-in, after a policy update, or after sign-out.
@@ -13,15 +14,24 @@ class OfflineGate {
   static String _key(String uid) => 'gate_ok_$uid';
   static String get _stamp => 'v${AppConfig.policyVersion}';
 
+  static final _memory = <String>{};
+
+  @visibleForTesting
+  static void reset() => _memory.clear();
+
   static Future<void> remember(WidgetRef ref, String uid) async {
+    if (!_memory.add(uid)) return;
     try {
       await ref.read(secureKvProvider).write(_key(uid), _stamp);
     } catch (_) {}
   }
 
   static Future<bool> known(WidgetRef ref, String uid) async {
+    if (_memory.contains(uid)) return true;
     try {
-      return await ref.read(secureKvProvider).read(_key(uid)) == _stamp;
+      final ok = await ref.read(secureKvProvider).read(_key(uid)) == _stamp;
+      if (ok) _memory.add(uid);
+      return ok;
     } catch (_) {
       return false;
     }
@@ -69,23 +79,9 @@ class _GateWaitingState extends ConsumerState<GateWaiting> {
     if (_known == true && (failed || _late)) return widget.open();
     if (failed && _known == false) {
       return Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('No internet connection', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 8),
-                const Text('Connect and try again.', textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: widget.onRetry, child: const Text('Try again')),
-              ],
-            ),
-          ),
-        ),
+        body: SafeArea(child: NoInternetView(onRetry: widget.onRetry)),
       );
     }
-    return const Scaffold(body: SizedBox.shrink());
+    return const AppLoadingSkeleton();
   }
 }

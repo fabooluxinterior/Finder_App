@@ -1832,6 +1832,7 @@ class SupabaseBackend implements FinderBackend {
   }
 
   static bool _isOffline(Object e) {
+    if (e is TimeoutException || e is AuthRetryableFetchException) return true;
     final m = e is AppException ? e : _map(e);
     return m is AppException && m.code == AppErrorCode.network;
   }
