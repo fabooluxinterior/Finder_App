@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/offline_gate.dart';
 import 'core/brand.dart';
 import 'core/theme.dart';
 import 'features/auth/add_email_screen.dart';
@@ -79,25 +80,22 @@ class _AuthGate extends ConsumerWidget {
       data: (id) {
         if (id == null) return const AuthScreen();
         // Accounts with two-step verification must complete it first.
+        Widget wait([Object? err, VoidCallback? retry]) =>
+            GateWaiting(uid: id, error: err, onRetry: retry, open: () => const HomeShell());
         final mfa = ref.watch(mfaStateProvider);
-        if (mfa.isLoading) return const _Splash();
+        if (mfa.hasError && !mfa.hasValue) return wait(mfa.error, () => ref.invalidate(mfaStateProvider));
+        if (mfa.isLoading) return wait();
         final m = mfa.value;
         if (m != null && m.needsChallenge) return MfaChallengeScreen(factorId: m.verifiedFactorIds.first);
         // Current policies must be accepted (recorded after sign-up consent).
         final consent = ref.watch(consentOkProvider);
-        if (consent.isLoading && !consent.hasValue) return const _Splash();
+        if (consent.hasError && !consent.hasValue) return wait(consent.error, () => ref.invalidate(consentOkProvider));
+        if (consent.isLoading && !consent.hasValue) return wait();
         if (consent.value != true) return const ReConsentScreen();
         final profile = ref.watch(myProfileProvider);
         return profile.when(
-          loading: () => const _Splash(),
-          error: (e, _) => Scaffold(
-            body: Center(
-              child: TextButton(
-                onPressed: () => ref.invalidate(myProfileProvider),
-                child: Text('$e\nTap to retry', textAlign: TextAlign.center),
-              ),
-            ),
-          ),
+          loading: () => wait(),
+          error: (e, _) => wait(e, () => ref.invalidate(myProfileProvider)),
           data: (p) {
             // First run (or an unfinished setup): the 7-stage wizard, resumed
             // at the saved stage. The server decides when it's complete.
@@ -113,8 +111,10 @@ class _AuthGate extends ConsumerWidget {
             }
             // Accounts created before DOBs were required must add one once.
             final dob = ref.watch(hasDobProvider);
-            if (dob.isLoading && !dob.hasValue) return const _Splash();
+            if (dob.hasError && !dob.hasValue) return wait(dob.error, () => ref.invalidate(hasDobProvider));
+            if (dob.isLoading && !dob.hasValue) return wait();
             if (dob.value == false) return const DobRequiredScreen();
+            OfflineGate.remember(ref, id);
             return const HomeShell();
           },
         );
