@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -53,7 +55,7 @@ class _AddEmailScreenState extends ConsumerState<AddEmailScreen> {
       showSnack(context, 'Email saved', icon: PhosphorIconsFill.checkCircle);
       if (!widget.inSetup && Navigator.canPop(context)) Navigator.pop(context);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+      if (mounted) showSnack(context, friendlyError(e), icon: PhosphorIconsFill.warningCircle);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

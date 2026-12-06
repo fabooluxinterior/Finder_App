@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
@@ -39,7 +41,7 @@ Future<bool> confirmUnmatch(BuildContext context, WidgetRef ref, PublicProfile p
     if (context.mounted) showSnack(context, 'Unmatched ${peer.firstName}');
     return true;
   } catch (e) {
-    if (context.mounted) showSnack(context, '$e', icon: Icons.error_outline);
+    if (context.mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
     return false;
   }
 }
@@ -66,7 +68,7 @@ Future<bool> confirmBlock(BuildContext context, WidgetRef ref, PublicProfile pee
     if (context.mounted) showSnack(context, '${peer.firstName} is blocked', icon: Icons.block);
     return true;
   } catch (e) {
-    if (context.mounted) showSnack(context, '$e', icon: Icons.error_outline);
+    if (context.mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
     return false;
   }
 }
@@ -173,7 +175,7 @@ class _ReportSheetState extends ConsumerState<_ReportSheet> {
       Navigator.pop(context, true);
       showSnack(context, 'Report $no sent. Our safety team will review it.', icon: Icons.shield_outlined);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: Icons.error_outline);
+      if (mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

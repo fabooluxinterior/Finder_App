@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -75,7 +77,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
     try {
       await body();
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+      if (mounted) showSnack(context, friendlyError(e), icon: PhosphorIconsFill.warningCircle);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -131,7 +133,7 @@ class _ReConsentScreenState extends ConsumerState<ReConsentScreen> {
       await ref.read(backendProvider).recordConsent(AppConfig.policyVersion);
       ref.invalidate(consentOkProvider);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+      if (mounted) showSnack(context, friendlyError(e), icon: PhosphorIconsFill.warningCircle);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

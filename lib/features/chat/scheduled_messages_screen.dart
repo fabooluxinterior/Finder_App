@@ -59,7 +59,7 @@ class _ScheduledMessagesScreenState extends ConsumerState<ScheduledMessagesScree
         showSnack(context, e.message);
       }
     } catch (e) {
-      if (mounted) showSnack(context, '$e');
+      if (mounted) showSnack(context, friendlyError(e));
     }
   }
 

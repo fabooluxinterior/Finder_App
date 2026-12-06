@@ -539,7 +539,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     if (e is AppException && e.code == AppErrorCode.subscriptionRequired) {
       return showPaywall(context, reason: PaywallReason.messaging);
     }
-    showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+    showSnack(context, friendlyError(e), icon: PhosphorIconsFill.warningCircle);
     return false;
   }
 
@@ -1124,7 +1124,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                   child: messages.when(
                     skipLoadingOnReload: true,
                     loading: () => const SizedBox.shrink(),
-                    error: (e, _) => Center(child: Text('$e')),
+                    error: (e, _) => Center(child: Text(friendlyError(e))),
                     data: (msgs) {
                       // Messages and finished calls in one list, oldest first.
                       final list = _timeline(msgs, calls);

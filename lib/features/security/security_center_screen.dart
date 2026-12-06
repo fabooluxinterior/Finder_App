@@ -71,7 +71,7 @@ class SecurityCenterScreen extends ConsumerWidget {
           const _Header('Two-step verification'),
           mfa.when(
             loading: () => const ListTile(title: Text('Loading…')),
-            error: (e, _) => ListTile(title: Text('$e')),
+            error: (e, _) => ListTile(title: Text(friendlyError(e))),
             data: (m) => m.enrolled
                 ? ListTile(
                     leading: const Icon(Icons.verified_user, color: Colors.green),
@@ -100,7 +100,7 @@ class SecurityCenterScreen extends ConsumerWidget {
           const _Header('Devices with your encryption keys'),
           ...devices.when(
             loading: () => [const ListTile(title: Text('Loading…'))],
-            error: (e, _) => [ListTile(title: Text('$e'))],
+            error: (e, _) => [ListTile(title: Text(friendlyError(e)))],
             data: (list) => [
               for (final d in list)
                 ListTile(
@@ -124,7 +124,7 @@ class SecurityCenterScreen extends ConsumerWidget {
           const _Header('Signed-in sessions'),
           ...sessions.when(
             loading: () => [const ListTile(title: Text('Loading…'))],
-            error: (e, _) => [ListTile(title: Text('$e'))],
+            error: (e, _) => [ListTile(title: Text(friendlyError(e)))],
             data: (list) => [
               for (final s in list)
                 ListTile(

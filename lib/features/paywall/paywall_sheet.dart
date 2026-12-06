@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,7 +63,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
         showSnack(context, 'No active subscription found on this Google account.');
       }
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: PhosphorIconsFill.warningCircle);
+      if (mounted) showSnack(context, friendlyError(e), icon: PhosphorIconsFill.warningCircle);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

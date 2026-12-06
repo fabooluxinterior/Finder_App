@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
@@ -25,7 +27,7 @@ class SafetyNumberScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Verify encryption')),
       body: number.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (n) => ListView(
           padding: const EdgeInsets.all(24),
           children: [

@@ -43,7 +43,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
       appBar: AppBar(title: const Text('Blocked users')),
       body: list.when(
         loading: () => const Center(child: CircularProgressIndicator(strokeWidth: 2)),
-        error: (e, _) => Center(child: Text('$e')),
+        error: (e, _) => Center(child: Text(friendlyError(e))),
         data: (users) => users.isEmpty
             ? Center(
                 child: Padding(

@@ -1,3 +1,5 @@
+import '../../core/errors.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../core/theme.dart';
@@ -52,7 +54,7 @@ class _MfaChallengeScreenState extends ConsumerState<MfaChallengeScreen> {
       await ref.read(backendProvider).verifyTotp(widget.factorId, _code.text);
       ref.invalidate(mfaStateProvider);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: Icons.error_outline);
+      if (mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
       _code.clear();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -107,7 +109,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
           if (mounted) setState(() => _enrollment = e);
         })
         .catchError((Object e) {
-          if (mounted) showSnack(context, '$e', icon: Icons.error_outline);
+          if (mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
         });
   }
 
@@ -120,7 +122,7 @@ class _MfaEnrollScreenState extends ConsumerState<MfaEnrollScreen> {
       Navigator.pop(context);
       showSnack(context, 'Two-step verification is on', icon: Icons.verified_user);
     } catch (e) {
-      if (mounted) showSnack(context, '$e', icon: Icons.error_outline);
+      if (mounted) showSnack(context, friendlyError(e), icon: Icons.error_outline);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

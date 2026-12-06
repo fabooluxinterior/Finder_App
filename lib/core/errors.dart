@@ -29,3 +29,10 @@ enum AppErrorCode {
   network,
   unknown,
 }
+
+/// Text safe to show to a person: the app's own messages as they are, and a plain sentence for anything else (so code,
+/// class names or web addresses from an unexpected error never reach the screen).
+String friendlyError(Object e) {
+  if (e is AppException) return e.message;
+  return 'Something went wrong. Check your connection and try again.';
+}

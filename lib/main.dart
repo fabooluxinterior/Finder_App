@@ -19,6 +19,8 @@ import 'src/rust/frb_generated.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A widget that fails to draw leaves empty space, never technical text.
+  if (kReleaseMode) ErrorWidget.builder = (_) => const SizedBox.shrink();
   // One system-bar mode for every page, so nothing re-lays out when a page opens or closes.
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(

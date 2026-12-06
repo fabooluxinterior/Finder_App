@@ -1,3 +1,5 @@
+import 'core/errors.dart';
+
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/material.dart';
@@ -85,7 +87,7 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
     final uid = ref.watch(authUserProvider);
     return uid.when(
       loading: () => const _Splash(),
-      error: (e, _) => Scaffold(body: Center(child: Text('$e'))),
+      error: (e, _) => Scaffold(body: Center(child: Text(friendlyError(e)))),
       data: (id) {
         if (id == null) {
           _home = null;
