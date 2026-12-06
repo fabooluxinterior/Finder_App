@@ -163,6 +163,29 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                     MaterialPageRoute(builder: (_) => const VerificationScreen()),
                   ).then((_) => ref.invalidate(myProfileProvider)),
                 ),
+                if (AppConfig.instagramUri != null)
+                  _Row(
+                    key: const ValueKey('instagram-row'),
+                    leading: const _InstagramTile(),
+                    title: 'Instagram',
+                    subtitle: '@${AppConfig.instagramHandle}',
+                    trailing: Container(
+                      height: 32,
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      decoration: BoxDecoration(color: c.ink, borderRadius: BorderRadius.circular(999)),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Follow',
+                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: c.paper),
+                      ),
+                    ),
+                    onTap: () async {
+                      final ok = await launchUrl(AppConfig.instagramUri!, mode: LaunchMode.externalApplication);
+                      if (!ok && context.mounted) {
+                        showSnack(context, 'Couldn’t open Instagram.', icon: PhosphorIconsFill.warningCircle);
+                      }
+                    },
+                  ),
               ],
             ),
             const SectionLabel('Settings', padding: EdgeInsets.fromLTRB(4, 24, 4, 8)),
@@ -338,7 +361,7 @@ class _Card extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row({this.icon, this.leading, required this.title, this.subtitle, this.trailing, this.onTap});
+  const _Row({super.key, this.icon, this.leading, required this.title, this.subtitle, this.trailing, this.onTap});
   final IconData? icon;
   final Widget? leading;
   final String title;
@@ -549,4 +572,50 @@ class _QuickActions extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Instagram-style glyph on the brand gradient, drawn in code (no extra icon font or asset).
+class _InstagramTile extends StatelessWidget {
+  const _InstagramTile();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 28,
+    height: 28,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(9),
+      gradient: const LinearGradient(
+        begin: Alignment.bottomLeft,
+        end: Alignment.topRight,
+        colors: [Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5)],
+        stops: [0, .3, .55, .8, 1],
+      ),
+    ),
+    child: CustomPaint(painter: _InstagramGlyph()),
+  );
+}
+
+class _InstagramGlyph extends CustomPainter {
+  const _InstagramGlyph();
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.7;
+    final r = s.width * .27;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: s.center(Offset.zero), width: s.width * .56, height: s.width * .56),
+        Radius.circular(r),
+      ),
+      p,
+    );
+    canvas.drawCircle(s.center(Offset.zero), s.width * .13, p);
+    canvas.drawCircle(Offset(s.width * .66, s.height * .34), 1.1, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter old) => false;
 }

@@ -18,6 +18,10 @@ class AppConfig {
 
   static const isDemo = bool.fromEnvironment('DEMO');
 
+  /// Public Instagram handle without the @ (--dart-define=INSTAGRAM_HANDLE). The Follow row in You is hidden while empty.
+  static const instagramHandle = String.fromEnvironment('INSTAGRAM_HANDLE');
+  static Uri? get instagramUri => instagramHandle.isEmpty ? null : Uri.https('www.instagram.com', '/$instagramHandle/');
+
   /// The CI run number the app was built from (--dart-define=BUILD_NUMBER). It
   /// is also the Android version code, so newer builds install over older ones.
   /// 0 for local builds: the "update available" check is off then.
