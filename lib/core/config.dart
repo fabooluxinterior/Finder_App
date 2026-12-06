@@ -18,8 +18,8 @@ class AppConfig {
 
   static const isDemo = bool.fromEnvironment('DEMO');
 
-  /// Public Instagram handle without the @ (--dart-define=INSTAGRAM_HANDLE). The Follow row in You is hidden while empty.
-  static const instagramHandle = String.fromEnvironment('INSTAGRAM_HANDLE');
+  /// Public Instagram handle without the @ (--dart-define=INSTAGRAM_HANDLE). The Follow row in You is hidden if set empty.
+  static const instagramHandle = String.fromEnvironment('INSTAGRAM_HANDLE', defaultValue: 'vouby.app');
   static Uri? get instagramUri => instagramHandle.isEmpty ? null : Uri.https('www.instagram.com', '/$instagramHandle/');
 
   /// The CI run number the app was built from (--dart-define=BUILD_NUMBER). It
