@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide OtpChannel;
 import 'package:uuid/uuid.dart';
 
+import '../core/verdict_store.dart';
 import '../core/config.dart';
 import '../core/app_info.dart';
 import '../core/errors.dart';
@@ -129,6 +130,7 @@ class SupabaseBackend implements FinderBackend {
       if (dir.existsSync()) await dir.delete(recursive: true);
     } catch (_) {}
     _imageCache.clear();
+    await VerdictStore.clear();
     await _db.auth.signOut();
     _readyFor = null;
   }

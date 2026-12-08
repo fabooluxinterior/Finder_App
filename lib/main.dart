@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/feedback.dart';
 import 'core/config.dart';
+import 'core/verdict_store.dart';
 import 'data/demo_backend.dart';
 import 'data/local_notifier.dart';
 import 'data/purchases_service.dart';
@@ -68,6 +69,7 @@ Future<void> main() async {
   final backend = SupabaseBackend(Supabase.instance.client, kv: kv);
   final push = await FirebasePush.create();
   final local = await AndroidLocalNotifier.create();
+  await VerdictStore.ensureLoaded(); // saved photo-check results are ready before the first chat opens
   runApp(
     ProviderScope(
       overrides: [

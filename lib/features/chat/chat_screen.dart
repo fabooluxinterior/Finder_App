@@ -12,6 +12,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/phosphor.dart';
 import '../../core/sensitive_scan.dart';
+import '../../core/verdict_store.dart';
 
 import '../../core/app_settings.dart';
 import '../../core/config.dart';
@@ -1827,8 +1828,8 @@ class _PhotoContent extends ConsumerStatefulWidget {
 }
 
 class _PhotoContentState extends ConsumerState<_PhotoContent> {
-  /// The result of the on-phone safety check per message, so a redrawn chat never checks (or shows a spinner) again.
-  static final _verdicts = <String, SensitiveVerdict>{};
+  // The on-phone safety check result per message is remembered (also across app restarts) in [VerdictStore], so a
+  // photo that was already checked never shows a spinner again.
 
   // Fetched and decrypted once per bubble, so rebuilds never reload or flash the photo.
   late final Future<Uint8List> _future = ref.read(backendProvider).imageBytes(widget.message);
@@ -1882,16 +1883,21 @@ class _PhotoContentState extends ConsumerState<_PhotoContent> {
                 final scanner = ref.read(sensitiveScannerProvider);
                 final verdictKey = message.id;
                 return FutureBuilder<SensitiveVerdict>(
-                  initialData: _verdicts[verdictKey],
+                  initialData: VerdictStore.get(verdictKey),
                   // Normally the check takes a moment. The very first time, the detector has to be downloaded; the photo then
                   // waits (up to 90 seconds) and a small note says why. After that the photo is shown as usual.
-                  future: _verdict ??= scanner
-                      .scan(bytes)
-                      .timeout(
-                        scanner.preparing.value ? const Duration(seconds: 90) : const Duration(seconds: 8),
-                        onTimeout: () => SensitiveVerdict.unknown,
-                      )
-                      .then((v) => _verdicts[verdictKey] = v),
+                  future: _verdict ??= VerdictStore.ensureLoaded().then((_) async {
+                    final saved = VerdictStore.get(verdictKey);
+                    if (saved != null) return saved;
+                    final v = await scanner
+                        .scan(bytes)
+                        .timeout(
+                          scanner.preparing.value ? const Duration(seconds: 90) : const Duration(seconds: 8),
+                          onTimeout: () => SensitiveVerdict.unknown,
+                        );
+                    await VerdictStore.put(verdictKey, v);
+                    return v;
+                  }),
                   builder: (context, v) {
                     final verdict = v.data;
                     if (verdict == null) {
