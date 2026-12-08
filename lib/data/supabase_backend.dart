@@ -130,6 +130,7 @@ class SupabaseBackend implements FinderBackend {
       if (dir.existsSync()) await dir.delete(recursive: true);
     } catch (_) {}
     _imageCache.clear();
+    _voiceCache.clear();
     await VerdictStore.clear();
     await _db.auth.signOut();
     _readyFor = null;
@@ -1976,10 +1977,31 @@ class SupabaseBackend implements FinderBackend {
         );
       });
 
+  final _voiceCache = <String, Uint8List>{};
+
+  /// Decrypted voice notes are kept in memory for this run, and the sealed (still encrypted) file is kept in this phone's
+  /// private cache, so a voice note that was played once is never downloaded again (also works offline).
   @override
   Future<VoicePlayback> voicePlayback(ChatMessage message) => _guard(() async {
     final v = message.voice!;
-    final ciphertext = await _db.storage.from('voice_notes').download(v.path);
+    final hit = _voiceCache[v.path];
+    if (hit != null) return VoicePlayback.bytes(hit);
+    Uint8List? ciphertext;
+    File? file;
+    try {
+      file = await _sealedFile('voice/${v.path}');
+      if (file.existsSync()) ciphertext = await file.readAsBytes();
+    } catch (_) {
+      file = null;
+    }
+    if (ciphertext == null || ciphertext.isEmpty) {
+      ciphertext = await _db.storage.from('voice_notes').download(v.path);
+      try {
+        await file?.writeAsBytes(ciphertext, flush: true);
+      } catch (_) {
+        /* disk full: it still plays */
+      }
+    }
     final bytes = await E2eeEngine.openAttachment(
       key: v.key,
       nonce: v.nonce,
@@ -1987,6 +2009,8 @@ class SupabaseBackend implements FinderBackend {
       sha256: v.sha256,
       aad: 'voice:${v.path}',
     );
+    if (_voiceCache.length > 40) _voiceCache.remove(_voiceCache.keys.first);
+    _voiceCache[v.path] = bytes;
     return VoicePlayback.bytes(bytes);
   });
 
