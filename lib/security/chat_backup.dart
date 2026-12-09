@@ -17,13 +17,16 @@ abstract class CloudKeyStore {
 }
 
 class BlockStoreKeyStore implements CloudKeyStore {
+  /// Google's call can wait forever on a phone without Play services or a screen lock; never let it block a backup.
+  static const _wait = Duration(seconds: 8);
+
   bool get _supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   Future<Uint8List?> read(String name) async {
     if (!_supported) return null;
     try {
-      return await PlayServicesBlockStore.retrieveBytes(name);
+      return await PlayServicesBlockStore.retrieveBytes(name).timeout(_wait);
     } catch (_) {
       return null;
     }
@@ -33,7 +36,7 @@ class BlockStoreKeyStore implements CloudKeyStore {
   Future<bool> write(String name, Uint8List bytes) async {
     if (!_supported) return false;
     try {
-      return await PlayServicesBlockStore.saveBytes(name, bytes);
+      return await PlayServicesBlockStore.saveBytes(name, bytes).timeout(_wait);
     } catch (_) {
       return false;
     }

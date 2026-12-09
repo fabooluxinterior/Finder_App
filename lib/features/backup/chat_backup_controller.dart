@@ -181,8 +181,8 @@ class ChatBackupController extends Notifier<ChatBackupState> {
           return false;
         }
       }
-      final locked = await ref.read(chatBackupCryptoProvider).seal(uid, snap.bytes);
-      await b.uploadChatBackup(locked, chats: snap.chats);
+      final locked = await ref.read(chatBackupCryptoProvider).seal(uid, snap.bytes).timeout(const Duration(seconds: 40));
+      await b.uploadChatBackup(locked, chats: snap.chats).timeout(const Duration(seconds: 90));
       final info = await b.chatBackupInfo();
       await (await _prefs())?.setBool(_doneKey(uid), true);
       if (ref.mounted) state = state.copyWith(busy: false, info: info, message: manual ? 'Backed up just now.' : null);
@@ -190,10 +190,18 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     } catch (e) {
       debugPrint('chat backup failed: $e');
       if (ref.mounted) {
-        state = state.copyWith(busy: false, message: manual ? 'Could not back up. Check your connection and try again.' : null);
+        state = state.copyWith(
+          busy: false,
+          message: manual ? 'Could not back up (${_why(e)}). Check your connection and try again.' : null,
+        );
       }
       return false;
     }
+  }
+
+  String _why(Object e) {
+    final t = '$e'.replaceAll(RegExp(r'\s+'), ' ');
+    return t.length > 90 ? '${t.substring(0, 90)}…' : t;
   }
 
   Future<void> setEnabled(bool on) async {
