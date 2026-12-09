@@ -286,6 +286,17 @@ final musicTasteClientProvider = Provider<MusicTasteClient>((ref) {
   return c;
 });
 
+/// A song's cover when the stored taste has none (profiles added by hand, older saves): looked up on Apple Music from the phone,
+/// once per song for the session. Null when it cannot be found or the phone is offline.
+final songArtProvider = FutureProvider.family<String?, ({String name, String artist})>((ref, k) async {
+  try {
+    final r = await ref.watch(musicTasteClientProvider).searchSongs('${k.name} ${k.artist}'.trim());
+    return r.isEmpty ? null : r.first.art;
+  } catch (_) {
+    return null;
+  }
+});
+
 /// Someone's Music Taste (artists + songs). Refetched when a profile is saved.
 final musicTasteProvider = FutureProvider.family<MusicTaste, String>((ref, userId) async {
   ref.watch(authUserProvider);

@@ -80,6 +80,7 @@ class _FakeScanner implements SensitiveScanner {
 
 Widget _app(DemoBackend b, Widget home, {SensitiveVerdict verdict = SensitiveVerdict.clear}) => ProviderScope(
   overrides: [
+    songArtProvider.overrideWith((ref, k) async => null),
     backendProvider.overrideWithValue(b),
     purchasesProvider.overrideWithValue(DemoPurchases(b)),
     sensitiveScannerProvider.overrideWithValue(_FakeScanner(verdict)),

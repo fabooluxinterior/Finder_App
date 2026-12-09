@@ -11,6 +11,7 @@ const _p = PublicProfile(id: 'p', fullName: 'Arjun K', age: 27, city: 'Kochi', b
 
 Widget _app(MusicTaste taste, {bool still = false, double width = 320, MusicTaste? mine}) => ProviderScope(
   overrides: [
+    songArtProvider.overrideWith((ref, k) async => null),
     musicTasteProvider('p').overrideWith((ref) async => taste),
     if (mine != null) ...[
       authUserProvider.overrideWith((ref) => Stream.value('me')),

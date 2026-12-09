@@ -460,7 +460,15 @@ class MusicAffinityTag extends ConsumerWidget {
     final shared = all.where((e) => e.hot).length;
     // Shared names first so they are the first thing that glides past.
     final entries = [...all.where((e) => e.hot), ...all.where((e) => !e.hot)];
-    final covers = all.take(4).toList(); // their own order for the stack; shared ones are lifted by the glow + z-order
+    final covers = [
+      for (final e in all.take(4)) // their own order for the stack; shared ones are lifted by the glow + z-order
+        (
+          title: e.title,
+          sub: e.sub,
+          hot: e.hot,
+          art: e.art ?? (bySongs ? ref.watch(songArtProvider((name: e.title, artist: e.sub))).value : null),
+        ),
+    ];
     return Padding(
       padding: EdgeInsets.only(top: top, bottom: bottom),
       child: SizedBox(
