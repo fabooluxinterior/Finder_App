@@ -227,6 +227,29 @@ class _RestoreSheet extends ConsumerStatefulWidget {
 class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
   int? _restored;
 
+  /// Forgot the PIN: the old backup cannot be opened by anyone, so the choice is to throw it away and start a new one.
+  Future<void> _forgot(BuildContext context) async {
+    final nav = Navigator.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reset your PIN?'),
+        content: const Text(
+          'Without the PIN, nobody can open the old backup, so it will be replaced by a new one made from the chats on this '
+          'phone. You will choose a new PIN. The old backed-up chats cannot be brought back.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep trying')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Reset PIN')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await ref.read(chatBackupProvider.notifier).startFresh();
+    nav.pop();
+    await nav.push(MaterialPageRoute<void>(builder: (_) => const PinSetupScreen()));
+  }
+
   Future<void> _go() async {
     final n = await ref.read(chatBackupProvider.notifier).restore();
     if (mounted && n != null) setState(() => _restored = n);
@@ -272,13 +295,7 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
                   ),
                 ),
                 Expanded(
-                  child: TextButton(
-                    onPressed: () async {
-                      await ref.read(chatBackupProvider.notifier).startFresh();
-                      if (context.mounted) Navigator.pop(context);
-                    },
-                    child: const Text('Start fresh'),
-                  ),
+                  child: TextButton(onPressed: () => _forgot(context), child: const Text('Forgot PIN?')),
                 ),
               ],
             ),
