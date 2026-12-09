@@ -471,10 +471,7 @@ class SuggestionCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 10),
                 ],
-                if (p.sharedArtists.isNotEmpty || p.topArtists.isNotEmpty) ...[
-                  MusicAffinityTag(profile: p),
-                  const SizedBox(height: 8),
-                ],
+                MusicAffinityTag(profile: p, top: 0, bottom: 8),
                 for (final r in reasons)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../core/brand.dart';
-import '../../core/spotify_logo.dart';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
+import '../../providers.dart';
 
 /// One page of the browsing stack: a photo, or a prompt card placed between
 /// photos.
@@ -334,10 +336,7 @@ class _Details extends StatelessWidget {
             ),
           ],
         ),
-        if (profile.sharedArtists.isNotEmpty || profile.topArtists.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          MusicAffinityTag(profile: profile),
-        ],
+        MusicAffinityTag(profile: profile),
         if (profile.bio.isNotEmpty && !compact) ...[
           const SizedBox(height: 10),
           Text(
@@ -426,59 +425,199 @@ class SwipeIntentIcon extends StatelessWidget {
   );
 }
 
-/// "You both listen to …" when there's an overlap; otherwise their top
-/// artists in one line. Both come from stored data (no Spotify call).
-class MusicAffinityTag extends StatelessWidget {
-  const MusicAffinityTag({super.key, required this.profile});
+/// Their Music Taste on a card: small overlapping covers, then their song names gliding past (artists when they only picked
+/// artists). Renders nothing when they picked no music. Stored data only; no Spotify, no audio.
+class MusicAffinityTag extends ConsumerWidget {
+  const MusicAffinityTag({super.key, required this.profile, this.top = 10, this.bottom = 0});
   final PublicProfile profile;
+  final double top;
+  final double bottom;
 
-  static const green = Color(0xFF1ED760);
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final taste = ref.watch(musicTasteProvider(profile.id)).value;
+    if (taste == null || taste.isEmpty) return const SizedBox.shrink();
+    final songs = taste.songs;
+    final entries = songs.isNotEmpty
+        ? [for (final x in songs) (title: x.name, sub: x.artist, art: x.art)]
+        : [for (final a in taste.artists) (title: a.name, sub: '', art: a.photo)];
+    return Padding(
+      padding: EdgeInsets.only(top: top, bottom: bottom),
+      child: SizedBox(
+        height: 24,
+        child: Row(
+          children: [
+            _CoverStack(entries: [for (final e in entries.take(4)) (name: e.title, art: e.art)]),
+            const SizedBox(width: 10),
+            Expanded(child: MusicTicker(entries: [for (final e in entries) (title: e.title, sub: e.sub)])),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Up to four small overlapping covers (rounded squares). A cover that is missing or fails to load shows a coloured tile.
+class _CoverStack extends StatelessWidget {
+  const _CoverStack({required this.entries});
+  final List<({String name, String? art})> entries;
+
+  static const _size = 22.0;
+  static const _step = 15.0;
+  static const _palette = [Color(0xFFE5533D), Color(0xFF2E7CF6), Color(0xFF2FAE6A), Color(0xFFB58F4E)];
 
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    final shared = profile.sharedArtists;
-    if (shared.isNotEmpty) {
-      final more = shared.length - 1;
-      return Container(
-        padding: const EdgeInsets.fromLTRB(10, 7, 14, 7),
-        decoration: BoxDecoration(
-          color: green.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: green.withValues(alpha: 0.5)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SpotifyLogo(size: 16, semanticLabel: null),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                'You both listen to ${shared.first.name}${more > 0 ? ' +$more' : ''}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+    return SizedBox(
+      width: _size + _step * (entries.length - 1),
+      height: _size,
+      child: Stack(
+        children: [
+          for (var i = 0; i < entries.length; i++)
+            Positioned(
+              left: i * _step,
+              child: Container(
+                width: _size,
+                height: _size,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: c.hair, width: 1.5),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5.5),
+                  child: entries[i].art == null
+                      ? _tile(i)
+                      : Image.network(
+                          entries[i].art!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _tile(i),
+                          loadingBuilder: (_, child, p) => p == null ? child : _tile(i),
+                        ),
+                ),
               ),
             ),
-          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(int i) => ColoredBox(
+    color: _palette[i % _palette.length],
+    child: Center(
+      child: Text(
+        entries[i].name.isEmpty ? '♪' : entries[i].name.characters.first.toUpperCase(),
+        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+}
+
+/// Song names that glide left in a loop (title bold, artist dimmer). Short lists that fit stay still, and so does everything
+/// when the phone is set to reduce motion.
+class MusicTicker extends StatefulWidget {
+  const MusicTicker({super.key, required this.entries});
+  final List<({String title, String sub})> entries;
+
+  @override
+  State<MusicTicker> createState() => _MusicTickerState();
+}
+
+class _MusicTickerState extends State<MusicTicker> with SingleTickerProviderStateMixin {
+  static const _pxPerSecond = 28.0;
+  late final AnimationController _a = AnimationController(vsync: this);
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
+
+  List<InlineSpan> _spans(BuildContext context, {required bool trailingGap}) {
+    final c = context.fc;
+    final spans = <InlineSpan>[];
+    for (var i = 0; i < widget.entries.length; i++) {
+      final e = widget.entries[i];
+      spans.add(
+        TextSpan(
+          text: e.title,
+          style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
         ),
       );
+      if (e.sub.isNotEmpty) {
+        spans.add(
+          TextSpan(
+            text: ' · ${e.sub}',
+            style: TextStyle(color: c.muted),
+          ),
+        );
+      }
+      if (i < widget.entries.length - 1 || trailingGap) {
+        spans.add(
+          TextSpan(
+            text: '   •   ',
+            style: TextStyle(color: c.muted),
+          ),
+        );
+      }
     }
-    final names = profile.topArtists.take(2).map((a) => a.name).join(', ');
-    final more = profile.topArtists.length - 2;
-    return Row(
-      children: [
-        const SpotifyLogo(size: 15, color: Colors.white, semanticLabel: null),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            '$names${more > 0 ? ' +$more' : ''}',
+    return spans;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(fontSize: 13, height: 1.2);
+    final still = MediaQuery.of(context).disableAnimations;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cycle = TextPainter(
+          text: TextSpan(style: style, children: _spans(context, trailingGap: true)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        final fits = cycle.width - 28 <= box.maxWidth; // the trailing separator is not part of what must fit
+        if (fits || still) {
+          if (_a.isAnimating) _a.stop();
+          return Text.rich(
+            TextSpan(style: style, children: _spans(context, trailingGap: false)),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 14.5, color: c.ink2),
+          );
+        }
+        final ms = (cycle.width / _pxPerSecond * 1000).round();
+        if (_a.duration?.inMilliseconds != ms) {
+          _a.duration = Duration(milliseconds: ms);
+          _a.repeat();
+        } else if (!_a.isAnimating) {
+          _a.repeat();
+        }
+        final line = Text.rich(
+          TextSpan(style: style, children: _spans(context, trailingGap: true)),
+          maxLines: 1,
+          softWrap: false,
+        );
+        return ExcludeSemantics(
+          child: ClipRect(
+            child: ShaderMask(
+              shaderCallback: (r) => const LinearGradient(
+                colors: [Colors.transparent, Colors.black, Colors.black, Colors.transparent],
+                stops: [0, .05, .93, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: AnimatedBuilder(
+                animation: _a,
+                builder: (_, child) => OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  child: Transform.translate(offset: Offset(-_a.value * cycle.width, 0), child: child),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [line, line]),
+              ),
+            ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 }

@@ -214,10 +214,7 @@ class _CarouselCard extends StatelessWidget {
                       ],
                     ),
                   ],
-                  if (p.sharedArtists.isNotEmpty || p.topArtists.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    MusicAffinityTag(profile: p),
-                  ],
+                  MusicAffinityTag(profile: p),
                   for (final r in reasons)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
