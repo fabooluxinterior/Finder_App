@@ -20,6 +20,7 @@ import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
 import '../models/music_taste.dart';
+import 'music_taste_client.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
 import '../models/profile_catalog.dart';
@@ -50,6 +51,7 @@ class DemoBackend implements FinderBackend {
     : _spotify = spotify ?? (SpotifyDirect.configured ? SpotifyDirect(clientId: SpotifyDirect.envClientId) : null),
       _secrets = secrets ?? (persist ? PlatformSecureKv() : MemorySecureKv()) {
     _seed();
+    _seedTaste();
   }
 
   final SpotifyDirect? _spotify;
@@ -888,8 +890,80 @@ class DemoBackend implements FinderBackend {
 
   final Map<String, MusicTaste> _taste = {};
 
+  /// Demo people's Music Taste. Song names are real; the covers are looked up on Apple Music (same as the real app) when the demo
+  /// runs on a phone, and show coloured tiles when offline.
+  static const _dSongs = <(String, String)>[
+    ('Kaun Tujhe', 'Palak Muchhal'),
+    ('Aaromale', 'A. R. Rahman'),
+    ('Blinding Lights', 'The Weeknd'),
+    ('Pavizha Mazha', 'Vidhu Prathap'),
+    ('Tum Hi Ho', 'Arijit Singh'),
+    ('Kesariya', 'Arijit Singh'),
+    ('Enjoy Enjaami', 'Dhee'),
+    ('Jimikki Kammal', 'Vineeth Sreenivasan'),
+    ('Shape of You', 'Ed Sheeran'),
+    ('Levitating', 'Dua Lipa'),
+    ('Perfect', 'Ed Sheeran'),
+    ('Believer', 'Imagine Dragons'),
+  ];
+
+  /// Which songs (indexes into [_dSongs]) each of the first ten demo people picked, and mine. Overlaps are deliberate so the
+  /// "N shared" tag and glow show on several cards.
+  static const _dPicks = <List<int>>[
+    [0, 1, 2, 3], // Ananya: shares 3 with me
+    [0, 1, 8, 9], // Arjun: 2
+    [4, 5, 6], // Meera: none
+    [2, 10, 11], // Rahul: 1
+    [0, 1, 2], // Diya: all 3
+    [7, 6, 5, 4], // Nikhil: none
+    [1, 3, 10], // Sneha: 1
+    [8, 9, 10, 11, 0], // Aditya: 1
+    [3, 7, 2, 1], // Fathima: 2
+    [11, 5, 4, 6], // Vishnu: none
+  ];
+
+  void _seedTaste() {
+    final ids = _people.keys.toList();
+    MusicTaste of(List<int> idx) => MusicTaste(
+      songs: [for (final i in idx) TasteSong(id: 'demo-song-$i', name: _dSongs[i].$1, artist: _dSongs[i].$2)],
+    );
+    for (var i = 0; i < _dPicks.length && i < ids.length; i++) {
+      _taste[ids[i]] = of(_dPicks[i]);
+    }
+    if (persist) _taste[meId] = of(const [0, 1, 2]); // phone demo only, so the shared glow shows at once
+  }
+
+  final Map<String, Future<String?>> _artJobs = {};
+  MusicTasteClient? _artClient;
+
+  Future<String?> _artFor(TasteSong s) => _artJobs.putIfAbsent(s.id, () async {
+    try {
+      final r = await (_artClient ??= MusicTasteClient()).searchSongs('${s.name} ${s.artist}');
+      return r.isEmpty ? null : r.first.art;
+    } catch (_) {
+      _artJobs.remove(s.id);
+      return null;
+    }
+  });
+
   @override
-  Future<MusicTaste> musicTasteOf(String userId) async => _taste[userId] ?? MusicTaste.empty;
+  Future<MusicTaste> musicTasteOf(String userId) async {
+    final t = _taste[userId] ?? MusicTaste.empty;
+    if (!persist || t.songs.isEmpty || t.songs.every((x) => x.art != null || !x.id.startsWith('demo-song-'))) return t;
+    final songs = [
+      for (final x in t.songs)
+        if (x.art == null && x.id.startsWith('demo-song-'))
+          TasteSong(
+            id: x.id,
+            name: x.name,
+            artist: x.artist,
+            art: await _artFor(x).timeout(const Duration(seconds: 6), onTimeout: () => null),
+          )
+        else
+          x,
+    ];
+    return MusicTaste(artists: t.artists, songs: songs);
+  }
 
   @override
   Future<void> saveMusicTaste(MusicTaste taste) async {
