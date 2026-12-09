@@ -112,7 +112,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     try {
       info = await ref.read(backendProvider).chatBackupInfo();
     } catch (_) {}
-    state = state.copyWith(loaded: true, enabled: enabled, info: info);
+    if (ref.mounted) state = state.copyWith(loaded: true, enabled: enabled, info: info);
     await _checkRestore(uid, prefs, info);
     MessageVault.changes.addListener(_onVaultChanged);
     _timer = Timer.periodic(const Duration(minutes: 15), (_) => backupIfChanged());
@@ -132,6 +132,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
 
   /// Backs up when something changed since the last run (called by timers and when the app goes to the background).
   Future<void> backupIfChanged() async {
+    if (!ref.mounted) return;
     if (!state.enabled || state.busy || state.offer != null) return;
     final now = MessageVault.changes.value;
     if (now == _lastSeenChange && state.info != null) return;
@@ -154,28 +155,29 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     } catch (_) {
       return;
     }
-    state = state.copyWith(offer: info);
+    if (ref.mounted) state = state.copyWith(offer: info);
   }
 
   Future<bool> _resolved(String uid) async => (await _prefs())?.getBool(_doneKey(uid)) ?? false;
 
   /// Saves now. Returns true when a backup was made.
   Future<bool> backupNow({bool manual = false}) async {
+    if (!ref.mounted) return false;
     final uid = _uid;
     if (uid == null || state.busy) return false;
     final b = ref.read(backendProvider);
-    state = state.copyWith(busy: true, message: null);
+    if (ref.mounted) state = state.copyWith(busy: true, message: null);
     try {
       final snap = await b.exportChatHistory();
       if (snap.chats == 0) {
-        state = state.copyWith(busy: false, message: manual ? 'No chats to back up yet.' : null);
+        if (ref.mounted) state = state.copyWith(busy: false, message: manual ? 'No chats to back up yet.' : null);
         return false;
       }
       if (!await _resolved(uid)) {
         final remote = await b.chatBackupInfo();
         if (remote != null && remote.chats > snap.chats) {
           // Do not overwrite a bigger backup before the person chose what to do with it.
-          state = state.copyWith(busy: false, offer: _declined ? null : remote);
+          if (ref.mounted) state = state.copyWith(busy: false, offer: _declined ? null : remote);
           return false;
         }
       }
@@ -183,11 +185,13 @@ class ChatBackupController extends Notifier<ChatBackupState> {
       await b.uploadChatBackup(locked, chats: snap.chats);
       final info = await b.chatBackupInfo();
       await (await _prefs())?.setBool(_doneKey(uid), true);
-      state = state.copyWith(busy: false, info: info, message: manual ? 'Backed up just now.' : null);
+      if (ref.mounted) state = state.copyWith(busy: false, info: info, message: manual ? 'Backed up just now.' : null);
       return true;
     } catch (e) {
       debugPrint('chat backup failed: $e');
-      state = state.copyWith(busy: false, message: manual ? 'Could not back up. Check your connection and try again.' : null);
+      if (ref.mounted) {
+        state = state.copyWith(busy: false, message: manual ? 'Could not back up. Check your connection and try again.' : null);
+      }
       return false;
     }
   }
@@ -196,7 +200,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     final uid = _uid;
     if (uid == null) return;
     await (await _prefs())?.setBool(_onKey(uid), on);
-    state = state.copyWith(enabled: on, message: null);
+    if (ref.mounted) state = state.copyWith(enabled: on, message: null);
     if (on) await backupNow(manual: true);
   }
 
@@ -205,26 +209,28 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     final uid = _uid;
     if (uid == null || state.restoring) return null;
     final b = ref.read(backendProvider);
-    state = state.copyWith(restoring: true, message: null, keyMissing: false);
+    if (ref.mounted) state = state.copyWith(restoring: true, message: null, keyMissing: false);
     try {
       final locked = await b.downloadChatBackup();
       if (locked == null) {
-        state = state.copyWith(restoring: false, message: 'The backup could not be found.');
+        if (ref.mounted) state = state.copyWith(restoring: false, message: 'The backup could not be found.');
         return null;
       }
       final plain = await ref.read(chatBackupCryptoProvider).open(uid, locked);
       if (plain == null) {
-        state = state.copyWith(restoring: false, keyMissing: true);
+        if (ref.mounted) state = state.copyWith(restoring: false, keyMissing: true);
         return null;
       }
       final n = await b.importChatHistory(plain);
       await (await _prefs())?.setBool(_doneKey(uid), true);
-      state = state.copyWith(restoring: false, offer: null);
+      if (ref.mounted) state = state.copyWith(restoring: false, offer: null);
       ref.invalidate(connectionsProvider);
       return n;
     } catch (e) {
       debugPrint('chat restore failed: $e');
-      state = state.copyWith(restoring: false, message: 'Could not restore. Check your connection and try again.');
+      if (ref.mounted) {
+        state = state.copyWith(restoring: false, message: 'Could not restore. Check your connection and try again.');
+      }
       return null;
     }
   }
@@ -233,12 +239,12 @@ class ChatBackupController extends Notifier<ChatBackupState> {
   Future<void> startFresh() async {
     final uid = _uid;
     if (uid != null) await (await _prefs())?.setBool(_doneKey(uid), true);
-    state = state.copyWith(offer: null, keyMissing: false);
+    if (ref.mounted) state = state.copyWith(offer: null, keyMissing: false);
   }
 
   /// "Not now": ask again next time the app opens.
   void dismissOffer() {
     _declined = true;
-    state = state.copyWith(offer: null);
+    if (ref.mounted) state = state.copyWith(offer: null);
   }
 }
