@@ -1,3 +1,5 @@
+import '../backup/chat_backup_screen.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -184,6 +186,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
               children: const [DeckScreen(), SuggestionsScreen(), RequestsScreen(), ChatsScreen(), MyProfileScreen()],
             ),
             SocialRefresher(tab: _tab),
+            const ChatBackupWatcher(),
             const IncomingCallWatcher(),
             // "Your profile needs a small update" (only when a detail is missing).
             Builder(

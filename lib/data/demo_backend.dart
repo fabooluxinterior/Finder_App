@@ -19,6 +19,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/chat_backup.dart';
 import '../models/music_taste.dart';
 import 'music_taste_client.dart';
 import '../models/profile.dart';
@@ -887,6 +888,32 @@ class DemoBackend implements FinderBackend {
     _persist();
     return MusicSyncResult.reauthRequired;
   }
+
+  // ---- Chat backup (demo: kept in memory only) ----
+  Uint8List? _backupBytes;
+  ChatBackupInfo? _backupInfo;
+
+  @override
+  Future<ChatBackupInfo?> chatBackupInfo() async => _backupInfo;
+
+  @override
+  Future<({Uint8List bytes, int chats})> exportChatHistory() async {
+    final chats = _swipes.values.where((s) => s.action == 'accepted').length.clamp(0, 6);
+    return (bytes: Uint8List.fromList(utf8.encode(jsonEncode({'v': 1, 'entries': <String, String>{}}))), chats: chats);
+  }
+
+  @override
+  Future<int> importChatHistory(Uint8List plain) async => _backupInfo?.chats ?? 0;
+
+  @override
+  Future<void> uploadChatBackup(Uint8List locked, {required int chats}) async {
+    await _latency();
+    _backupBytes = locked;
+    _backupInfo = ChatBackupInfo(updatedAt: DateTime.now(), bytes: locked.length, chats: chats);
+  }
+
+  @override
+  Future<Uint8List?> downloadChatBackup() async => _backupBytes;
 
   final Map<String, MusicTaste> _taste = {};
 

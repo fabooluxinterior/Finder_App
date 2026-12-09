@@ -4,6 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/phosphor.dart';
 import '../auth/add_email_screen.dart';
+import '../backup/chat_backup_controller.dart';
+import '../backup/chat_backup_screen.dart';
 import '../update/app_update.dart';
 
 import '../../core/brand.dart';
@@ -203,6 +205,13 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                       if (v) Fx.instance.request();
                     },
                   ),
+                ),
+                _Row(
+                  key: const ValueKey('chat-backup-row'),
+                  icon: Icons.cloud_upload_outlined,
+                  title: 'Chat backup',
+                  subtitle: ref.watch(chatBackupProvider).enabled ? backupSummary(ref.watch(chatBackupProvider).info) : 'Off',
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChatBackupScreen())),
                 ),
                 _Row(
                   icon: Icons.brightness_6_outlined,

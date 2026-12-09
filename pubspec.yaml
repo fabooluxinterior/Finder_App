@@ -67,6 +67,8 @@ dependencies:
   emoji_picker_flutter: ^4.5.4
   google_mlkit_face_detection: ^1.0.3
   zego_express_engine: ^3.0.0
+  play_services_block_store: ^0.8.0
+  cryptography: ^2.9.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

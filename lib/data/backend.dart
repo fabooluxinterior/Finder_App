@@ -7,6 +7,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/chat_backup.dart';
 import '../models/music_taste.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
@@ -158,6 +159,20 @@ abstract class FinderBackend {
   /// Music Taste: up to 6 favourite artists and 6 songs, shown on the profile. Search runs on the phone ([MusicTasteClient]).
   Future<MusicTaste> musicTasteOf(String userId);
   Future<void> saveMusicTaste(MusicTaste taste);
+
+  // ---- Chat backup: the history is locked on the phone (see ChatBackupCrypto); the server only stores the locked file. ----
+
+  /// When and how big the stored backup is; null when there is none.
+  Future<ChatBackupInfo?> chatBackupInfo();
+
+  /// The saved chats on this phone as plain bytes (to be locked before upload), and how many chats they hold.
+  Future<({Uint8List bytes, int chats})> exportChatHistory();
+
+  /// Puts a backup's chats back on this phone without losing what is already here. Returns the number of chats restored.
+  Future<int> importChatHistory(Uint8List plain);
+
+  Future<void> uploadChatBackup(Uint8List locked, {required int chats});
+  Future<Uint8List?> downloadChatBackup();
 
   Future<List<PublicProfile>> fetchFeed();
 

@@ -21,6 +21,7 @@ import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
 import '../models/moderation.dart';
+import '../models/chat_backup.dart';
 import '../models/music_taste.dart';
 import '../models/profile.dart';
 import '../models/profile_update.dart';
@@ -594,6 +595,60 @@ class SupabaseBackend implements FinderBackend {
       };
     } on FunctionException {
       return MusicSyncResult.cached; // keep showing the stored list
+    }
+  });
+
+  // ---------------------------------------------------------------- chat backup ----
+
+  @override
+  Future<ChatBackupInfo?> chatBackupInfo() => _guard(() async {
+    final me = _me;
+    final row = await _db.from('chat_backups').select('updated_at, bytes, chats').eq('user_id', me).maybeSingle();
+    return row == null ? null : ChatBackupInfo.fromRow(row);
+  });
+
+  @override
+  Future<({Uint8List bytes, int chats})> exportChatHistory() => _guard(() async {
+    final entries = await _vault.exportEntries(_me);
+    return (
+      bytes: Uint8List.fromList(utf8.encode(jsonEncode({'v': 1, 'entries': entries}))),
+      chats: MessageVault.chatCount(entries),
+    );
+  });
+
+  @override
+  Future<int> importChatHistory(Uint8List plain) => _guard(() async {
+    final m = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+    final entries = ((m['entries'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
+    return _vault.importEntries(_me, entries);
+  });
+
+  @override
+  Future<void> uploadChatBackup(Uint8List locked, {required int chats}) => _guard(() async {
+    final me = _me;
+    await _db.storage
+        .from('chat_backups')
+        .uploadBinary(
+          '$me/backup.bin',
+          locked,
+          fileOptions: const FileOptions(upsert: true, contentType: 'application/octet-stream'),
+        );
+    await _db.from('chat_backups').upsert({
+      'user_id': me,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+      'bytes': locked.length,
+      'chats': chats,
+      'format': 1,
+    });
+  });
+
+  @override
+  Future<Uint8List?> downloadChatBackup() => _guard(() async {
+    try {
+      return await _db.storage.from('chat_backups').download('$_me/backup.bin');
+    } on StorageException catch (e) {
+      if ('${e.statusCode}' == '404' || '${e.statusCode}' == '400') return null;
+      rethrow;
     }
   });
 

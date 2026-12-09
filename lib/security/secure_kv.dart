@@ -7,6 +7,9 @@ abstract class SecureKv {
   Future<void> write(String key, String value);
   Future<void> delete(String key);
   Future<void> deleteAll();
+
+  /// Every stored entry (used to back up the chat history).
+  Future<Map<String, String>> readAll();
 }
 
 /// Android: values encrypted with a key held in the Android Keystore
@@ -33,6 +36,9 @@ class PlatformSecureKv implements SecureKv {
 
   @override
   Future<void> deleteAll() => _storage.deleteAll();
+
+  @override
+  Future<Map<String, String>> readAll() => _storage.readAll();
 }
 
 @visibleForTesting
@@ -50,4 +56,7 @@ class MemorySecureKv implements SecureKv {
 
   @override
   Future<void> deleteAll() async => map.clear();
+
+  @override
+  Future<Map<String, String>> readAll() async => Map.of(map);
 }

@@ -1,0 +1,244 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../models/chat_backup.dart';
+import '../../providers.dart';
+import '../../security/chat_backup.dart';
+import '../../security/message_vault.dart';
+
+/// Where the backup key can also live (Google's Block Store on Android). Tests override it.
+final cloudKeyStoreProvider = Provider<CloudKeyStore>((ref) => BlockStoreKeyStore());
+
+final chatBackupCryptoProvider = Provider<ChatBackupCrypto>(
+  (ref) => ChatBackupCrypto(kv: ref.watch(secureKvProvider), cloud: ref.watch(cloudKeyStoreProvider)),
+);
+
+class ChatBackupState {
+  const ChatBackupState({
+    this.loaded = false,
+    this.enabled = true,
+    this.busy = false,
+    this.restoring = false,
+    this.info,
+    this.offer,
+    this.message,
+    this.keyMissing = false,
+  });
+
+  final bool loaded;
+  final bool enabled;
+  final bool busy;
+  final bool restoring;
+
+  /// The backup on the server (null: none yet).
+  final ChatBackupInfo? info;
+
+  /// A backup that is on the server while this phone has fewer chats than it: the person is asked whether to restore it.
+  final ChatBackupInfo? offer;
+  final String? message;
+
+  /// A backup exists but this phone has no key for it (no Google copy of the key).
+  final bool keyMissing;
+
+  ChatBackupState copyWith({
+    bool? loaded,
+    bool? enabled,
+    bool? busy,
+    bool? restoring,
+    ChatBackupInfo? info,
+    Object? offer = _keep,
+    Object? message = _keep,
+    bool? keyMissing,
+  }) => ChatBackupState(
+    loaded: loaded ?? this.loaded,
+    enabled: enabled ?? this.enabled,
+    busy: busy ?? this.busy,
+    restoring: restoring ?? this.restoring,
+    info: info ?? this.info,
+    offer: identical(offer, _keep) ? this.offer : offer as ChatBackupInfo?,
+    message: identical(message, _keep) ? this.message : message as String?,
+    keyMissing: keyMissing ?? this.keyMissing,
+  );
+
+  static const _keep = Object();
+}
+
+/// Saves the chat history (locked on the phone) to the server in the background, and offers to put it back after a reinstall.
+///
+/// Safety rules: a backup is never replaced by a smaller one made on a fresh phone before the person has chosen to restore or to
+/// start fresh, and restoring never removes anything that is already on the phone.
+final chatBackupProvider = NotifierProvider<ChatBackupController, ChatBackupState>(ChatBackupController.new);
+
+class ChatBackupController extends Notifier<ChatBackupState> {
+  Timer? _timer;
+  Timer? _debounce;
+  bool _started = false;
+  bool _declined = false; // "Not now" this session: do not ask again until the app restarts
+
+  @override
+  ChatBackupState build() {
+    ref.onDispose(() {
+      _timer?.cancel();
+      _debounce?.cancel();
+      MessageVault.changes.removeListener(_onVaultChanged);
+    });
+    return const ChatBackupState();
+  }
+
+  String? get _uid => ref.read(backendProvider).currentUserId;
+  String _onKey(String uid) => 'chat_backup_on:$uid';
+  String _doneKey(String uid) => 'chat_backup_resolved:$uid';
+
+  Future<SharedPreferences?> _prefs() async {
+    try {
+      return await SharedPreferences.getInstance();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Called once when the signed-in app opens.
+  Future<void> start() async {
+    if (_started) return;
+    final uid = _uid;
+    if (uid == null) return;
+    _started = true;
+    final prefs = await _prefs();
+    final enabled = prefs?.getBool(_onKey(uid)) ?? true;
+    ChatBackupInfo? info;
+    try {
+      info = await ref.read(backendProvider).chatBackupInfo();
+    } catch (_) {}
+    state = state.copyWith(loaded: true, enabled: enabled, info: info);
+    await _checkRestore(uid, prefs, info);
+    MessageVault.changes.addListener(_onVaultChanged);
+    _timer = Timer.periodic(const Duration(minutes: 15), (_) => backupIfChanged());
+    // A first backup soon after opening when none exists yet or the last one is old.
+    if (enabled && (info == null || DateTime.now().difference(info.updatedAt) > const Duration(hours: 20))) {
+      unawaited(Future<void>.delayed(const Duration(seconds: 20), backupIfChanged));
+    }
+  }
+
+  void _onVaultChanged() {
+    if (!state.enabled) return;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(minutes: 3), backupIfChanged);
+  }
+
+  int _lastSeenChange = -1;
+
+  /// Backs up when something changed since the last run (called by timers and when the app goes to the background).
+  Future<void> backupIfChanged() async {
+    if (!state.enabled || state.busy || state.offer != null) return;
+    final now = MessageVault.changes.value;
+    if (now == _lastSeenChange && state.info != null) return;
+    final ok = await backupNow();
+    if (ok) _lastSeenChange = now;
+  }
+
+  Future<void> _checkRestore(String uid, SharedPreferences? prefs, ChatBackupInfo? info) async {
+    if (prefs?.getBool(_doneKey(uid)) ?? false) return;
+    if (info == null) {
+      await prefs?.setBool(_doneKey(uid), true);
+      return;
+    }
+    try {
+      final local = await ref.read(backendProvider).exportChatHistory();
+      if (local.chats >= info.chats) {
+        await prefs?.setBool(_doneKey(uid), true); // this phone already has everything the backup has
+        return;
+      }
+    } catch (_) {
+      return;
+    }
+    state = state.copyWith(offer: info);
+  }
+
+  Future<bool> _resolved(String uid) async => (await _prefs())?.getBool(_doneKey(uid)) ?? false;
+
+  /// Saves now. Returns true when a backup was made.
+  Future<bool> backupNow({bool manual = false}) async {
+    final uid = _uid;
+    if (uid == null || state.busy) return false;
+    final b = ref.read(backendProvider);
+    state = state.copyWith(busy: true, message: null);
+    try {
+      final snap = await b.exportChatHistory();
+      if (snap.chats == 0) {
+        state = state.copyWith(busy: false, message: manual ? 'No chats to back up yet.' : null);
+        return false;
+      }
+      if (!await _resolved(uid)) {
+        final remote = await b.chatBackupInfo();
+        if (remote != null && remote.chats > snap.chats) {
+          // Do not overwrite a bigger backup before the person chose what to do with it.
+          state = state.copyWith(busy: false, offer: _declined ? null : remote);
+          return false;
+        }
+      }
+      final locked = await ref.read(chatBackupCryptoProvider).seal(uid, snap.bytes);
+      await b.uploadChatBackup(locked, chats: snap.chats);
+      final info = await b.chatBackupInfo();
+      await (await _prefs())?.setBool(_doneKey(uid), true);
+      state = state.copyWith(busy: false, info: info, message: manual ? 'Backed up just now.' : null);
+      return true;
+    } catch (e) {
+      debugPrint('chat backup failed: $e');
+      state = state.copyWith(busy: false, message: manual ? 'Could not back up. Check your connection and try again.' : null);
+      return false;
+    }
+  }
+
+  Future<void> setEnabled(bool on) async {
+    final uid = _uid;
+    if (uid == null) return;
+    await (await _prefs())?.setBool(_onKey(uid), on);
+    state = state.copyWith(enabled: on, message: null);
+    if (on) await backupNow(manual: true);
+  }
+
+  /// Restores the chats from the backup. Returns the number of chats restored, or null when it could not be done.
+  Future<int?> restore() async {
+    final uid = _uid;
+    if (uid == null || state.restoring) return null;
+    final b = ref.read(backendProvider);
+    state = state.copyWith(restoring: true, message: null, keyMissing: false);
+    try {
+      final locked = await b.downloadChatBackup();
+      if (locked == null) {
+        state = state.copyWith(restoring: false, message: 'The backup could not be found.');
+        return null;
+      }
+      final plain = await ref.read(chatBackupCryptoProvider).open(uid, locked);
+      if (plain == null) {
+        state = state.copyWith(restoring: false, keyMissing: true);
+        return null;
+      }
+      final n = await b.importChatHistory(plain);
+      await (await _prefs())?.setBool(_doneKey(uid), true);
+      state = state.copyWith(restoring: false, offer: null);
+      ref.invalidate(connectionsProvider);
+      return n;
+    } catch (e) {
+      debugPrint('chat restore failed: $e');
+      state = state.copyWith(restoring: false, message: 'Could not restore. Check your connection and try again.');
+      return null;
+    }
+  }
+
+  /// "Start fresh": keep the old backup on the server until the next backup replaces it.
+  Future<void> startFresh() async {
+    final uid = _uid;
+    if (uid != null) await (await _prefs())?.setBool(_doneKey(uid), true);
+    state = state.copyWith(offer: null, keyMissing: false);
+  }
+
+  /// "Not now": ask again next time the app opens.
+  void dismissOffer() {
+    _declined = true;
+    state = state.copyWith(offer: null);
+  }
+}
