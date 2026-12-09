@@ -161,7 +161,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
   Future<bool> _resolved(String uid) async => (await _prefs())?.getBool(_doneKey(uid)) ?? false;
 
   /// Saves now. Returns true when a backup was made.
-  Future<bool> backupNow({bool manual = false}) async {
+  Future<bool> backupNow({bool manual = false, bool replace = false}) async {
     if (!ref.mounted) return false;
     final uid = _uid;
     if (uid == null || state.busy) return false;
@@ -173,7 +173,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
         if (ref.mounted) state = state.copyWith(busy: false, message: manual ? 'No chats to back up yet.' : null);
         return false;
       }
-      if (!await _resolved(uid)) {
+      if (!replace && !await _resolved(uid)) {
         final remote = await b.chatBackupInfo();
         if (remote != null && remote.chats > snap.chats) {
           // Do not overwrite a bigger backup before the person chose what to do with it.

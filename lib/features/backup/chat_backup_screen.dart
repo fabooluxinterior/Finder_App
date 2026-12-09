@@ -124,9 +124,19 @@ class ChatBackupScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Text(
-                'A backup exists, but this phone has no key for it (it needs the same Google account with Google backup turned on). '
-                'Old chats cannot be restored without it.',
+                'The saved backup was locked with a key this phone does not have, so it cannot be opened. Your chats on this phone '
+                'are safe. Make a new backup from this phone to replace it.',
                 style: t.bodySmall?.copyWith(color: c.accent, height: 1.45),
+              ),
+            ),
+          if (st.keyMissing)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: PillButton(
+                label: 'Make a new backup from this phone',
+                height: 48,
+                busy: st.busy,
+                onTap: st.busy ? null : () => ctl.backupNow(manual: true, replace: true),
               ),
             ),
           if (info != null && st.offer == null)
@@ -204,7 +214,7 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: Text(
-                  'This phone has no key for the backup. It needs the same Google account with Google backup turned on, so the old chats can’t be restored.',
+                  'The saved backup can’t be opened with this phone’s key. Tap Start fresh, then make a new backup from You → Chat backup.',
                   style: t.bodySmall?.copyWith(color: c.accent, height: 1.4),
                 ),
               ),
