@@ -425,31 +425,52 @@ class SwipeIntentIcon extends StatelessWidget {
   );
 }
 
-/// Their Music Taste on a card: small overlapping covers, then their song names gliding past (artists when they only picked
-/// artists). Renders nothing when they picked no music. Stored data only; no Spotify, no audio.
+/// Their Music Taste on a card: a small stack of their song covers, a "N shared" tag when you picked the same songs (those covers
+/// glow and come to the front), then their song names gliding past, shared ones first in orange. Artists when they only picked
+/// artists. Renders nothing when they picked no music. Stored data only; no Spotify, no audio.
 class MusicAffinityTag extends ConsumerWidget {
   const MusicAffinityTag({super.key, required this.profile, this.top = 10, this.bottom = 0});
   final PublicProfile profile;
   final double top;
   final double bottom;
 
+  static String _key(String a, String b) => '${a.trim().toLowerCase()}|${b.trim().toLowerCase()}';
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final taste = ref.watch(musicTasteProvider(profile.id)).value;
     if (taste == null || taste.isEmpty) return const SizedBox.shrink();
-    final songs = taste.songs;
-    final entries = songs.isNotEmpty
-        ? [for (final x in songs) (title: x.name, sub: x.artist, art: x.art)]
-        : [for (final a in taste.artists) (title: a.name, sub: '', art: a.photo)];
+    final me = ref.watch(authUserProvider).value;
+    final mine = me == null || me == profile.id ? null : ref.watch(musicTasteProvider(me)).value;
+    final bySongs = taste.songs.isNotEmpty;
+    final mineKeys = <String>{
+      if (mine != null)
+        if (bySongs) ...[
+          for (final x in mine.songs) _key(x.name, x.artist),
+        ] else ...[
+          for (final a in mine.artists) _key(a.name, ''),
+        ],
+    };
+    final all = bySongs
+        ? [
+            for (final x in taste.songs)
+              (title: x.name, sub: x.artist, art: x.art, hot: mineKeys.contains(_key(x.name, x.artist))),
+          ]
+        : [for (final a in taste.artists) (title: a.name, sub: '', art: a.photo, hot: mineKeys.contains(_key(a.name, '')))];
+    final shared = all.where((e) => e.hot).length;
+    // Shared names first so they are the first thing that glides past.
+    final entries = [...all.where((e) => e.hot), ...all.where((e) => !e.hot)];
+    final covers = all.take(4).toList(); // their own order for the stack; shared ones are lifted by the glow + z-order
     return Padding(
       padding: EdgeInsets.only(top: top, bottom: bottom),
       child: SizedBox(
-        height: 24,
+        height: 26,
         child: Row(
           children: [
-            _CoverStack(entries: [for (final e in entries.take(4)) (name: e.title, art: e.art)]),
-            const SizedBox(width: 10),
-            Expanded(child: MusicTicker(entries: [for (final e in entries) (title: e.title, sub: e.sub)])),
+            _CoverStack(entries: [for (final e in covers) (name: e.title, art: e.art, hot: e.hot)], anyShared: shared > 0),
+            const SizedBox(width: 8),
+            if (shared > 0) ...[_SharedTag(count: shared), const SizedBox(width: 8)],
+            Expanded(child: MusicTicker(entries: [for (final e in entries) (title: e.title, sub: e.sub, hot: e.hot)])),
           ],
         ),
       ),
@@ -457,47 +478,119 @@ class MusicAffinityTag extends ConsumerWidget {
   }
 }
 
-/// Up to four small overlapping covers (rounded squares). A cover that is missing or fails to load shows a coloured tile.
-class _CoverStack extends StatelessWidget {
-  const _CoverStack({required this.entries});
-  final List<({String name, String? art})> entries;
+class _SharedTag extends StatelessWidget {
+  const _SharedTag({required this.count});
+  final int count;
 
-  static const _size = 22.0;
-  static const _step = 15.0;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFF5A3D).withValues(alpha: .16),
+      borderRadius: BorderRadius.circular(99),
+      border: Border.all(color: const Color(0xFFFF5A3D).withValues(alpha: .5)),
+    ),
+    child: Text(
+      '$count shared',
+      style: const TextStyle(color: Color(0xFFFF8A6E), fontSize: 10, fontWeight: FontWeight.w800, height: 1.2),
+    ),
+  );
+}
+
+/// Up to four small covers stacked like a deck in one small box. Songs you both picked glow orange (a slow pulse, still when the
+/// phone is set to reduce motion) and sit in front; the rest fade back. A missing or failed cover shows a coloured tile.
+class _CoverStack extends StatefulWidget {
+  const _CoverStack({required this.entries, required this.anyShared});
+  final List<({String name, String? art, bool hot})> entries;
+  final bool anyShared;
+
+  @override
+  State<_CoverStack> createState() => _CoverStackState();
+}
+
+class _CoverStackState extends State<_CoverStack> with SingleTickerProviderStateMixin {
+  static const _size = 18.0;
+  static const _step = 5.0;
+  static const _tilt = [-0.14, -0.03, 0.07, 0.17];
   static const _palette = [Color(0xFFE5533D), Color(0xFF2E7CF6), Color(0xFF2FAE6A), Color(0xFFB58F4E)];
+  static const _glow = Color(0xFFFF5A3D);
+  late final AnimationController _a = AnimationController(vsync: this, duration: const Duration(milliseconds: 1900));
+
+  @override
+  void dispose() {
+    _a.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
+    final still = MediaQuery.of(context).disableAnimations;
+    if (widget.anyShared && !still) {
+      if (!_a.isAnimating) _a.repeat(reverse: true);
+    } else if (_a.isAnimating) {
+      _a.stop();
+    }
+    final n = widget.entries.length;
+    // Shared covers are painted last (in front); order inside each group is kept.
+    final order = [
+      for (var i = 0; i < n; i++)
+        if (!widget.entries[i].hot) i,
+      for (var i = 0; i < n; i++)
+        if (widget.entries[i].hot) i,
+    ];
     return SizedBox(
-      width: _size + _step * (entries.length - 1),
-      height: _size,
-      child: Stack(
-        children: [
-          for (var i = 0; i < entries.length; i++)
-            Positioned(
-              left: i * _step,
-              child: Container(
-                width: _size,
-                height: _size,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: c.hair, width: 1.5),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(5.5),
-                  child: entries[i].art == null
-                      ? _tile(i)
-                      : Image.network(
-                          entries[i].art!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => _tile(i),
-                          loadingBuilder: (_, child, p) => p == null ? child : _tile(i),
+      width: _size + _step * (n - 1) + 6,
+      height: 24,
+      child: AnimatedBuilder(
+        animation: _a,
+        builder: (context, _) {
+          final t = still ? .5 : Curves.easeInOut.transform(_a.value);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final i in order)
+                Positioned(
+                  left: i * _step + 2,
+                  top: 3,
+                  child: Transform.rotate(
+                    angle: _tilt[i % 4],
+                    child: Opacity(
+                      opacity: widget.anyShared && !widget.entries[i].hot ? .6 : 1,
+                      child: Container(
+                        width: _size,
+                        height: _size,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(5),
+                          border: Border.all(color: widget.entries[i].hot ? _glow : c.hair, width: 1.2),
+                          boxShadow: widget.entries[i].hot
+                              ? [
+                                  BoxShadow(
+                                    color: _glow.withValues(alpha: .35 + .45 * t),
+                                    blurRadius: 3 + 6 * t,
+                                    spreadRadius: t,
+                                  ),
+                                ]
+                              : [const BoxShadow(color: Color(0x8C000000), blurRadius: 5, offset: Offset(0, 2))],
                         ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(3.8),
+                          child: widget.entries[i].art == null
+                              ? _tile(i)
+                              : Image.network(
+                                  widget.entries[i].art!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, _, _) => _tile(i),
+                                  loadingBuilder: (_, child, p) => p == null ? child : _tile(i),
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -506,8 +599,8 @@ class _CoverStack extends StatelessWidget {
     color: _palette[i % _palette.length],
     child: Center(
       child: Text(
-        entries[i].name.isEmpty ? '♪' : entries[i].name.characters.first.toUpperCase(),
-        style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+        widget.entries[i].name.isEmpty ? '♪' : widget.entries[i].name.characters.first.toUpperCase(),
+        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700),
       ),
     ),
   );
@@ -517,7 +610,7 @@ class _CoverStack extends StatelessWidget {
 /// when the phone is set to reduce motion.
 class MusicTicker extends StatefulWidget {
   const MusicTicker({super.key, required this.entries});
-  final List<({String title, String sub})> entries;
+  final List<({String title, String sub, bool hot})> entries;
 
   @override
   State<MusicTicker> createState() => _MusicTickerState();
@@ -541,7 +634,7 @@ class _MusicTickerState extends State<MusicTicker> with SingleTickerProviderStat
       spans.add(
         TextSpan(
           text: e.title,
-          style: TextStyle(fontWeight: FontWeight.w700, color: c.ink),
+          style: TextStyle(fontWeight: FontWeight.w700, color: e.hot ? const Color(0xFFFF8A6E) : c.ink),
         ),
       );
       if (e.sub.isNotEmpty) {

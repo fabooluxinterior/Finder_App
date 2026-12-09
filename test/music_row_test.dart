@@ -9,8 +9,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _p = PublicProfile(id: 'p', fullName: 'Arjun K', age: 27, city: 'Kochi', bio: '', primaryPhoto: null, isPremium: false);
 
-Widget _app(MusicTaste taste, {bool still = false, double width = 320}) => ProviderScope(
-  overrides: [musicTasteProvider('p').overrideWith((ref) async => taste)],
+Widget _app(MusicTaste taste, {bool still = false, double width = 320, MusicTaste? mine}) => ProviderScope(
+  overrides: [
+    musicTasteProvider('p').overrideWith((ref) async => taste),
+    if (mine != null) ...[
+      authUserProvider.overrideWith((ref) => Stream.value('me')),
+      musicTasteProvider('me').overrideWith((ref) async => mine),
+    ],
+  ],
   child: MaterialApp(
     theme: buildTheme(Brightness.dark),
     home: Scaffold(
@@ -88,5 +94,49 @@ void main() {
     );
     await _settle(t);
     expect(find.textContaining('A. R. Rahman', findRichText: true), findsOneWidget);
+  });
+
+  testWidgets('songs you both picked show an "N shared" tag', (t) async {
+    final theirs = MusicTaste(
+      songs: [
+        TasteSong(id: '1', name: 'Go', artist: 'X'),
+        TasteSong(id: '2', name: 'Up', artist: 'Y'),
+      ],
+    );
+    await t.pumpWidget(
+      _app(
+        theirs,
+        still: true,
+        mine: MusicTaste(
+          songs: [TasteSong(id: '9', name: 'go', artist: 'x')],
+        ),
+      ),
+    );
+    await _settle(t);
+    await _settle(t);
+    await _settle(t);
+    expect(find.text('1 shared'), findsOneWidget);
+  });
+
+  testWidgets('no shared tag when nothing is shared', (t) async {
+    final theirs = MusicTaste(
+      songs: [
+        TasteSong(id: '1', name: 'Go', artist: 'X'),
+        TasteSong(id: '2', name: 'Up', artist: 'Y'),
+      ],
+    );
+    await t.pumpWidget(
+      _app(
+        theirs,
+        still: true,
+        mine: MusicTaste(
+          songs: [TasteSong(id: '9', name: 'Other', artist: 'Z')],
+        ),
+      ),
+    );
+    await _settle(t);
+    await _settle(t);
+    await _settle(t);
+    expect(find.textContaining('shared'), findsNothing);
   });
 }
