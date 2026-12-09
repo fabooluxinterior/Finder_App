@@ -65,7 +65,7 @@ class MemoryCloudKeyStore implements CloudKeyStore {
 ///
 /// File layout: 1 byte format (1) + 12 byte nonce + ciphertext + 16 byte tag. The plain text is gzip-compressed JSON.
 class ChatBackupCrypto {
-  ChatBackupCrypto({required this.kv, required this.cloud});
+  ChatBackupCrypto({required this.kv, required this.cloud, this.kdf = 1});
   final SecureKv kv;
   final CloudKeyStore cloud;
 
@@ -116,21 +116,95 @@ class ChatBackupCrypto {
   /// True when a Google copy of the key exists (so a restore on a fresh install can work).
   Future<bool> cloudCopyExists(String uid) async => (await cloud.read(_cloudName(uid))) != null;
 
+  // ------------------------------------------------------------------ PIN ----
+
+  /// How the PIN becomes a key. 1 = Argon2id (19 MiB, 2 passes), the setting used on phones. 0 = tiny, for tests only.
+  final int kdf;
+  static const _pinAad = 'vouby-chat-backup-pin:';
+  static const headerLength = 16 + 1 + 12 + 32 + 16; // salt, kdf id, wrap nonce, wrapped key, tag
+
+  String _pinName(String uid) => 'chatbackup:pin:$uid';
+
+  /// True when a recovery PIN was set on this phone (its locked key copy is kept next to the key).
+  Future<bool> hasPin(String uid) async => (await kv.read(_pinName(uid))) != null;
+
+  /// Sets or changes the recovery PIN: the backup key is locked with a key made from the PIN (Argon2id) and that locked copy
+  /// travels inside every backup file. The PIN itself is never stored or sent.
+  Future<void> setPin(String uid, String pin) async {
+    final k = await key(uid, create: true);
+    final salt = Uint8List.fromList(List<int>.generate(16, (_) => Random.secure().nextInt(256)));
+    final wk = await _derive(pin, salt, kdf);
+    final box = await _aes.encrypt(k!, secretKey: SecretKey(wk), aad: utf8.encode('$_pinAad$uid'));
+    await kv.write(_pinName(uid), base64Encode([...salt, kdf, ...box.concatenation()]));
+  }
+
+  static Future<Uint8List> _derive(String pin, Uint8List salt, int kdf) async =>
+      Uint8List.fromList(await compute(_deriveSync, [pin, salt, kdf]));
+
+  static Future<List<int>> _deriveSync(List<Object> a) async {
+    final kdf = a[2] as int;
+    final algo = Argon2id(parallelism: 1, memory: kdf == 1 ? 19456 : 64, iterations: kdf == 1 ? 2 : 1, hashLength: 32);
+    final k = await algo.deriveKeyFromPassword(password: a[0] as String, nonce: a[1] as Uint8List);
+    return k.extractBytes();
+  }
+
   Future<Uint8List> seal(String uid, Uint8List plain) async {
     final k = await key(uid, create: true);
     final box = await _aes.encrypt(gzip.encode(plain), secretKey: SecretKey(k!), aad: utf8.encode('vouby-chat-backup:$uid'));
-    return Uint8List.fromList([format, ...box.concatenation()]);
+    final hdr = await kv.read(_pinName(uid));
+    if (hdr != null) {
+      try {
+        final h = base64Decode(hdr);
+        if (h.length == headerLength) return Uint8List.fromList([2, ...h, ...box.concatenation()]);
+      } catch (_) {}
+    }
+    return Uint8List.fromList([1, ...box.concatenation()]);
   }
 
-  /// Null when this phone has no key for the account, or the file is not a backup made with it.
-  Future<Uint8List?> open(String uid, Uint8List sealed) async {
-    if (sealed.length < 1 + 12 + 16 || sealed.first != format) return null;
-    final k = await key(uid, create: false);
-    if (k == null) return null;
+  /// True when the file carries a PIN-locked key.
+  static bool hasPinHeader(Uint8List sealed) => sealed.isNotEmpty && sealed.first == 2 && sealed.length > 1 + headerLength + 28;
+
+  Uint8List _body(Uint8List sealed) => sealed.first == 2 ? sealed.sublist(1 + headerLength) : sealed.sublist(1);
+
+  Future<Uint8List?> _decrypt(String uid, Uint8List body, Uint8List k) async {
     try {
-      final box = SecretBox.fromConcatenation(sealed.sublist(1), nonceLength: 12, macLength: 16);
+      final box = SecretBox.fromConcatenation(body, nonceLength: 12, macLength: 16);
       final plain = await _aes.decrypt(box, secretKey: SecretKey(k), aad: utf8.encode('vouby-chat-backup:$uid'));
       return Uint8List.fromList(gzip.decode(plain));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// With the key already on this phone (or Google's copy). Null when this phone has no key for the account, or the file was
+  /// made with another key: then a PIN-locked file can still be opened with [openWithPin].
+  Future<Uint8List?> open(String uid, Uint8List sealed) async {
+    if (sealed.length < 1 + 12 + 16 || (sealed.first != 1 && sealed.first != 2)) return null;
+    if (sealed.first == 2 && !hasPinHeader(sealed)) return null;
+    final k = await key(uid, create: false);
+    if (k == null) return null;
+    return _decrypt(uid, _body(sealed), k);
+  }
+
+  /// Opens a PIN-locked backup on a fresh install. A wrong PIN gives null. On success the key and the PIN-locked copy are kept on
+  /// this phone, so new backups keep working with the same PIN.
+  Future<Uint8List?> openWithPin(String uid, Uint8List sealed, String pin) async {
+    if (!hasPinHeader(sealed)) return null;
+    final h = sealed.sublist(1, 1 + headerLength);
+    final salt = Uint8List.fromList(h.sublist(0, 16));
+    final id = h[16];
+    if (id != 0 && id != 1) return null;
+    try {
+      final wk = await _derive(pin, salt, id);
+      final box = SecretBox.fromConcatenation(h.sublist(17), nonceLength: 12, macLength: 16);
+      final k = Uint8List.fromList(await _aes.decrypt(box, secretKey: SecretKey(wk), aad: utf8.encode('$_pinAad$uid')));
+      if (k.length != 32) return null;
+      final plain = await _decrypt(uid, _body(sealed), k);
+      if (plain == null) return null;
+      await kv.write(_localName(uid), base64Encode(k));
+      await cloud.write(_cloudName(uid), k);
+      await kv.write(_pinName(uid), base64Encode(h));
+      return plain;
     } catch (_) {
       return null;
     }

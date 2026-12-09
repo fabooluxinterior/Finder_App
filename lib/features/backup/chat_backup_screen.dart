@@ -6,6 +6,8 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/chat_backup.dart';
 import 'chat_backup_controller.dart';
+import 'pin_pad.dart';
+import 'pin_setup_screen.dart';
 
 String backupWhen(DateTime t) {
   final d = DateTime.now().difference(t);
@@ -114,6 +116,57 @@ class ChatBackupScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 12),
+          if (!st.hasPin)
+            Container(
+              decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(22)),
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Set a recovery PIN', style: t.titleMedium?.copyWith(color: c.accentText)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Without a PIN your backup cannot be opened after you reinstall the app. The PIN is 6 digits you choose and it '
+                    'never goes to our server.',
+                    style: t.bodySmall?.copyWith(color: c.accentText, height: 1.4),
+                  ),
+                  const SizedBox(height: 12),
+                  PillButton(
+                    label: 'Set a recovery PIN',
+                    height: 48,
+                    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PinSetupScreen())),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              decoration: BoxDecoration(
+                color: c.surface,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: c.hair),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+              child: Row(
+                children: [
+                  Icon(PhosphorIconsRegular.shieldCheck, color: c.ok),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Recovery PIN is on', style: t.titleMedium),
+                        Text('You will need it after a reinstall', style: t.bodySmall?.copyWith(color: c.muted)),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const PinSetupScreen())),
+                    child: const Text('Change'),
+                  ),
+                ],
+              ),
+            ),
           Text(
             'The key that unlocks the backup is kept in your Google account on this phone, not on our server. After a reinstall, '
             'sign in with the same Google account on the phone and tap Restore.\n\nPhotos and voice notes are not copied again: '
@@ -185,6 +238,54 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
     final t = Theme.of(context).textTheme;
     final st = ref.watch(chatBackupProvider);
     final info = st.offer ?? st.info;
+    if (st.needPin && _restored == null) {
+      return Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Type your recovery PIN', style: t.headlineSmall),
+            const SizedBox(height: 6),
+            Text(
+              st.message ?? 'The PIN you set when you turned on chat backup.',
+              style: t.bodyMedium?.copyWith(color: st.message == null ? c.muted : c.accent),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 18),
+            PinPad(
+              compact: true,
+              onComplete: (pin) async {
+                final n = await ref.read(chatBackupProvider.notifier).restore(pin: pin);
+                if (n != null && mounted) setState(() => _restored = n);
+                return n != null;
+              },
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton(
+                    onPressed: () {
+                      ref.read(chatBackupProvider.notifier).dismissOffer();
+                      Navigator.pop(context);
+                    },
+                    child: const Text('Not now'),
+                  ),
+                ),
+                Expanded(
+                  child: TextButton(
+                    onPressed: () async {
+                      await ref.read(chatBackupProvider.notifier).startFresh();
+                      if (context.mounted) Navigator.pop(context);
+                    },
+                    child: const Text('Start fresh'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
@@ -301,6 +402,10 @@ class _ChatBackupWatcherState extends ConsumerState<ChatBackupWatcher> with Widg
       if (next.offer != null && prev?.offer == null && !_sheetOpen && mounted) {
         _sheetOpen = true;
         await showRestoreSheet(context);
+        _sheetOpen = false;
+      } else if (next.suggestPin && !(prev?.suggestPin ?? false) && !_sheetOpen && mounted) {
+        _sheetOpen = true;
+        await showPinPrompt(context, ref);
         _sheetOpen = false;
       }
     });

@@ -26,6 +26,9 @@ class ChatBackupState {
     this.offer,
     this.message,
     this.keyMissing = false,
+    this.hasPin = false,
+    this.needPin = false,
+    this.suggestPin = false,
   });
 
   final bool loaded;
@@ -43,6 +46,15 @@ class ChatBackupState {
   /// A backup exists but this phone has no key for it (no Google copy of the key).
   final bool keyMissing;
 
+  /// A recovery PIN is set on this phone.
+  final bool hasPin;
+
+  /// The backup on the server is locked with a PIN and this phone has no key: the PIN is needed to restore it.
+  final bool needPin;
+
+  /// Show the one-time "protect your backup with a PIN" question.
+  final bool suggestPin;
+
   ChatBackupState copyWith({
     bool? loaded,
     bool? enabled,
@@ -52,6 +64,9 @@ class ChatBackupState {
     Object? offer = _keep,
     Object? message = _keep,
     bool? keyMissing,
+    bool? hasPin,
+    bool? needPin,
+    bool? suggestPin,
   }) => ChatBackupState(
     loaded: loaded ?? this.loaded,
     enabled: enabled ?? this.enabled,
@@ -61,6 +76,9 @@ class ChatBackupState {
     offer: identical(offer, _keep) ? this.offer : offer as ChatBackupInfo?,
     message: identical(message, _keep) ? this.message : message as String?,
     keyMissing: keyMissing ?? this.keyMissing,
+    hasPin: hasPin ?? this.hasPin,
+    needPin: needPin ?? this.needPin,
+    suggestPin: suggestPin ?? this.suggestPin,
   );
 
   static const _keep = Object();
@@ -91,6 +109,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
   String? get _uid => ref.read(backendProvider).currentUserId;
   String _onKey(String uid) => 'chat_backup_on:$uid';
   String _doneKey(String uid) => 'chat_backup_resolved:$uid';
+  String _pinAskedKey(String uid) => 'chat_backup_pin_asked:$uid';
 
   Future<SharedPreferences?> _prefs() async {
     try {
@@ -112,7 +131,8 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     try {
       info = await ref.read(backendProvider).chatBackupInfo();
     } catch (_) {}
-    if (ref.mounted) state = state.copyWith(loaded: true, enabled: enabled, info: info);
+    final pin = await ref.read(chatBackupCryptoProvider).hasPin(uid);
+    if (ref.mounted) state = state.copyWith(loaded: true, enabled: enabled, info: info, hasPin: pin);
     await _checkRestore(uid, prefs, info);
     MessageVault.changes.addListener(_onVaultChanged);
     _timer = Timer.periodic(const Duration(minutes: 15), (_) => backupIfChanged());
@@ -188,6 +208,8 @@ class ChatBackupController extends Notifier<ChatBackupState> {
       if (ref.mounted) {
         state = state.copyWith(busy: false, info: info, keyMissing: false, message: manual ? 'Backed up just now.' : null);
       }
+      final asked = (await _prefs())?.getBool(_pinAskedKey(uid)) ?? false;
+      if (ref.mounted && !state.hasPin && !asked) state = state.copyWith(suggestPin: true);
       return true;
     } catch (e) {
       debugPrint('chat backup failed: $e');
@@ -214,11 +236,21 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     if (on) await backupNow(manual: true);
   }
 
-  /// Restores the chats from the backup. Returns the number of chats restored, or null when it could not be done.
-  Future<int?> restore() async {
+  int _wrong = 0;
+  DateTime? _lockedUntil;
+
+  /// Restores the chats from the backup. Returns the number of chats restored, or null when it could not be done: then
+  /// [ChatBackupState.needPin] (a PIN is needed), [ChatBackupState.keyMissing] or [ChatBackupState.message] says why.
+  Future<int?> restore({String? pin}) async {
     final uid = _uid;
     if (uid == null || state.restoring) return null;
+    final until = _lockedUntil;
+    if (pin != null && until != null && DateTime.now().isBefore(until)) {
+      if (ref.mounted) state = state.copyWith(message: 'Too many tries. Wait a little and try again.');
+      return null;
+    }
     final b = ref.read(backendProvider);
+    final crypto = ref.read(chatBackupCryptoProvider);
     if (ref.mounted) state = state.copyWith(restoring: true, message: null, keyMissing: false);
     try {
       final locked = await b.downloadChatBackup();
@@ -226,14 +258,31 @@ class ChatBackupController extends Notifier<ChatBackupState> {
         if (ref.mounted) state = state.copyWith(restoring: false, message: 'The backup could not be found.');
         return null;
       }
-      final plain = await ref.read(chatBackupCryptoProvider).open(uid, locked);
+      var plain = await crypto.open(uid, locked);
+      if (plain == null && ChatBackupCrypto.hasPinHeader(locked)) {
+        if (pin == null) {
+          if (ref.mounted) state = state.copyWith(restoring: false, needPin: true);
+          return null;
+        }
+        plain = await crypto.openWithPin(uid, locked, pin);
+        if (plain == null) {
+          _wrong++;
+          if (_wrong >= 5) {
+            _lockedUntil = DateTime.now().add(Duration(seconds: 30 * (_wrong - 4)));
+          }
+          if (ref.mounted) state = state.copyWith(restoring: false, needPin: true, message: 'Wrong PIN. Try again.');
+          return null;
+        }
+      }
       if (plain == null) {
         if (ref.mounted) state = state.copyWith(restoring: false, keyMissing: true);
         return null;
       }
+      _wrong = 0;
       final n = await b.importChatHistory(plain);
       await (await _prefs())?.setBool(_doneKey(uid), true);
-      if (ref.mounted) state = state.copyWith(restoring: false, offer: null);
+      final has = await crypto.hasPin(uid);
+      if (ref.mounted) state = state.copyWith(restoring: false, offer: null, needPin: false, hasPin: has, message: null);
       ref.invalidate(connectionsProvider);
       return n;
     } catch (e) {
@@ -245,11 +294,33 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     }
   }
 
+  /// Sets (or changes) the recovery PIN and saves a backup that carries it. False when the backup could not be saved.
+  Future<bool> setPin(String pin) async {
+    final uid = _uid;
+    if (uid == null) return false;
+    try {
+      await ref.read(chatBackupCryptoProvider).setPin(uid, pin);
+      if (ref.mounted) state = state.copyWith(hasPin: true, suggestPin: false);
+      await (await _prefs())?.setBool(_pinAskedKey(uid), true);
+      return await backupNow(manual: true, replace: true);
+    } catch (e) {
+      debugPrint('set pin failed: $e');
+      return false;
+    }
+  }
+
+  /// The one-time question was answered ("Later" or "Set PIN"): do not ask again.
+  Future<void> pinAsked() async {
+    final uid = _uid;
+    if (uid != null) await (await _prefs())?.setBool(_pinAskedKey(uid), true);
+    if (ref.mounted) state = state.copyWith(suggestPin: false);
+  }
+
   /// "Start fresh": keep the old backup on the server until the next backup replaces it.
   Future<void> startFresh() async {
     final uid = _uid;
     if (uid != null) await (await _prefs())?.setBool(_doneKey(uid), true);
-    if (ref.mounted) state = state.copyWith(offer: null, keyMissing: false);
+    if (ref.mounted) state = state.copyWith(offer: null, keyMissing: false, needPin: false);
   }
 
   /// "Not now": ask again next time the app opens.
