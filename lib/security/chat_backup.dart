@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show gzip;
 import 'dart:math';
@@ -76,7 +77,22 @@ class ChatBackupCrypto {
 
   /// The key for this account: the one on the phone, else the one from Google. Creates a new one only when [create] is true and
   /// no key exists anywhere. Makes sure the Google copy exists whenever a key is returned.
-  Future<Uint8List?> key(String uid, {required bool create}) async {
+  Future<void> _tail = Future.value();
+
+  /// One at a time: two backups starting together (timer + button) must never each invent a different key.
+  Future<Uint8List?> key(String uid, {required bool create}) {
+    final done = Completer<Uint8List?>();
+    _tail = _tail.then((_) async {
+      try {
+        done.complete(await _key(uid, create: create));
+      } catch (e, st) {
+        done.completeError(e, st);
+      }
+    });
+    return done.future;
+  }
+
+  Future<Uint8List?> _key(String uid, {required bool create}) async {
     Uint8List? k;
     final local = await kv.read(_localName(uid));
     if (local != null) {

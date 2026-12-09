@@ -185,7 +185,9 @@ class ChatBackupController extends Notifier<ChatBackupState> {
       await b.uploadChatBackup(locked, chats: snap.chats).timeout(const Duration(seconds: 90));
       final info = await b.chatBackupInfo();
       await (await _prefs())?.setBool(_doneKey(uid), true);
-      if (ref.mounted) state = state.copyWith(busy: false, info: info, message: manual ? 'Backed up just now.' : null);
+      if (ref.mounted) {
+        state = state.copyWith(busy: false, info: info, keyMissing: false, message: manual ? 'Backed up just now.' : null);
+      }
       return true;
     } catch (e) {
       debugPrint('chat backup failed: $e');

@@ -51,4 +51,11 @@ void main() {
     final ids = (await dst.load('me', 'peer')).map((e) => e.id).toSet();
     expect(ids, {'m1', 'm2', 'm3'});
   });
+
+  test('two backups at the same moment share one key', () async {
+    final c = ChatBackupCrypto(kv: MemorySecureKv(), cloud: MemoryCloudKeyStore());
+    final r = await Future.wait([c.seal('u1', utf8.encode('a')), c.seal('u1', utf8.encode('b'))]);
+    expect(await c.open('u1', r[0]), utf8.encode('a'));
+    expect(await c.open('u1', r[1]), utf8.encode('b'));
+  });
 }
