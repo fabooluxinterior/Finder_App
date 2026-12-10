@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/chat_backup.dart';
 import '../../providers.dart';
+import '../notices/vouby_notices.dart';
 import '../../security/chat_backup.dart';
 import '../../security/message_vault.dart';
 
@@ -187,6 +188,7 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     if (uid == null || state.busy) return false;
     final b = ref.read(backendProvider);
     if (ref.mounted) state = state.copyWith(busy: true, message: null);
+    final firstBackup = state.info == null;
     try {
       final snap = await b.exportChatHistory();
       if (snap.chats == 0) {
@@ -210,6 +212,17 @@ class ChatBackupController extends Notifier<ChatBackupState> {
       }
       final asked = (await _prefs())?.getBool(_pinAskedKey(uid)) ?? false;
       if (ref.mounted && !state.hasPin && !asked) state = state.copyWith(suggestPin: true);
+      if (ref.mounted && (manual || firstBackup)) {
+        final kb = info == null ? '' : ' · ${(info.bytes / 1024).ceil()} KB';
+        await ref
+            .read(voubyProvider.notifier)
+            .add(
+              VoubyKind.backupSaved,
+              'Backup saved',
+              '${snap.chats} ${snap.chats == 1 ? 'chat' : 'chats'}$kb. ${state.hasPin ? 'Locked with your recovery PIN.' : 'Encrypted on this phone before it was uploaded.'}',
+              popup: !manual,
+            );
+      }
       return true;
     } catch (e) {
       debugPrint('chat backup failed: $e');
@@ -299,8 +312,21 @@ class ChatBackupController extends Notifier<ChatBackupState> {
     final uid = _uid;
     if (uid == null) return false;
     try {
+      final had = state.hasPin;
       await ref.read(chatBackupCryptoProvider).setPin(uid, pin);
       if (ref.mounted) state = state.copyWith(hasPin: true, suggestPin: false);
+      if (ref.mounted) {
+        await ref
+            .read(voubyProvider.notifier)
+            .add(
+              had ? VoubyKind.pinChanged : VoubyKind.pinOn,
+              had ? 'Recovery PIN changed' : 'Recovery PIN is on',
+              had
+                  ? 'Your recovery PIN was changed on this phone. Vouby cannot see it.'
+                  : 'You will need it after a reinstall. Vouby cannot see it.',
+              popup: false,
+            );
+      }
       await (await _prefs())?.setBool(_pinAskedKey(uid), true);
       return await backupNow(manual: true, replace: true);
     } catch (e) {

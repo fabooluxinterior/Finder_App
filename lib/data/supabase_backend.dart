@@ -966,7 +966,9 @@ class SupabaseBackend implements FinderBackend {
           introPromptId: r['intro_prompt_id'] as String?,
           introText: r['intro_text'] as String?,
           introFromMe: r['sender_id'] == me,
-        ).withCalls(CallSummary.of(calls[peer.id] ?? const [], _callsSeenAt(prefs, me, peer.id))),
+        ).withCalls(
+          CallSummary.of(_callsAfterClear(calls[peer.id] ?? const [], prefs, me, peer.id), _callsSeenAt(prefs, me, peer.id)),
+        ),
       );
     }
     out.addAll(await _deletedConnections(me, prefs, {for (final c in out) c.profile.id}, previewOf));
@@ -1021,6 +1023,21 @@ class SupabaseBackend implements FinderBackend {
     _social.add(null);
   });
 
+  static String _clearedKey(String me, String peer) => 'chat_cleared_${me}_$peer';
+
+  @override
+  Future<void> deleteChat(String peerId) => _guard(() async {
+    final me = _me;
+    await _vault.deleteThread(me, peerId);
+    _threads[peerId]?.add(const <ChatMessage>[]);
+    // Calls live on the server and are not mine to delete: remember when this chat was cleared and hide older ones.
+    await (await _prefs())?.setInt(_clearedKey(me, peerId), DateTime.now().millisecondsSinceEpoch);
+    try {
+      await _db.from('deleted_peers').delete().eq('owner_id', me).eq('peer_id', peerId);
+    } catch (_) {}
+    _social.add(null);
+  });
+
   // ------------------------------------------------------------- call logs ----
 
   Future<SharedPreferences?> _prefs() async {
@@ -1032,6 +1049,17 @@ class SupabaseBackend implements FinderBackend {
   }
 
   static String _seenKey(String me, String peer) => 'calls_seen_${me}_$peer';
+
+  /// Calls that happened after "Delete chat" cleared this conversation.
+  List<CallLog> _callsAfterClear(List<CallLog> all, SharedPreferences? prefs, String me, String peer) {
+    final ms = prefs?.getInt(_clearedKey(me, peer));
+    if (ms == null) return all;
+    final at = DateTime.fromMillisecondsSinceEpoch(ms);
+    return [
+      for (final c in all)
+        if (c.createdAt.isAfter(at)) c,
+    ];
+  }
 
   DateTime? _callsSeenAt(SharedPreferences? prefs, String me, String peer) {
     final ms = prefs?.getInt(_seenKey(me, peer));

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 
+import '../../core/brand.dart';
 import '../../core/phosphor.dart';
 
 import '../../core/skeleton.dart';
@@ -11,6 +11,11 @@ import 'peer_avatar.dart';
 import '../../models/follow_request.dart';
 import '../../providers.dart';
 import '../paywall/paywall_sheet.dart';
+import '../notices/vouby_notices.dart';
+import '../notices/vouby_screen.dart';
+import 'archived_chats_screen.dart';
+import 'chat_archive.dart';
+import 'chat_list_kit.dart';
 import 'person_sheet.dart';
 
 /// Chats lists only the people you have messaged. A small search icon (top right) stretches into a
@@ -26,13 +31,92 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   final _controller = TextEditingController();
   final _focus = FocusNode();
   bool _open = false;
+  final _sel = ChatSelection();
+  final _leave = ChatLeave();
+  final _trash = PulseController();
+
+  /// Chats just deleted: hidden until the list reloads from the phone, so they do not flash back.
+  final Set<String> _gone = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _sel.addListener(_onSel);
+    ChatPulses.autoArchive = _autoArchive;
+  }
+
+  void _onSel() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void dispose() {
+    if (ChatPulses.autoArchive == _autoArchive) ChatPulses.autoArchive = null;
+    _sel
+      ..removeListener(_onSel)
+      ..dispose();
+    _leave.dispose();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
   }
+
+  bool get _reduceMotion => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  String _what(Set<String> ids) => ids.length > 1 ? '${ids.length} chats' : (ids.first == voubyId ? 'Vouby' : 'Chat');
+
+  void _snackArchived(Set<String> ids, {bool auto = false}) {
+    if (!mounted) return;
+    showSnack(
+      context,
+      '${_what(ids)} archived${auto ? ' after 3 minutes' : ''}',
+      icon: Icons.archive_outlined,
+      actionLabel: 'Undo',
+      onAction: () => ref.read(chatArchiveProvider.notifier).unarchive(ids),
+    );
+  }
+
+  Future<void> _archiveSelected() async {
+    final ids = _sel.ids;
+    if (ids.isEmpty || _leave.running) return;
+    await _leave.run(ids, toRight: true, onTarget: ChatPulses.archive.fire, reduceMotion: _reduceMotion);
+    if (!mounted) return;
+    ref.read(chatArchiveProvider.notifier).archive(ids);
+    _sel.clear();
+    _leave.reset();
+    _snackArchived(ids);
+  }
+
+  Future<void> _deleteSelected() async {
+    final ids = _sel.ids;
+    if (ids.isEmpty || _leave.running) return;
+    if (!await confirmDeleteChats(context, ids.length) || !mounted) return;
+    await _leave.run(ids, toRight: true, onTarget: () => _trash.fire(wiggle: true), reduceMotion: _reduceMotion);
+    if (!mounted) return;
+    final ok = await deleteChats(ref, ids);
+    if (!mounted) return;
+    if (ok) _gone.addAll(ids);
+    _sel.clear();
+    _leave.reset();
+    showSnack(context, ok ? '${_what(ids)} deleted' : 'Could not delete. Try again.', icon: PhosphorIconsRegular.trash);
+  }
+
+  /// Vouby's 3 minutes are over: slide it into the archive (only when this screen is the one being looked at).
+  Future<bool> _autoArchive() async {
+    if (!mounted || _sel.active || _leave.running || _open) return false;
+    if (!TickerMode.valuesOf(context).enabled || ModalRoute.of(context)?.isCurrent != true) return false;
+    if (!ref.read(voubyProvider).hasNotices || ref.read(chatArchiveProvider).has(voubyId)) return false;
+    await _leave.run({voubyId}, toRight: true, onTarget: ChatPulses.archive.fire, reduceMotion: _reduceMotion);
+    if (!mounted) return true;
+    ref.read(chatArchiveProvider.notifier).archive([voubyId]);
+    _leave.reset();
+    _snackArchived({voubyId}, auto: true);
+    return true;
+  }
+
+  void _openVouby() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const VoubyScreen()));
+
+  void _openArchive() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ArchivedChatsScreen()));
 
   void _openSearch() {
     setState(() => _open = true);
@@ -57,19 +141,47 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     // extendBody: the shell already adds the tab bar to the bottom padding.
     final bottomBar = MediaQuery.paddingOf(context).bottom;
     final query = _controller.text.trim().toLowerCase();
+    final archived = ref.watch(chatArchiveProvider);
+    final vouby = ref.watch(voubyProvider);
+    ref.listen<AsyncValue<List<Connection>>>(connectionsProvider, (prev, next) {
+      final list = next.value;
+      if (list == null) return;
+      _gone.clear();
+      ref.read(chatArchiveProvider.notifier).reconcile(list);
+    });
+    final archivedCount =
+        (connections.value ?? const <Connection>[]).where((x) => x.hasChat && archived.has(x.profile.id)).length +
+        (vouby.hasNotices && archived.has(voubyId) ? 1 : 0);
 
     return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            _Header(
-              open: _open,
-              controller: _controller,
-              focus: _focus,
-              onOpen: _openSearch,
-              onClose: _closeSearch,
-              onChanged: () => setState(() {}),
+            AnimatedSwitcher(
+              duration: Motion.of(context, Motion.fast),
+              child: _sel.active
+                  ? SelectionHeader(
+                      key: const ValueKey('selection'),
+                      count: _sel.count,
+                      onClose: _sel.clear,
+                      archiveIcon: VIcons.archive,
+                      archiveTooltip: 'Archive',
+                      onArchive: _archiveSelected,
+                      onDelete: _deleteSelected,
+                      trashPulse: _trash,
+                    )
+                  : _Header(
+                      key: const ValueKey('header'),
+                      open: _open,
+                      controller: _controller,
+                      focus: _focus,
+                      archiveCount: archivedCount,
+                      onArchive: _openArchive,
+                      onOpen: _openSearch,
+                      onClose: _closeSearch,
+                      onChanged: () => setState(() {}),
+                    ),
             ),
             if (!premium && (connections.value?.isNotEmpty ?? false) && !_open)
               Padding(
@@ -106,32 +218,32 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                   ),
                   data: (all) {
                     if (query.isNotEmpty) return _Results(all: all, query: query, bottom: bottomBar);
-                    final chats = all.where((x) => x.hasChat).toList()
-                      ..sort((a, b) => (b.lastAt ?? b.connectedAt).compareTo(a.lastAt ?? a.connectedAt));
-                    if (chats.isEmpty) return _Empty(bottom: bottomBar, anyone: all.isNotEmpty);
+                    final chats =
+                        all.where((x) => x.hasChat && !archived.has(x.profile.id) && !_gone.contains(x.profile.id)).toList()
+                          ..sort((a, b) => (b.lastAt ?? b.connectedAt).compareTo(a.lastAt ?? a.connectedAt));
+                    final entries = <ChatEntry>[
+                      if (vouby.hasNotices && !archived.has(voubyId) && !_gone.contains(voubyId)) const ChatEntry.vouby(),
+                      for (final cn in chats) ChatEntry.person(cn),
+                    ];
+                    if (entries.isEmpty) return _Empty(bottom: bottomBar, anyone: all.isNotEmpty);
                     return ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: EdgeInsets.fromLTRB(16, 4, 16, bottomBar + 12),
                       children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            color: c.surface,
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(color: c.hair),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
-                              for (var i = 0; i < chats.length; i++) ...[
-                                if (i > 0) Divider(height: 1, indent: 78, color: c.line),
-                                _ChatRow(
-                                  connection: chats[i],
-                                  locked: !premium,
-                                  onTap: () => openChatWith(context, ref, chats[i]),
-                                ),
-                              ],
-                            ],
-                          ),
+                        ChatCard(
+                          children: [
+                            for (var i = 0; i < entries.length; i++)
+                              ChatTile(
+                                key: ValueKey(entries[i].key),
+                                entry: entries[i],
+                                showDivider: i > 0,
+                                selection: _sel,
+                                leave: _leave,
+                                locked: !premium,
+                                onOpen: () =>
+                                    entries[i].isVouby ? _openVouby() : openChatWith(context, ref, entries[i].connection!),
+                              ),
+                          ],
                         ),
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
@@ -158,6 +270,9 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
 /// (0.42 s); the field fades in and an × appears beside the icon.
 class _Header extends StatelessWidget {
   const _Header({
+    super.key,
+    required this.archiveCount,
+    required this.onArchive,
     required this.open,
     required this.controller,
     required this.focus,
@@ -165,6 +280,8 @@ class _Header extends StatelessWidget {
     required this.onClose,
     required this.onChanged,
   });
+  final int archiveCount;
+  final VoidCallback onArchive;
   final bool open;
   final TextEditingController controller;
   final FocusNode focus;
@@ -196,6 +313,19 @@ class _Header extends StatelessWidget {
                     duration: Motion.of(context, const Duration(milliseconds: 220)),
                     opacity: open ? 0 : 1,
                     child: Text('Chats', style: t.headlineMedium),
+                  ),
+                ),
+              ),
+              Positioned(
+                right: 56,
+                top: 0,
+                bottom: 0,
+                child: AnimatedOpacity(
+                  duration: Motion.of(context, const Duration(milliseconds: 160)),
+                  opacity: open ? 0 : 1,
+                  child: IgnorePointer(
+                    ignoring: open,
+                    child: ArchiveButton(count: archiveCount, onTap: onArchive),
                   ),
                 ),
               ),
@@ -450,121 +580,5 @@ class _Empty extends StatelessWidget {
         ),
       ],
     );
-  }
-}
-
-class _ChatRow extends StatelessWidget {
-  const _ChatRow({required this.connection, required this.locked, required this.onTap});
-  final Connection connection;
-  final bool locked;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.fc;
-    final p = connection.profile;
-    final unread = connection.unread > 0;
-    final preview = connection.lastMessage ?? 'You’re connected. Say hi.';
-    return Pressable(
-      scale: 0.99,
-      haptic: false,
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 76),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PeerAvatar(peerId: p.id, url: p.primaryPhoto, name: p.fullName, size: 52),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            p.firstName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.ink),
-                          ),
-                        ),
-                        if (p.isVerified) ...[const SizedBox(width: 5), const VerifiedBadge(size: 16)],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    AnimatedSwitcher(
-                      duration: Motion.of(context, const Duration(milliseconds: 160)),
-                      transitionBuilder: (child, anim) => FadeTransition(opacity: anim, child: child),
-                      layoutBuilder: (current, previous) =>
-                          Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
-                      child: Align(
-                        key: ValueKey(locked ? 'locked' : preview),
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          locked ? 'Unlock with Fast-Track to read and reply' : preview,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 15,
-                            height: 21 / 15,
-                            color: connection.lastIsMissedCall && !locked ? c.accent : (unread && !locked ? c.ink : c.muted),
-                            fontWeight: unread && !locked ? FontWeight.w500 : FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Time sits at the top end; the unread count (or lock) sits under it.
-              SizedBox(
-                height: 52,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      _when(connection.lastAt ?? connection.connectedAt),
-                      style: TextStyle(fontSize: 13, height: 22 / 13, color: unread && !locked ? c.accent : c.muted),
-                    ),
-                    const Spacer(),
-                    if (locked)
-                      Icon(PhosphorIconsFill.lockSimple, size: 15, color: c.muted)
-                    else if (unread)
-                      Semantics(
-                        label: '${connection.unread} unread',
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 22),
-                          height: 22,
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(999)),
-                          child: Text(
-                            connection.unread > 99 ? '99+' : '${connection.unread}',
-                            style: TextStyle(fontSize: 12.5, height: 1, fontWeight: FontWeight.w700, color: c.paper),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  static String _when(DateTime t) {
-    final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'now';
-    if (d.inHours < 1) return '${d.inMinutes}m';
-    if (d.inDays < 1) return '${d.inHours}h';
-    if (d.inDays < 7) return DateFormat('EEE').format(t);
-    return DateFormat('d MMM').format(t);
   }
 }

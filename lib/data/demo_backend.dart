@@ -2203,6 +2203,14 @@ class DemoBackend implements FinderBackend {
   }
 
   @override
+  Future<void> deleteChat(String peerId) async {
+    _threads.remove(peerId);
+    _calls.remove(peerId);
+    _deletedPeers.remove(peerId);
+    _social.add(null);
+  }
+
+  @override
   Future<void> removeDeletedChat(String peerId) async {
     _deletedPeers.remove(peerId);
     _threads.remove(peerId);

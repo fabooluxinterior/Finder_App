@@ -399,6 +399,11 @@ abstract class FinderBackend {
   /// Removes a chat with a person whose account was deleted, from this phone and from my list.
   Future<void> removeDeletedChat(String peerId);
 
+  /// "Delete chat": removes the whole conversation with [peerId] from this phone (messages and call lines) and from the chat
+  /// list. The other person's copy, the connection itself and anything on the server are not touched, so a new message
+  /// starts the chat again.
+  Future<void> deleteChat(String peerId);
+
   // Staff (moderator / admin); every call is authorised server-side.
 
   /// Fires when requests/connections change (realtime).

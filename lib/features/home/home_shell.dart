@@ -18,7 +18,11 @@ import '../../models/access.dart';
 import '../../models/follow_request.dart';
 import '../../models/security.dart';
 import '../../providers.dart';
+import '../chats/chat_archive.dart';
+import '../chats/chat_list_kit.dart' show ChatPulses, Pulse;
 import '../chats/chats_screen.dart';
+import '../notices/vouby_notices.dart';
+import '../notices/vouby_watcher.dart';
 import 'fun_welcome.dart';
 import '../calls/live_call_screen.dart';
 import 'social_refresher.dart';
@@ -163,7 +167,11 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
 
     final pending = ref.watch(incomingRequestsProvider).value?.count ?? 0;
     // The Chats tab counts conversations with something unread, not the number of messages.
-    final unread = ref.watch(connectionsProvider).value?.where((c) => c.unread > 0).length ?? 0;
+    final vouby = ref.watch(voubyProvider);
+    final voubyHidden = ref.watch(chatArchiveProvider).has(voubyId);
+    final unread =
+        (ref.watch(connectionsProvider).value?.where((c) => c.unread > 0).length ?? 0) +
+        (!voubyHidden && vouby.unread > 0 ? 1 : 0);
 
     // Back: other tab -> Discover; Discover -> app goes to the background
     // (never closes, so you're never asked to sign in again).
@@ -187,6 +195,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
             ),
             SocialRefresher(tab: _tab),
             const ChatBackupWatcher(),
+            const VoubyWatcher(),
             const IncomingCallWatcher(),
             // "Your profile needs a small update" (only when a detail is missing).
             Builder(
@@ -265,7 +274,23 @@ class _TabBar extends StatelessWidget {
                           Stack(
                             clipBehavior: Clip.none,
                             children: [
-                              TabIcon(kind: _kinds[i], active: i == index, color: i == index ? c.ink : c.muted, cutout: c.paper),
+                              if (i == 3)
+                                Pulse(
+                                  controller: ChatPulses.chatsTab,
+                                  child: TabIcon(
+                                    kind: _kinds[i],
+                                    active: i == index,
+                                    color: i == index ? c.ink : c.muted,
+                                    cutout: c.paper,
+                                  ),
+                                )
+                              else
+                                TabIcon(
+                                  kind: _kinds[i],
+                                  active: i == index,
+                                  color: i == index ? c.ink : c.muted,
+                                  cutout: c.paper,
+                                ),
                               if (badges[i] > 0) Positioned(top: -6, right: -14, child: _Badge(count: badges[i])),
                             ],
                           ),
