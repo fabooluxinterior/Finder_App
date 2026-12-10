@@ -129,6 +129,24 @@ void main() {
       expect(back, {'p1'});
       expect(s.cameBack([conn('p1', unread: 2, last: at.subtract(const Duration(hours: 1)))]), isEmpty);
     });
+
+    test('uses the chat\'s own last-message time, so a wrong phone clock cannot hide a new message', () {
+      final phoneNow = DateTime(2026, 12, 1, 10);
+      final serverLast = DateTime(2026, 12, 1, 9, 50); // phone clock is 10 minutes ahead
+      final s = const ChatArchiveState(loaded: true).add(['p1'], phoneNow, lastAt: {'p1': serverLast});
+      Connection conn(DateTime last) => Connection(
+        profile: PublicProfile.deleted('p1', name: 'p1'),
+        connectedAt: serverLast,
+        lastAt: last,
+        unread: 1,
+        lastMessage: 'hi',
+      );
+      expect(s.cameBack([conn(serverLast)]), isEmpty);
+      expect(s.cameBack([conn(serverLast.add(const Duration(minutes: 1)))]), {'p1'});
+      final again = ChatArchiveState.fromJson(s.toJson());
+      expect(again.cameBack([conn(serverLast.add(const Duration(minutes: 1)))]), {'p1'});
+      expect(ChatArchiveState.fromJson('{"p1":1000}').has('p1'), isTrue);
+    });
   });
 
   group('Vouby 3-minute rule', () {

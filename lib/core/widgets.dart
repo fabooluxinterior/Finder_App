@@ -613,6 +613,7 @@ void showSnack(BuildContext context, String text, {IconData? icon, String? actio
     ..showSnackBar(
       SnackBar(
         duration: Duration(milliseconds: actionLabel == null ? 2600 : 6000),
+        persist: false,
         action: actionLabel == null || onAction == null ? null : SnackBarAction(label: actionLabel, onPressed: onAction),
         content: Row(
           children: [
