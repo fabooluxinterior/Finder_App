@@ -103,10 +103,20 @@ export async function fcmAccessToken(sa: ServiceAccount): Promise<string> {
 export interface MessageExtras {
   kind?: string; // "announcement" (dashboard) or "message" (chat)
   tag?: string; // same tag replaces the earlier notification (one per chat)
+  ring?: boolean; // an incoming call: the "calls" channel, which rings with Vouby's own ringtone instead of the phone's
+}
+
+/** Raw resource in the app (android/app/src/main/res/raw) that the "calls" channel plays. */
+export const CALL_SOUND = "ringtone_hopscotch";
+
+/** True for the push that rings a phone: the call row's title is "<name> is calling you". */
+export function isCallRing(kind: string | undefined, title: string): boolean {
+  return kind === "call" && /is calling you/i.test(title);
 }
 
 /** Android notification channel (created by the app, high importance) for each kind of notification. */
-export function channelFor(kind?: string): string {
+export function channelFor(kind?: string, ring = false): string {
+  if (ring) return "calls"; // older app versions don't have this channel: Android then uses the default one
   if (kind === "message") return "messages";
   if (kind === "announcement" || kind === undefined) return "announcements";
   return "updates"; // request, match, suggestions, moderation, tickets, trial reminders…
@@ -122,10 +132,10 @@ export function buildMessage(token: string, title: string, body: string, extras:
         priority: "HIGH",
         notification: {
           // High-importance channels (created by the app) make the banner slide in from the top.
-          channel_id: channelFor(extras.kind),
+          channel_id: channelFor(extras.kind, extras.ring),
           icon: "ic_notification",
           color: "#FF5A3D",
-          default_sound: true,
+          ...(extras.ring ? { sound: CALL_SOUND } : { default_sound: true }),
           notification_priority: "PRIORITY_HIGH",
           ...(extras.tag ? { tag: extras.tag } : {}),
         },

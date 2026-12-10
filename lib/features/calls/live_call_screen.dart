@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/audio_route.dart';
+import '../../core/call_ringer.dart';
 import '../../core/errors.dart';
+import '../../core/ringtones.dart';
 import '../../core/feedback.dart';
 import '../../core/proximity.dart';
 import '../../data/backend.dart';
@@ -48,6 +50,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   late final FinderBackend _backend = ref.read(backendProvider);
   late final ProximityScreen _prox = ref.read(proximityScreenProvider);
   late final AudioRoute _audio = ref.read(audioRouteProvider);
+  late final CallRinger _ringer = ref.read(callRingerProvider);
   _Phase _phase = _Phase.starting;
   String? _callId;
   String? _message;
@@ -79,6 +82,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _backend;
     _prox; // read now: `ref` cannot be used for the first time inside dispose
     _audio;
+    _ringer; // read now: `ref` cannot be used for the first time inside dispose
     // Phone against the ear: the sound is forced to the ear speaker (never the loudspeaker); taken away: back to the Speaker button.
     _nearSub = _prox.nearChanges.listen((near) {
       if (_closing || (_phase != _Phase.connecting && _phase != _Phase.live)) return;
@@ -125,6 +129,10 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     if (!mounted) return;
     setState(() => _phase = _Phase.ringing);
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _check());
+    // The receiver hears the chosen ringtone (not the phone's own) for as long as the call rings.
+    final tone = await ref.read(callRingtoneProvider.notifier).load();
+    if (!mounted || _closing || _phase != _Phase.ringing) return;
+    unawaited(_ringer.start(tone));
   }
 
   Future<void> _check() async {
@@ -151,6 +159,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
 
   Future<void> _join() async {
     _joined = true;
+    unawaited(_ringer.stop());
     Fx.instance.quiet = true; // app sounds must not disturb the call's audio route
     unawaited(_audio.voiceKeys(true)); // the volume buttons change the call volume
     if (mounted) setState(() => _phase = _Phase.connecting);
@@ -181,6 +190,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   }
 
   Future<void> _accept() async {
+    unawaited(_ringer.stop());
     try {
       if (!await _engine.ensureMicrophone()) {
         _micDenied = true;
@@ -201,6 +211,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   }
 
   Future<void> _decline() async {
+    unawaited(_ringer.stop());
     try {
       await _backend.callRespond(_callId!, false);
     } catch (_) {}
@@ -210,6 +221,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _hangUp([String? message, bool long = false]) async {
     if (_closing) return;
     _closing = true;
+    unawaited(_ringer.stop());
     _syncProximity();
     _poll?.cancel();
     _tick?.cancel();
@@ -235,6 +247,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _finish(String message) async {
     if (_closing) return;
     _closing = true;
+    unawaited(_ringer.stop());
     _syncProximity();
     _poll?.cancel();
     _tick?.cancel();
@@ -257,6 +270,7 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
     _nearSub?.cancel();
     _routeSub?.cancel();
     _reapply?.cancel();
+    unawaited(_ringer.stop());
     Fx.instance.quiet = false;
     unawaited(_audio.voiceKeys(false));
     _prox.release(this);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:finder_app/core/call_ringer.dart';
 import 'package:finder_app/core/errors.dart';
 import 'package:finder_app/core/theme.dart';
 import 'package:finder_app/data/demo_backend.dart';
@@ -13,6 +14,7 @@ import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class FakeEngine implements CallEngine {
   bool mic = true;
@@ -81,12 +83,27 @@ class FakeCalls extends DemoBackend {
 
 const _peer = PublicProfile(id: 'p', fullName: 'Asha K', age: 25, city: 'Kochi', bio: '', primaryPhoto: null, isPremium: false);
 
-Widget _host(FakeCalls b, FakeEngine e, Widget screen) => ProviderScope(
-  overrides: [backendProvider.overrideWithValue(b), callEngineProvider.overrideWithValue(e)],
+class RingLog implements RingtoneSink {
+  final log = <String>[];
+  @override
+  Future<void> start(String source) async => log.add('start:$source');
+  @override
+  Future<void> stop() async => log.add('stop');
+  @override
+  Future<void> dispose() async {}
+}
+
+Widget _host(FakeCalls b, FakeEngine e, Widget screen, {RingLog? ring}) => ProviderScope(
+  overrides: [
+    backendProvider.overrideWithValue(b),
+    callEngineProvider.overrideWithValue(e),
+    callRingerProvider.overrideWithValue(CallRinger(sink: ring ?? RingLog(), haptics: false)),
+  ],
   child: MaterialApp(theme: buildTheme(Brightness.dark), home: screen),
 );
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('outgoing: rings, joins the audio when answered, shows the timer when the voice arrives, hang up ends it', (
     t,
   ) async {
@@ -154,6 +171,55 @@ void main() {
     await t.pump(const Duration(seconds: 3));
   });
 
+  testWidgets('incoming: rings Vouby\'s ringtone until answered, stops on Accept and on Decline; outgoing never rings', (
+    t,
+  ) async {
+    const call = VoiceCall(id: 'call-1', callerId: 'x', callerName: 'Asha', state: 'ringing');
+    final r1 = RingLog();
+    await t.pumpWidget(_host(FakeCalls(), FakeEngine(), const LiveCallScreen.incoming(incoming: call), ring: r1));
+    await t.pump(const Duration(milliseconds: 50));
+    await t.pump(const Duration(milliseconds: 50));
+    expect(r1.log, ['start:ringtones/hopscotch.mp3']);
+    await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pump();
+    await t.pump();
+    expect(r1.log, ['start:ringtones/hopscotch.mp3', 'stop']);
+    await t.tap(find.bySemanticsLabel('End call'));
+    await t.pump(const Duration(seconds: 2));
+
+    final r2 = RingLog();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_host(FakeCalls(), FakeEngine(), const LiveCallScreen.incoming(incoming: call), ring: r2));
+    await t.pump();
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Decline'));
+    await t.pump();
+    await t.pump();
+    expect(r2.log, ['start:ringtones/hopscotch.mp3', 'stop']);
+    await t.pump(const Duration(seconds: 3));
+
+    // The caller took it back before it was answered: the ring stops with the screen.
+    final r3 = RingLog();
+    final gone = FakeCalls();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_host(gone, FakeEngine(), const LiveCallScreen.incoming(incoming: call), ring: r3));
+    await t.pump();
+    await t.pump();
+    gone.state = 'cancelled';
+    await t.pump(const Duration(seconds: 2));
+    expect(r3.log, ['start:ringtones/hopscotch.mp3', 'stop']);
+    await t.pump(const Duration(seconds: 3));
+
+    final r4 = RingLog();
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(_host(FakeCalls(), FakeEngine(), const LiveCallScreen.outgoing(peer: _peer), ring: r4));
+    await t.pump();
+    await t.pump();
+    expect(r4.log, isEmpty, reason: 'the caller hears the normal call, no ringtone');
+    await t.tap(find.bySemanticsLabel('End call'));
+    await t.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('incoming: Accept answers and joins; Decline refuses', (t) async {
     final b = FakeCalls();
     final e = FakeEngine();
@@ -197,7 +263,11 @@ void main() {
 
     await t.pumpWidget(
       ProviderScope(
-        overrides: [backendProvider.overrideWithValue(DemoBackend()), callEngineProvider.overrideWithValue(e)],
+        overrides: [
+          backendProvider.overrideWithValue(DemoBackend()),
+          callEngineProvider.overrideWithValue(e),
+          callRingerProvider.overrideWithValue(CallRinger(sink: RingLog(), haptics: false)),
+        ],
         child: MaterialApp(
           theme: buildTheme(Brightness.dark),
           home: const Scaffold(body: IncomingCallWatcher()),

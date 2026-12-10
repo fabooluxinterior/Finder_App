@@ -74,7 +74,7 @@ Deno.test("service account: tolerates quote marks added when pasting", () => {
   assertEquals(parseServiceAccount('"just words"'), null);
 });
 
-import { channelFor } from "../fcm.ts";
+import { CALL_SOUND, channelFor, isCallRing } from "../fcm.ts";
 Deno.test("each notification kind goes to a high-importance channel", () => {
   assertEquals(channelFor("message"), "messages");
   assertEquals(channelFor("announcement"), "announcements");
@@ -87,4 +87,19 @@ Deno.test("delivery message is silent data only, high priority, and carries just
   assertEquals(m.notification, undefined);
   assertEquals(m.data, { kind: "delivery", message_id: "11111111-1111-4111-8111-111111111111" });
   assertEquals((m.android as { priority: string }).priority, "HIGH");
+});
+
+Deno.test("an incoming-call push rings on the calls channel with Vouby's own sound; other pushes are unchanged", () => {
+  assert(isCallRing("call", "Meera is calling you 📞"));
+  assert(!isCallRing("call", "Calling is open 📞"));
+  assert(!isCallRing("message", "Meera is calling you"));
+  assertEquals(channelFor("call", true), "calls");
+  assertEquals(channelFor("call"), "updates");
+  const ring = buildMessage("t", "Meera is calling you 📞", "Open Vouby to answer.", { kind: "call", tag: "call-1", ring: true }).message.android.notification as Record<string, unknown>;
+  assertEquals(ring.channel_id, "calls");
+  assertEquals(ring.sound, CALL_SOUND);
+  assertEquals(ring.default_sound, undefined);
+  const plain = buildMessage("t", "A", "B", { kind: "message" }).message.android.notification as Record<string, unknown>;
+  assertEquals(plain.default_sound, true);
+  assertEquals(plain.sound, undefined);
 });

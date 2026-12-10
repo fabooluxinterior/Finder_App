@@ -11,12 +11,14 @@ import '../update/app_update.dart';
 import '../../core/brand.dart';
 import '../../core/config.dart';
 import '../../core/feedback.dart';
+import '../../core/ringtones.dart';
 import '../../core/skeleton.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/access.dart' show MyPremium;
 import '../../models/profile.dart';
 import 'appearance_sheet.dart';
+import 'call_ringtone_screen.dart';
 import 'premium_card.dart';
 import '../../models/security.dart';
 import '../../providers.dart';
@@ -205,6 +207,13 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                       if (v) Fx.instance.request();
                     },
                   ),
+                ),
+                _Row(
+                  key: const ValueKey('call-ringtone-row'),
+                  icon: callRingtoneIcon,
+                  title: 'Call ringtone',
+                  subtitle: ringtoneLabel(ref.watch(callRingtoneProvider)),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CallRingtoneScreen())),
                 ),
                 _Row(
                   key: const ValueKey('chat-backup-row'),

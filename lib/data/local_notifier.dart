@@ -57,6 +57,18 @@ class AndroidLocalNotifier implements LocalNotifier {
           AndroidNotificationChannel(ch.$1, ch.$2, importance: Importance.high, playSound: true, enableVibration: true),
         );
       }
+      // Incoming calls: Vouby's own ringtone (android/app/src/main/res/raw) instead of the phone's. An Android channel's sound
+      // is fixed when it is created, so this one always rings Hopscotch; the in-app ring follows the Call ringtone setting.
+      await android?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          'calls',
+          'Calls',
+          importance: Importance.max,
+          playSound: true,
+          sound: RawResourceAndroidNotificationSound('ringtone_hopscotch'),
+          enableVibration: true,
+        ),
+      );
       return AndroidLocalNotifier._(plugin);
     } catch (_) {
       return const NoopLocalNotifier();

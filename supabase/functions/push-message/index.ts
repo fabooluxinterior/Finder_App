@@ -3,7 +3,7 @@
 // x-push-secret. Sends it to the receiver's registered phones so it appears in the notification bar.
 // Chat messages show only the sender's first name: their content is encrypted and never seen here.
 import { admin } from "../_shared/auth.ts";
-import { diagnoseServiceAccount, fcmAccessToken, parseServiceAccount, sendDeliveryFcm, sendFcm } from "../_shared/fcm.ts";
+import { diagnoseServiceAccount, fcmAccessToken, isCallRing, parseServiceAccount, sendDeliveryFcm, sendFcm } from "../_shared/fcm.ts";
 import { handle, HttpError, json } from "../_shared/http.ts";
 import { isUuid, messageNotice, secretMatches } from "../_shared/push_message.ts";
 
@@ -50,7 +50,7 @@ Deno.serve((req) =>
     const dead: string[] = [];
     let sent = 0;
     await Promise.all(tokens.map(async (t: string) => {
-      const r = await sendFcm(sa, accessToken, t, title, body, { kind, tag }).catch(() => "failed" as const);
+      const r = await sendFcm(sa, accessToken, t, title, body, { kind, tag, ring: isCallRing(kind, title) }).catch(() => "failed" as const);
       if (r === "ok") {
         sent++;
         // A chat message: also send the silent receipt trigger so the sender's tick turns double without the app opening.
