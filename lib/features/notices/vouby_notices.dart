@@ -5,33 +5,53 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../models/vouby_broadcast.dart';
 import '../../providers.dart';
 import '../chats/chat_archive.dart';
 
 /// How long Vouby stays in the main list after you last looked at its notices.
 const voubyAutoArchiveAfter = Duration(minutes: 3);
 
-enum VoubyKind { welcome, backupSaved, pinOn, pinChanged, newDevice }
+enum VoubyKind { welcome, backupSaved, pinOn, pinChanged, newDevice, broadcast }
 
 /// One card in the Vouby thread. Notices are written on this phone from things that really happened (a backup was
 /// saved, the recovery PIN changed, another device signed in); nothing in them is secret.
 @immutable
 class VoubyNotice {
-  const VoubyNotice({required this.id, required this.kind, required this.title, required this.body, required this.at});
+  const VoubyNotice({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.at,
+    this.broadcast,
+  });
   final int id;
   final VoubyKind kind;
   final String title;
   final String body;
   final DateTime at;
 
-  Map<String, dynamic> toJson() => {'id': id, 'k': kind.name, 't': title, 'b': body, 'a': at.millisecondsSinceEpoch};
+  /// Set for a message sent from the admin dashboard (category, image, link button).
+  final VoubyBroadcastRow? broadcast;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'k': kind.name,
+    't': title,
+    'b': body,
+    'a': at.millisecondsSinceEpoch,
+    if (broadcast != null) 'bc': broadcast!.toJson(),
+  };
 
   static VoubyNotice? fromJson(Object? j) {
     if (j is! Map) return null;
     try {
       final kind = VoubyKind.values.where((k) => k.name == j['k']).firstOrNull;
       if (kind == null) return null;
+      final bc = j['bc'];
       return VoubyNotice(
+        broadcast: bc is Map ? VoubyBroadcastRow.fromJson(bc.cast<String, dynamic>()) : null,
         id: (j['id'] as num).toInt(),
         kind: kind,
         title: '${j['t']}',
@@ -91,6 +111,8 @@ class VoubyController extends Notifier<VoubyState> {
   String _nKey(String uid) => 'vouby_notices:$uid';
   String _sKey(String uid) => 'vouby_seen:$uid';
   String _wKey(String uid) => 'vouby_welcome:$uid';
+  String _bKey(String uid) => 'vouby_bc_since:$uid';
+  bool _syncing = false;
 
   @override
   VoubyState build() {
@@ -168,6 +190,87 @@ class VoubyController extends Notifier<VoubyState> {
 
   void openThread() {
     if (!state.threadOpen) state = state.copyWith(threadOpen: true);
+    _markOpened();
+  }
+
+  /// Tells the server which messages were seen (once each), so the dashboard can show how many opened them.
+  void _markOpened() {
+    final fresh = [
+      for (final n in state.notices)
+        if (n.broadcast != null && !n.broadcast!.opened) n.broadcast!.id,
+    ];
+    if (fresh.isEmpty) return;
+    _patchBroadcasts(fresh.toSet(), (b) => b.copyWith(opened: true));
+    final backend = ref.read(backendProvider);
+    for (final id in fresh) {
+      unawaited(backend.markVoubyBroadcast(id, click: false));
+    }
+  }
+
+  /// The button on a message was tapped.
+  void markClicked(String broadcastId) {
+    final n = state.notices.where((n) => n.broadcast?.id == broadcastId).firstOrNull;
+    if (n == null || n.broadcast!.clicked) return;
+    _patchBroadcasts({broadcastId}, (b) => b.copyWith(clicked: true));
+    unawaited(ref.read(backendProvider).markVoubyBroadcast(broadcastId, click: true));
+  }
+
+  void _patchBroadcasts(Set<String> ids, VoubyBroadcastRow Function(VoubyBroadcastRow) f) {
+    state = state.copyWith(
+      notices: [
+        for (final n in state.notices)
+          if (n.broadcast != null && ids.contains(n.broadcast!.id))
+            VoubyNotice(id: n.id, kind: n.kind, title: n.title, body: n.body, at: n.at, broadcast: f(n.broadcast!))
+          else
+            n,
+      ],
+    );
+    unawaited(_save());
+  }
+
+  /// Fetches messages the dashboard sent to this account and adds the new ones to the thread. Any new one brings Vouby back
+  /// to the main list and counts as unread. The phone popup (if one was chosen) comes from the push, so none is shown here.
+  Future<int> syncBroadcasts() async {
+    final uid = _uid;
+    if (uid == null || !state.loaded || _syncing || !ref.mounted) return 0;
+    _syncing = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final sinceMs = prefs.getInt(_bKey(uid));
+      final rows = await ref
+          .read(backendProvider)
+          .voubyBroadcasts(since: sinceMs == null ? null : DateTime.fromMillisecondsSinceEpoch(sinceMs));
+      if (!ref.mounted || _uid != uid || rows.isEmpty) return 0;
+      final known = {
+        for (final n in state.notices)
+          if (n.broadcast != null) n.broadcast!.id,
+      };
+      final fresh = [
+        for (final r in rows)
+          if (!known.contains(r.id))
+            VoubyNotice(
+              id: r.deliveredAt.microsecondsSinceEpoch,
+              kind: VoubyKind.broadcast,
+              title: r.title,
+              body: r.body,
+              at: r.deliveredAt,
+              broadcast: r,
+            ),
+      ];
+      final newest = rows.map((r) => r.deliveredAt.millisecondsSinceEpoch).reduce((a, b) => a > b ? a : b);
+      await prefs.setInt(_bKey(uid), newest + 1); // the server keeps microseconds: start just after the newest
+      if (fresh.isEmpty) return 0;
+      final list = [...state.notices, ...fresh]..sort((a, b) => a.at.compareTo(b.at));
+      state = state.copyWith(notices: list.length > 60 ? list.sublist(list.length - 60) : list);
+      ref.read(chatArchiveProvider.notifier).unarchive([voubyId]);
+      await _save();
+      if (state.threadOpen) _markOpened();
+      return fresh.length;
+    } catch (_) {
+      return 0;
+    } finally {
+      _syncing = false;
+    }
   }
 
   /// Leaving the thread: everything counts as seen now, and the 3 minutes start.

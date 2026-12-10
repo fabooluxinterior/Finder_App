@@ -30,6 +30,7 @@ import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
+import '../models/vouby_broadcast.dart';
 import '../security/e2ee_engine.dart';
 import '../security/message_vault.dart';
 import '../security/secure_kv.dart';
@@ -2355,6 +2356,33 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<void> signOutOtherSessions() => _guard(() => _db.auth.signOut(scope: SignOutScope.others));
+
+  @override
+  Future<List<VoubyBroadcastRow>> voubyBroadcasts({DateTime? since}) => _guard(() async {
+    await _ready();
+    final rows = await _db.rpc('my_vouby_broadcasts', params: {'p_since': since?.toUtc().toIso8601String()}) as List;
+    final list = [for (final r in rows) VoubyBroadcastRow.fromJson((r as Map).cast<String, dynamic>())];
+    list.sort((a, b) => a.deliveredAt.compareTo(b.deliveredAt));
+    return list;
+  });
+
+  @override
+  Future<void> markVoubyBroadcast(String id, {required bool click}) async {
+    try {
+      await _ready();
+      await _db.rpc('vouby_broadcast_mark', params: {'p_id': id, 'p_what': click ? 'click' : 'open'});
+    } catch (_) {}
+  }
+
+  @override
+  Future<String?> voubyBroadcastImageUrl(String path) async {
+    try {
+      await _ready();
+      return await _db.storage.from('vouby_broadcasts').createSignedUrl(path, 3600);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Future<List<DeviceInfo>> devices() => _guard(() async {

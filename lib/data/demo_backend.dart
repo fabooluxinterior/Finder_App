@@ -28,6 +28,7 @@ import '../models/profile_catalog.dart';
 import '../models/profile_completion.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
+import '../models/vouby_broadcast.dart';
 import '../models/suggestion_scoring.dart';
 import '../models/security.dart';
 import '../models/call_log.dart';
@@ -2112,6 +2113,21 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> signOutOtherSessions() async {}
+
+  /// Sample messages for the preview build (nothing is sent anywhere).
+  final List<VoubyBroadcastRow> demoBroadcasts = [];
+
+  @override
+  Future<List<VoubyBroadcastRow>> voubyBroadcasts({DateTime? since}) async => [
+    for (final b in demoBroadcasts)
+      if (since == null || b.deliveredAt.isAfter(since)) b,
+  ];
+
+  @override
+  Future<void> markVoubyBroadcast(String id, {required bool click}) async {}
+
+  @override
+  Future<String?> voubyBroadcastImageUrl(String path) async => null;
 
   @override
   Future<List<DeviceInfo>> devices() async => [

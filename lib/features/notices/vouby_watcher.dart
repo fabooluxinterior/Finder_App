@@ -23,6 +23,7 @@ class _VoubyWatcherState extends ConsumerState<VoubyWatcher> with WidgetsBinding
   Timer? _timer;
   bool _seeded = false;
   bool _archiving = false;
+  int _ticks = 0;
 
   @override
   void initState() {
@@ -43,6 +44,7 @@ class _VoubyWatcherState extends ConsumerState<VoubyWatcher> with WidgetsBinding
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkDevices());
+      unawaited(ref.read(voubyProvider.notifier).syncBroadcasts());
       unawaited(_tick());
     }
   }
@@ -56,6 +58,8 @@ class _VoubyWatcherState extends ConsumerState<VoubyWatcher> with WidgetsBinding
       await ref.read(voubyProvider.notifier).seedWelcome();
       unawaited(_checkDevices());
     }
+    // Messages sent from the dashboard: now, and then about once a minute while the app is open.
+    if (_ticks++ % 6 == 0) await ref.read(voubyProvider.notifier).syncBroadcasts();
     if (_archiving || !mounted || !ref.read(voubyProvider.notifier).dueForArchive()) return;
     _archiving = true;
     try {

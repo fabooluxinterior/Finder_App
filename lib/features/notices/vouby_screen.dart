@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../chats/chat_list_kit.dart';
 import '../security/security_center_screen.dart';
+import 'vouby_broadcast_card.dart';
 import 'vouby_notices.dart';
 
 /// The Vouby thread: one-way notices about this account (backups, the recovery PIN, new devices). Nothing to type.
@@ -54,7 +55,18 @@ class _VoubyScreenState extends ConsumerState<VoubyScreen> {
           ),
         );
       }
-      items.add(_NoticeCard(notice: n));
+      final bc = n.broadcast;
+      items.add(
+        bc != null
+            ? VoubyBroadcastCard(
+                broadcast: bc,
+                onLink: (b) async {
+                  final opened = await openBroadcastLink(b.linkUrl);
+                  if (opened) _ctl.markClicked(b.id);
+                },
+              )
+            : _NoticeCard(notice: n),
+      );
     }
     return Scaffold(
       body: SafeArea(
@@ -151,7 +163,7 @@ class _NoticeCard extends StatelessWidget {
       VoubyKind.backupSaved => (Icons.cloud_upload_outlined, const Color(0xFF2E7CF6)),
       VoubyKind.pinOn || VoubyKind.pinChanged => (PhosphorIconsRegular.shieldCheck, c.ok),
       VoubyKind.newDevice => (PhosphorIconsRegular.warningCircle, c.accentText),
-      VoubyKind.welcome => (PhosphorIconsRegular.bell, c.ink2),
+      VoubyKind.welcome || VoubyKind.broadcast => (PhosphorIconsRegular.bell, c.ink2),
     };
     return Align(
       alignment: Alignment.centerLeft,

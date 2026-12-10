@@ -81,6 +81,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     _noteSub = ref.read(backendProvider).newNotifications().listen((n) async {
       if (!mounted) return;
       ref.invalidate(notificationsProvider);
+      if (n.kind == 'vouby') unawaited(ref.read(voubyProvider.notifier).syncBroadcasts());
       final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       if (!foreground && ref.read(pushServiceProvider).available) return;
       if (!await ref.read(pushEnabledProvider.future)) return;
@@ -98,6 +99,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       _pushSub = push.foregroundMessages.listen((m) {
         if (!mounted) return;
         if (m.kind != 'message') ref.invalidate(notificationsProvider);
+        if (m.kind == 'vouby') unawaited(ref.read(voubyProvider.notifier).syncBroadcasts());
         Fx.instance.received();
       });
     });

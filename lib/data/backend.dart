@@ -16,6 +16,7 @@ import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import '../models/suggestion.dart';
 import '../models/support.dart';
+import '../models/vouby_broadcast.dart';
 
 enum OtpChannel { email, phone }
 
@@ -385,6 +386,16 @@ abstract class FinderBackend {
   Future<void> revokeSession(String sessionId);
   Future<void> signOutOtherSessions();
   Future<List<DeviceInfo>> devices();
+
+  // Vouby messages sent from the admin dashboard (read-only for people)
+  /// Messages delivered to this account, oldest first. [since] limits it to those delivered after that time.
+  Future<List<VoubyBroadcastRow>> voubyBroadcasts({DateTime? since});
+
+  /// Records that the message was opened ('open') or its button was tapped ('click'). Best effort.
+  Future<void> markVoubyBroadcast(String id, {required bool click});
+
+  /// A short-lived link to the message's image (null when it can't be made).
+  Future<String?> voubyBroadcastImageUrl(String path);
   Future<void> revokeDevice(String deviceId);
   Future<MfaState> mfaState();
   Future<TotpEnrollment> enrollTotp();
