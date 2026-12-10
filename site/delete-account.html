@@ -23,14 +23,104 @@ th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--hair);vertical
 th{color:var(--muted);font-weight:600;border-top:0}
 a{color:var(--accent)}
 small{color:var(--muted)}
+.f{display:grid;gap:10px;margin-top:12px}
+input,select,textarea,button{font:inherit;border-radius:12px;border:1px solid var(--hair);padding:12px 14px;background:var(--bg);color:var(--ink);width:100%}
+button{background:var(--accent);color:#fff;border:0;font-weight:700;cursor:pointer}button.sec{background:transparent;color:var(--ink);border:1px solid var(--hair)}
+button.danger{background:#C62828}button:disabled{opacity:.5;cursor:default}
+.tabs{display:flex;gap:8px}.tabs button{width:auto;flex:1}
+.msg{min-height:1.4em;font-size:14px;color:var(--muted)}.msg.err{color:#C62828}.hide{display:none}
 </style>
 </head>
 <body>
 <main>
 <h1>Delete your Vouby account</h1>
-<p class="lead">You can delete your account yourself in the app, or ask us to do it if you can no longer open the app.</p>
+<p class="lead">You can delete your account right here on this page, in the app, or ask us to do it if you can no longer open the app.</p>
 
-<h2>Option 1: in the app (fastest)</h2>
+<h2>Option 1: delete it here on this page</h2>
+<div class="card" id="web">
+<p>Sign in with the email or mobile number on your account. We send you a one-time code, the same as in the app. Nothing is deleted until you confirm at the end.</p>
+<div id="s1">
+<div class="tabs"><button class="sec" id="tEmail" type="button">Email</button><button class="sec" id="tPhone" type="button">Mobile number</button></div>
+<div class="f">
+<input id="who" type="email" autocomplete="email" placeholder="you@example.com" aria-label="Email">
+<button id="send" type="button">Send me a code</button>
+</div>
+</div>
+<div id="s2" class="hide"><div class="f">
+<input id="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from the message" aria-label="Code">
+<button id="verify" type="button">Continue</button></div></div>
+<div id="s3" class="hide"><div class="f">
+<input id="totp" inputmode="numeric" autocomplete="one-time-code" placeholder="Code from your authenticator app" aria-label="Authenticator code">
+<button id="mfa" type="button">Verify</button></div></div>
+<div id="s4" class="hide"><div class="f">
+<p><strong>This permanently deletes your Vouby account and cannot be undone.</strong> Your chats on other people&rsquo;s phones stay there, shown as from a deleted account. Cancel any Google Play subscription first (see below).</p>
+<select id="why" aria-label="Reason for leaving (optional)">
+<option value="no_answer">Reason for leaving (optional)</option><option value="found_match">I found someone</option><option value="taking_break">Taking a break</option><option value="not_enjoying">Not enjoying it</option><option value="privacy">Privacy</option><option value="too_many_notifications">Too many notifications</option><option value="other">Other</option></select>
+<input id="more" maxlength="300" placeholder="Anything else? (optional, not linked to you)" aria-label="Details">
+<input id="sure" placeholder="Type DELETE to confirm" autocapitalize="characters" aria-label="Type DELETE">
+<button id="go" class="danger" type="button" disabled>Delete my account forever</button></div></div>
+<div id="s5" class="hide"><p><strong>Your account has been deleted.</strong> You can close this page. If you still have the app installed, it will sign out the next time it opens.</p></div>
+<p class="msg" id="msg" role="status"></p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(function(){
+var URL_='https://smwqghjyicpjulrnkcqp.supabase.co';
+var ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNtd3FnaGp5aWNwanVscm5rY3FwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ0MDk1OTcsImV4cCI6MjEwOTk4NTU5N30.TbQ878BIk59dZiqcbxA-yVAa2-f4RUKREQ6SzSUSN9k';
+var $=function(i){return document.getElementById(i)};
+var sb=window.supabase.createClient(URL_,ANON,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
+var mode='email',target='';
+function say(t,err){var m=$('msg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
+function show(n){['s1','s2','s3','s4','s5'].forEach(function(x){$(x).classList.toggle('hide',x!=='s'+n)})}
+function setMode(m){mode=m;var w=$('who');w.type=m==='email'?'email':'tel';w.placeholder=m==='email'?'you@example.com':'+91 98765 43210';w.setAttribute('autocomplete',m==='email'?'email':'tel');$('tEmail').style.fontWeight=m==='email'?700:400;$('tPhone').style.fontWeight=m==='phone'?700:400;say('')}
+$('tEmail').onclick=function(){setMode('email')};$('tPhone').onclick=function(){setMode('phone')};setMode('email');
+function busy(b,on){b.disabled=on}
+$('send').onclick=async function(){
+ var v=$('who').value.trim();if(!v){say('Enter your '+(mode==='email'?'email':'mobile number')+'.',1);return}
+ if(mode==='phone'){v=v.replace(/[\s()-]/g,'');if(!/^\+[1-9]\d{7,14}$/.test(v)){say('Use your number with the country code, for example +919876543210.',1);return}}
+ target=v;busy(this,true);say('Sending…');
+ // shouldCreateUser:false so this page can never create an account.
+ var r=await sb.auth.signInWithOtp(mode==='email'?{email:v,options:{shouldCreateUser:false}}:{phone:v,options:{shouldCreateUser:false}});
+ busy(this,false);
+ if(r.error){say('We could not send a code. Check the '+(mode==='email'?'email':'number')+' and try again in a minute.',1);return}
+ say('If that matches an account, a code is on its way.');show(2)};
+$('verify').onclick=async function(){
+ var c=$('code').value.trim();if(!c){say('Enter the code.',1);return}
+ busy(this,true);say('Checking…');
+ var r=await sb.auth.verifyOtp(mode==='email'?{email:target,token:c,type:'email'}:{phone:target,token:c,type:'sms'});
+ busy(this,false);
+ if(r.error||!r.data||!r.data.session){say('That code did not work. Check it and try again.',1);return}
+ var a=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+ if(a.data&&a.data.nextLevel==='aal2'&&a.data.currentLevel!=='aal2'){say('Your account uses two-step verification.');show(3);return}
+ say('');show(4)};
+$('mfa').onclick=async function(){
+ var c=$('totp').value.trim();if(!c){say('Enter the code.',1);return}
+ busy(this,true);say('Checking…');
+ var f=await sb.auth.mfa.listFactors();var t=f.data&&f.data.totp&&f.data.totp.find(function(x){return x.status==='verified'});
+ if(!t){busy(this,false);say('No authenticator found on this account. Use the app instead.',1);return}
+ var r=await sb.auth.mfa.challengeAndVerify({factorId:t.id,code:c});busy(this,false);
+ if(r.error){say('That code did not work. Check it and try again.',1);return}
+ say('');show(4)};
+$('sure').oninput=function(){$('go').disabled=$('sure').value.trim()!=='DELETE'};
+$('go').onclick=async function(){
+ if($('sure').value.trim()!=='DELETE')return;
+ var s=await sb.auth.getSession();var tok=s.data&&s.data.session&&s.data.session.access_token;
+ if(!tok){say('Your sign-in expired. Start again.',1);show(1);return}
+ busy(this,true);say('Deleting…');
+ var body={reason:$('why').value,details:$('more').value.trim()};
+ try{
+  var res=await fetch(URL_+'/functions/v1/delete-account',{method:'POST',headers:{'Content-Type':'application/json',apikey:ANON,Authorization:'Bearer '+tok},body:JSON.stringify(body)});
+  if(res.status===403){busy(this,false);say('Verify with your authenticator app first, then try again.',1);show(3);return}
+  if(!res.ok)throw new Error('x');
+  try{await sb.auth.signOut({scope:'local'})}catch(e){}
+  say('');show(5);
+ }catch(e){busy(this,false);say('Deleting failed. Nothing was changed if this message stays. Try again, or email voubysupport@gmail.com.',1)}
+};
+})();
+</script>
+<p><small>Deleting here removes the same data as deleting in the app. Chats and photos already saved on your phone are removed when you clear the app&rsquo;s data or uninstall it.</small></p>
+
+<h2>Option 2: in the app</h2>
 <div class="card">
 <ol>
 <li>Open Vouby and go to the <strong>You</strong> tab.</li>
@@ -41,7 +131,7 @@ small{color:var(--muted)}
 <p>The deletion happens straight away and cannot be undone.</p>
 </div>
 
-<h2>Option 2: ask us to delete it</h2>
+<h2>Option 3: ask us to delete it</h2>
 <div class="card">
 <p>If you cannot open the app, email <a href="mailto:voubysupport@gmail.com">voubysupport@gmail.com</a> from the email address on your account, or tell us the mobile number you signed in with. We will ask a question only you can answer to confirm it is you, and we delete the account within 30 days.</p>
 </div>
