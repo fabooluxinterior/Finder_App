@@ -29,10 +29,16 @@ button{background:var(--accent);color:#fff;border:0;font-weight:700;cursor:point
 button.danger{background:#C62828}button:disabled{opacity:.5;cursor:default}
 .tabs{display:flex;gap:8px}.tabs button{width:auto;flex:1}
 .msg{min-height:1.4em;font-size:14px;color:var(--muted)}.msg.err{color:#C62828}.hide{display:none}
+.top{display:flex;align-items:center;justify-content:space-between;margin:0 0 28px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:26px;letter-spacing:-1.3px;text-decoration:none;color:var(--ink)}.logo i{font-style:normal;color:var(--accent)}
+.top a.h{font-size:15px;color:var(--muted);text-decoration:none}
+h1{font-size:clamp(30px,6vw,40px);letter-spacing:-1.5px}
+.foot{border-top:1px solid var(--hair);margin-top:40px;padding-top:20px;color:var(--muted);font-size:14px;display:flex;gap:18px;flex-wrap:wrap}.foot a{color:var(--muted);text-decoration:none}
 </style>
 </head>
 <body>
 <main>
+<div class="top"><a class="logo" href="delete-account.html"><svg width="34" height="34" viewBox="0 0 64 64" aria-hidden="true"><defs><mask id="lm"><rect width="64" height="64" fill="#fff"/><path d="M19.5 22c2 7 6 15.5 10 16.5c4 0 9.5-9 11-16c1-5-3.5-7-5.5-3.8c-2.4 3.8 2.6 7.3 9 4.8c4-1.5 7.5-4 12-5" fill="none" stroke="#000" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/></mask></defs><path d="M32 5a24 24 0 0 1 9.6 46L30.2 61.4a1.6 1.6 0 0 1-2.7-.7L25.6 52A24 24 0 0 1 32 5z" fill="currentColor" mask="url(#lm)"/></svg><span>vouby<i>.</i></span></a><a class="h" href="mailto:voubysupport@gmail.com">Help</a></div>
 <h1>Delete your Vouby account</h1>
 <p class="lead">You can delete your account right here on this page, in the app, or ask us to do it if you can no longer open the app.</p>
 
@@ -161,6 +167,7 @@ $('go').onclick=async function(){
 <p>Deleting your account does not cancel a Google Play subscription. Cancel it first in Google Play: <em>Play Store, profile icon, Payments &amp; subscriptions, Subscriptions, Vouby, Cancel</em>.</p>
 
 <p><small>See our Privacy Policy for the full list of what we collect and why.</small></p>
+<div class="foot"><span>&copy; 2026 Vouby, Malappuram, Kerala, India</span><a href="mailto:voubysupport@gmail.com">Contact</a></div>
 </main>
 </body>
 </html>
