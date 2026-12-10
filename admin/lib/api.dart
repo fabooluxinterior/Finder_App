@@ -1,8 +1,11 @@
+import 'dart:math' as math;
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models.dart';
 import 'models_mod.dart';
 import 'models_premium.dart';
+import 'models_vouby.dart';
 
 /// Everything the admin web app reads or does. Every call is authorised by the
 /// database (staff role + MFA session); the app holds no secrets.
@@ -124,6 +127,24 @@ abstract class AdminApi {
   // Messaging → Notifications (admins only)
   Future<PushSendResult> sendPush({required String title, required String body, required String audience, String? phone});
   Future<List<PushCampaign>> pushCampaigns();
+
+  // Engage → Vouby messages (admins only)
+  Future<VoubySendResult> sendVouby({
+    required String category,
+    required String title,
+    required String body,
+    required String audience,
+    String? phone,
+    VoubyImageFile? image,
+    String? linkLabel,
+    String? linkUrl,
+    String linkStyle = 'solid',
+    bool popup = true,
+    DateTime? when,
+    bool test = false,
+  });
+  Future<List<VoubyBroadcast>> voubyBroadcasts();
+  Future<bool> cancelVouby(String id);
 }
 
 /// "98765 43210", "+91 98765-43210" or "919876543210" → "+919876543210".
@@ -164,6 +185,12 @@ class AdminException implements Exception {
   final String message;
   @override
   String toString() => message;
+}
+
+String _uuid() {
+  final r = math.Random.secure();
+  String h(int n) => List.generate(n, (_) => r.nextInt(16).toRadixString(16)).join();
+  return '${h(8)}-${h(4)}-4${h(3)}-${'89ab'[r.nextInt(4)]}${h(3)}-${h(12)}';
 }
 
 class SupabaseAdminApi extends AdminApi {
@@ -292,6 +319,65 @@ class SupabaseAdminApi extends AdminApi {
     final rows = await _db.rpc('mod_list_push_campaigns') as List;
     return [for (final r in rows) PushCampaign.fromJson((r as Map).cast<String, dynamic>())];
   });
+
+  @override
+  Future<VoubySendResult> sendVouby({
+    required String category,
+    required String title,
+    required String body,
+    required String audience,
+    String? phone,
+    VoubyImageFile? image,
+    String? linkLabel,
+    String? linkUrl,
+    String linkStyle = 'solid',
+    bool popup = true,
+    DateTime? when,
+    bool test = false,
+  }) => _guard(() async {
+    String? path;
+    if (image != null) {
+      final problem = voubyImageProblem(mime: image.mime, bytes: image.bytes.length);
+      if (problem != null) throw AdminException(problem);
+      // Random name, private bucket: the app shows it through a short-lived signed link.
+      path = '${_uuid()}.${voubyImageTypes[image.mime]}';
+      await _db.storage
+          .from('vouby_broadcasts')
+          .uploadBinary(path, image.bytes, fileOptions: FileOptions(contentType: image.mime, upsert: false));
+    }
+    final rows = _rows(
+      await _db.rpc(
+        'mod_vouby_send',
+        params: {
+          'p_category': category,
+          'p_title': title,
+          'p_body': body,
+          'p_image_path': path,
+          'p_link_label': linkLabel,
+          'p_link_url': linkUrl,
+          'p_link_style': linkStyle,
+          'p_audience': audience,
+          'p_phone': audience == 'user' && phone != null && !test ? normalizeIndianPhone(phone) : null,
+          'p_popup': popup,
+          'p_when': when?.toUtc().toIso8601String(),
+          'p_test': test,
+        },
+      ),
+    );
+    final r = rows.first;
+    return VoubySendResult(
+      id: r['broadcast_id'] as String,
+      recipients: (r['recipients'] as num?)?.toInt() ?? 0,
+      scheduled: r['scheduled'] == true,
+    );
+  });
+
+  @override
+  Future<List<VoubyBroadcast>> voubyBroadcasts() =>
+      _guard(() async => [for (final r in _rows(await _db.rpc('mod_list_vouby_broadcasts'))) VoubyBroadcast.fromJson(r)]);
+
+  @override
+  Future<bool> cancelVouby(String id) => _guard(() async => await _db.rpc('mod_vouby_cancel', params: {'p_id': id}) == true);
 
   @override
   Future<PremiumOverview> premiumOverview() =>

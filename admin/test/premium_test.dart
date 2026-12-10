@@ -209,7 +209,7 @@ void main() {
   for (final w in [1440.0, 820.0, 390.0]) {
     testWidgets('Every menu page opens without errors at ${w.toInt()} px', (t) async {
       final api = await _admin();
-      _size(t, w, 900);
+      _size(t, w, 1300);
       await t.pumpWidget(AdminApp(api: api));
       await _settle(t);
       const pages = [
@@ -224,6 +224,7 @@ void main() {
         'Support tickets',
         'Auto-replies',
         'Notifications',
+        'Vouby messages',
         'Fun lines & calling',
         'Staff',
         'Integrations & credentials',

@@ -5,6 +5,7 @@ import 'generated/migrations.g.dart';
 import 'models.dart';
 import 'models_mod.dart';
 import 'models_premium.dart';
+import 'models_vouby.dart';
 
 /// Sample data for previewing the admin app without a backend
 /// (--dart-define=ADMIN_DEMO=true). Shown with a "Sample data" banner.
@@ -135,6 +136,92 @@ class DemoAdminApi extends AdminApi {
 
   @override
   Future<List<PushCampaign>> pushCampaigns() async => List.unmodifiable(_campaigns);
+
+  final _vouby = <VoubyBroadcast>[];
+
+  @override
+  Future<VoubySendResult> sendVouby({
+    required String category,
+    required String title,
+    required String body,
+    required String audience,
+    String? phone,
+    VoubyImageFile? image,
+    String? linkLabel,
+    String? linkUrl,
+    String linkStyle = 'solid',
+    bool popup = true,
+    DateTime? when,
+    bool test = false,
+  }) async {
+    // The same rules the database applies.
+    if (!voubyCategories.any((c) => c.id == category)) throw AdminException('Unknown category');
+    if (title.trim().isEmpty || title.trim().length > voubyTitleMax) {
+      throw AdminException('Title must be 1-$voubyTitleMax characters');
+    }
+    if (body.trim().isEmpty || body.trim().length > voubyBodyMax) {
+      throw AdminException('Message must be 1-$voubyBodyMax characters');
+    }
+    final hasLink = (linkUrl ?? '').trim().isNotEmpty || (linkLabel ?? '').trim().isNotEmpty;
+    if (hasLink) {
+      if ((linkLabel ?? '').trim().isEmpty || (linkUrl ?? '').trim().isEmpty) {
+        throw AdminException('A link needs both a label and a URL');
+      }
+      if ((linkLabel ?? '').trim().length > voubyLabelMax) {
+        throw AdminException('Button label is at most $voubyLabelMax characters');
+      }
+      final p = voubyLinkProblem(linkUrl!);
+      if (p != null) throw AdminException(p);
+    }
+    if (image != null) {
+      final p = voubyImageProblem(mime: image.mime, bytes: image.bytes.length);
+      if (p != null) throw AdminException(p);
+    }
+    if (audience == 'user' && !test) normalizeIndianPhone(phone ?? '');
+    final scheduled = when != null && !test;
+    if (scheduled && when.difference(DateTime.now()) < const Duration(minutes: 1)) {
+      throw AdminException('Pick a time at least a minute from now');
+    }
+    final n = test
+        ? 1
+        : switch (audience) {
+            'all' => 120,
+            'free' => 80,
+            'plan' => 40,
+            _ => 1,
+          };
+    final id = 'v${_vouby.length}';
+    _vouby.insert(
+      0,
+      VoubyBroadcast(
+        id: id,
+        category: category,
+        title: title.trim(),
+        audience: test ? 'user' : audience,
+        isTest: test,
+        popup: popup || test,
+        hasLink: hasLink,
+        releaseAt: scheduled ? when : null,
+        releasedAt: scheduled ? null : DateTime.now(),
+        recipients: scheduled ? 0 : n,
+        opened: 0,
+        clicked: 0,
+        createdAt: DateTime.now(),
+      ),
+    );
+    return VoubySendResult(id: id, recipients: scheduled ? 0 : n, scheduled: scheduled);
+  }
+
+  @override
+  Future<List<VoubyBroadcast>> voubyBroadcasts() async => List.unmodifiable(_vouby);
+
+  @override
+  Future<bool> cancelVouby(String id) async {
+    final i = _vouby.indexWhere((b) => b.id == id && b.isScheduled);
+    if (i < 0) return false;
+    _vouby.removeAt(i);
+    return true;
+  }
 
   @override
   Future<void> sendReminder(String key) async => _reminder = DateTime.now();

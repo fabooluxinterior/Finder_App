@@ -10,6 +10,7 @@ import 'pages/notifications.dart';
 import 'pages/premium.dart';
 import 'pages/safety.dart';
 import 'pages/support.dart';
+import 'pages/vouby_messages.dart';
 import 'ui.dart';
 
 class _Dest {
@@ -61,6 +62,7 @@ List<_Dest> _destinations(bool isAdmin, void Function(String) go) => [
   ),
   _Dest('Auto-replies', Icons.smart_toy_outlined, 'Support', true, (a) => AutoReplyPage(api: a)),
   _Dest('Notifications', Icons.notifications_outlined, 'Engage', true, (a) => NotificationsPage(api: a)),
+  _Dest('Vouby messages', Icons.campaign_outlined, 'Engage', true, (a) => VoubyMessagesPage(api: a), isNew: true),
   _Dest('Fun lines & calling', Icons.celebration_outlined, 'Engage', true, (a) => FunLinesPage(api: a)),
   _Dest('Staff', Icons.badge_outlined, 'System', true, (a) => StaffPage(api: a)),
   _Dest('Integrations & credentials', Icons.key_outlined, 'System', true, (a) => IntegrationsPage(api: a)),
