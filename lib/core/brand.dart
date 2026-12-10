@@ -140,6 +140,11 @@ class VIcons {
   static const chatBubble =
       'M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z';
   static const chatV = 'M9 10.2c.6 2 1.6 4 2.8 4.2 1.2 0 2.5-2.3 3.2-4.6';
+
+  /// Archive box (lid and box) and its reverse (an arrow leaving a tray) for the chat list.
+  static const archive =
+      'M4.2 4h15.6A1.2 1.2 0 0 1 21 5.2v2.1a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 7.3V5.2A1.2 1.2 0 0 1 4.2 4zM5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4';
+  static const unarchive = 'M12 15V4M7.5 8.5 12 4l4.5 4.5M4 14v5a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-5';
   static const cards =
       'M10 3h8a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3M6 6h8a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3z';
 }
