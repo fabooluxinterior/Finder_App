@@ -42,14 +42,14 @@ h1{font-size:clamp(30px,6vw,40px);letter-spacing:-1.5px}
 <h1>Delete your Vouby account</h1>
 <p class="lead">You can delete your account right here on this page, in the app, or ask us to do it if you can no longer open the app.</p>
 
-<h2>Option 1: delete it here on this page</h2>
+<h2>Delete your account with your mobile number</h2>
 <div class="card" id="web">
-<p>Sign in with the email or mobile number on your account. We send you a one-time code, the same as in the app. Nothing is deleted until you confirm at the end.</p>
+<p>Enter the mobile number on your account. We send you a one-time code (OTP) by SMS, the same as in the app. Nothing is deleted until you confirm at the end.</p>
 <div id="s1">
-<div class="tabs"><button class="sec" id="tEmail" type="button">Email</button><button class="sec" id="tPhone" type="button">Mobile number</button></div>
+<div class="tabs"><button class="sec" id="tPhone" type="button">Mobile number</button><button class="sec" id="tEmail" type="button">Email instead</button></div>
 <div class="f">
-<input id="who" type="email" autocomplete="email" placeholder="you@example.com" aria-label="Email">
-<button id="send" type="button">Send me a code</button>
+<input id="who" type="tel" autocomplete="tel" placeholder="+91 98765 43210" aria-label="Mobile number">
+<button id="send" type="button">Send OTP</button>
 </div>
 </div>
 <div id="s2" class="hide"><div class="f">
@@ -79,7 +79,7 @@ var mode='email',target='';
 function say(t,err){var m=$('msg');m.textContent=t||'';m.className='msg'+(err?' err':'')}
 function show(n){['s1','s2','s3','s4','s5'].forEach(function(x){$(x).classList.toggle('hide',x!=='s'+n)})}
 function setMode(m){mode=m;var w=$('who');w.type=m==='email'?'email':'tel';w.placeholder=m==='email'?'you@example.com':'+91 98765 43210';w.setAttribute('autocomplete',m==='email'?'email':'tel');$('tEmail').style.fontWeight=m==='email'?700:400;$('tPhone').style.fontWeight=m==='phone'?700:400;say('')}
-$('tEmail').onclick=function(){setMode('email')};$('tPhone').onclick=function(){setMode('phone')};setMode('email');
+$('tEmail').onclick=function(){setMode('email')};$('tPhone').onclick=function(){setMode('phone')};setMode('phone');
 function busy(b,on){b.disabled=on}
 $('send').onclick=async function(){
  var v=$('who').value.trim();if(!v){say('Enter your '+(mode==='email'?'email':'mobile number')+'.',1);return}
@@ -126,7 +126,7 @@ $('go').onclick=async function(){
 </script>
 <p><small>Deleting here removes the same data as deleting in the app. Chats and photos already saved on your phone are removed when you clear the app&rsquo;s data or uninstall it.</small></p>
 
-<h2>Option 2: in the app</h2>
+<h2>Or delete it in the app</h2>
 <div class="card">
 <ol>
 <li>Open Vouby and go to the <strong>You</strong> tab.</li>
@@ -137,7 +137,7 @@ $('go').onclick=async function(){
 <p>The deletion happens straight away and cannot be undone.</p>
 </div>
 
-<h2>Option 3: ask us to delete it</h2>
+<h2>Or ask us to delete it</h2>
 <div class="card">
 <p>If you cannot open the app, email <a href="mailto:voubysupport@gmail.com">voubysupport@gmail.com</a> from the email address on your account, or tell us the mobile number you signed in with. We will ask a question only you can answer to confirm it is you, and we delete the account within 30 days.</p>
 </div>
