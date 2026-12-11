@@ -253,6 +253,13 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
   Future<void> _setSource() async {
     _playback ??= await ref.read(backendProvider).voicePlayback(widget.message);
     final playback = _playback!;
+    // The audio setup is applied BEFORE the clip is loaded (never after): changing it later makes the audio library reload
+    // the clip while it is starting, which cut out or silenced the first play of some voice notes.
+    if (!kIsWeb) {
+      try {
+        await _player.setAudioContext(speechContext());
+      } catch (_) {}
+    }
     if (playback.bytes != null) {
       await _player.setSource(BytesSource(playback.bytes!, mimeType: 'audio/mp4'));
     } else {
@@ -296,9 +303,8 @@ class _VoiceBubbleState extends ConsumerState<VoiceBubble> {
       backend.markListened(widget.message.id);
     }
     try {
-      // Set once, before the clip starts: changing it while it plays would make the audio library reload the clip.
       // Each play starts on the loudspeaker; the ear speaker takes over (natively) once the phone is held to the ear.
-      if (!kIsWeb) await _player.setAudioContext(speechContext());
+      // (The audio setup was already applied before the clip was loaded, see _setSource.)
       await _player.setPlaybackRate(_rates[_rate]);
       await _player.resume();
     } catch (_) {

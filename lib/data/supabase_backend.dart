@@ -2070,29 +2070,57 @@ class SupabaseBackend implements FinderBackend {
     final v = message.voice!;
     final hit = _voiceCache[v.path];
     if (hit != null) return VoicePlayback.bytes(hit);
-    Uint8List? ciphertext;
+
+    Future<Uint8List> open(Uint8List ciphertext) =>
+        E2eeEngine.openAttachment(key: v.key, nonce: v.nonce, ciphertext: ciphertext, sha256: v.sha256, aad: 'voice:${v.path}');
+
     File? file;
+    Uint8List? bytes;
     try {
       file = await _sealedFile('voice/${v.path}');
-      if (file.existsSync()) ciphertext = await file.readAsBytes();
+      if (file.existsSync()) {
+        final saved = await file.readAsBytes();
+        if (saved.isNotEmpty) {
+          try {
+            bytes = await open(saved);
+          } catch (_) {
+            // A half-written or damaged saved copy (the app was closed while saving, a bad connection): throw it away
+            // and fetch the note again instead of failing on it every time.
+            try {
+              file.deleteSync();
+            } catch (_) {}
+          }
+        }
+      }
     } catch (_) {
       file = null;
     }
-    if (ciphertext == null || ciphertext.isEmpty) {
-      ciphertext = await _db.storage.from('voice_notes').download(v.path);
-      try {
-        await file?.writeAsBytes(ciphertext, flush: true);
-      } catch (_) {
-        /* disk full: it still plays */
+
+    if (bytes == null) {
+      // Weak connections drop downloads now and then: try a few times before giving up.
+      Object? last;
+      for (var attempt = 0; attempt < 3 && bytes == null; attempt++) {
+        if (attempt > 0) await Future<void>.delayed(Duration(milliseconds: 400 * attempt));
+        try {
+          final ciphertext = await _db.storage.from('voice_notes').download(v.path);
+          bytes = await open(ciphertext); // only a complete, verified download is kept
+          try {
+            // Written to a temporary file and renamed, so a half-written file can never be mistaken for the note.
+            final tmp = File('${file?.path}.part');
+            if (file != null) {
+              await tmp.writeAsBytes(ciphertext, flush: true);
+              await tmp.rename(file.path);
+            }
+          } catch (_) {
+            /* disk full: it still plays */
+          }
+        } catch (e) {
+          last = e;
+        }
       }
+      if (bytes == null) throw last ?? StateError('voice note unavailable');
     }
-    final bytes = await E2eeEngine.openAttachment(
-      key: v.key,
-      nonce: v.nonce,
-      ciphertext: ciphertext,
-      sha256: v.sha256,
-      aad: 'voice:${v.path}',
-    );
+
     if (_voiceCache.length > 40) _voiceCache.remove(_voiceCache.keys.first);
     _voiceCache[v.path] = bytes;
     return VoicePlayback.bytes(bytes);
