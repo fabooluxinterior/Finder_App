@@ -127,6 +127,21 @@ class _LiveCallScreenState extends ConsumerState<LiveCallScreen> {
   Future<void> _initIncoming() async {
     _callId = widget.incoming!.id;
     if (!mounted) return;
+    // Opened from an old "is calling you" notification: ask the server first. A call that was cancelled, missed or answered
+    // elsewhere closes quietly, with no ring screen and no tone (before, it rang for a moment and then vanished).
+    try {
+      final c = await _backend.callGet(_callId!);
+      if (!mounted || _closing) return;
+      final st = c?.state ?? 'ended';
+      if (st != 'ringing') {
+        _closing = true;
+        Navigator.of(context).pop();
+        return;
+      }
+    } catch (_) {
+      /* no answer from the server: carry on, the 2-second check below settles it */
+    }
+    if (!mounted || _closing) return;
     setState(() => _phase = _Phase.ringing);
     _poll = Timer.periodic(const Duration(seconds: 2), (_) => _check());
     // The receiver hears the chosen ringtone (not the phone's own) for as long as the call rings.
