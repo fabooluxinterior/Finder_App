@@ -55,7 +55,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   /// "Online" / "last seen" for people in your chats: a quiet ping while the app is open, only when
   /// "Show when I'm typing" (activity sharing) is on.
   Future<void> _beat() async {
-    if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    final st = WidgetsBinding.instance.lifecycleState; // null right after a cold start: the app is in front
+    if (!mounted || (st != null && st != AppLifecycleState.resumed)) return;
     if (!(ref.read(sharePresenceProvider).value ?? true)) return;
     await ref.read(backendProvider).touchPresence();
   }
@@ -64,7 +65,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _beat();
-    } else {
+    } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden || state == AppLifecycleState.detached) {
       // Screen locked, another app in front or app closed: no longer online, like WhatsApp.
       ref.read(backendProvider).presenceOffline();
     }
@@ -75,7 +76,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _beat();
-    _presenceTimer = Timer.periodic(const Duration(seconds: 45), (_) => _beat());
+    _presenceTimer = Timer.periodic(const Duration(seconds: 25), (_) => _beat());
     // The phone's normal notification popup for every new notification, also while the app is open.
     // (In the background the server's push shows it; without push configured the app raises it itself.)
     _noteSub = ref.read(backendProvider).newNotifications().listen((n) async {

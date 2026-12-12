@@ -425,7 +425,7 @@ final funLinesProvider = FutureProvider<FunLines>((ref) => ref.watch(backendProv
 /// Days a connection must wait before calling opens.
 final callUnlockDaysProvider = FutureProvider<int>((ref) => ref.watch(backendProvider).callUnlockDays());
 
-/// Whether a connected person is in the app right now (for the green dot). Checked now and every 30 s while a row is on screen;
+/// Whether a connected person is in the app right now (for the green dot). Checked now and every 15 s while a row is on screen;
 /// people you are not connected to (or who blocked you) read as offline, because the server shows presence only to connections.
 final peerOnlineProvider = StreamProvider.autoDispose.family<bool, String>((ref, peerId) {
   final backend = ref.watch(backendProvider);
@@ -438,7 +438,7 @@ final peerOnlineProvider = StreamProvider.autoDispose.family<bool, String>((ref,
   }
 
   unawaited(poll());
-  final timer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(poll()));
+  final timer = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(poll()));
   ref.onDispose(() {
     timer.cancel();
     out.close();

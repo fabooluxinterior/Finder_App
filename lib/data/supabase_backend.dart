@@ -221,6 +221,8 @@ class SupabaseBackend implements FinderBackend {
             final p = SecurePayload.decode(plain);
             if (!await _vault.markSeen(me, sender, p.clientId)) {
               acked.add(r['message_id'] as String);
+              // Already stored earlier (e.g. the app was closed before it could tell the sender): say "delivered" again.
+              if (sender != me) delivered.add(r['message_id'] as String);
               continue; // duplicate / replayed payload
             }
             if (p.isControl) {
@@ -261,15 +263,26 @@ class SupabaseBackend implements FinderBackend {
         }
         await _db.rpc('ack_envelopes', params: {'p_device': _engine.deviceId, 'p_message_ids': acked});
         // Tell the sender it arrived (the server stamps the time). Best effort: never blocks receiving.
-        if (delivered.isNotEmpty) {
-          try {
-            await _db.rpc('mark_delivered', params: {'p_message_ids': delivered});
-          } catch (_) {}
-        }
+        _unreportedDelivery.addAll(delivered);
+        await _reportDelivered();
         _social.add(null);
         if (rows.length == 100) unawaited(_drain());
       })
       .catchError((_) {});
+
+  /// Messages stored on this phone whose "delivered" receipt has not reached the server yet (offline, timeout): retried.
+  final _unreportedDelivery = <String>{};
+
+  Future<void> _reportDelivered() async {
+    if (_unreportedDelivery.isEmpty) return;
+    final ids = _unreportedDelivery.toList();
+    try {
+      await _db.rpc('mark_delivered', params: {'p_message_ids': ids});
+      _unreportedDelivery.removeAll(ids);
+    } catch (_) {
+      /* kept: sent again on the next sync */
+    }
+  }
 
   /// Applies an edit or delete to the local copy of the thread. Ignored unless [sender] wrote the target.
   Future<List<ChatMessage>> _applyControl(String me, String peer, String sender, SecurePayload p) {
@@ -1185,6 +1198,11 @@ class SupabaseBackend implements FinderBackend {
     try {
       await _ready();
       await _drain();
+      await _reportDelivered();
+      // The live feed can silently drop (weak network): re-read the ticks of every chat that is on screen.
+      for (final e in _threads.entries.toList()) {
+        if (e.value.hasListener) unawaited(_syncReceipts(e.key));
+      }
     } catch (_) {}
   }
 
@@ -1756,7 +1774,9 @@ class SupabaseBackend implements FinderBackend {
       if (at is! String) return null;
       final last = DateTime.parse(at).toLocal();
       final off = r['offline_at'] is String ? DateTime.parse(r['offline_at'] as String).toLocal() : null;
-      final online = (off == null || last.isAfter(off)) && DateTime.now().difference(last).inSeconds < 90;
+      // A fresh change from the server means they were just active; expiry is checked by the server on the next refresh
+      // (comparing with this phone's clock would hide "online" whenever the clock is a little off).
+      final online = off == null || last.isAfter(off);
       return PeerPresence(last, online);
     }
 
