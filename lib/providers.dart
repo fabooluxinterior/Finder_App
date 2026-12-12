@@ -438,8 +438,17 @@ final peerOnlineProvider = StreamProvider.autoDispose.family<bool, String>((ref,
   }
 
   unawaited(poll());
-  final timer = Timer.periodic(const Duration(seconds: 15), (_) => unawaited(poll()));
+  // Instant: the server pushes every change (came online, left the app). The slow poll is only a safety net, and also
+  // catches a phone that vanished without saying goodbye.
+  StreamSubscription<PeerPresence?>? live;
+  try {
+    live = backend.watchPeerPresence(peerId).listen((p) {
+      if (!out.isClosed) out.add(p?.online ?? false);
+    }, onError: (_) {});
+  } catch (_) {}
+  final timer = Timer.periodic(const Duration(seconds: 8), (_) => unawaited(poll()));
   ref.onDispose(() {
+    live?.cancel();
     timer.cancel();
     out.close();
   });

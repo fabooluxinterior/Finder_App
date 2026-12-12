@@ -1906,9 +1906,15 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<void> presenceOffline() async {
-    try {
-      await _db.rpc('presence_offline');
-    } catch (_) {}
+    // Sent at once when the app goes to the background; one quick retry if the first try hits a hiccup.
+    for (var i = 0; i < 2; i++) {
+      try {
+        await _db.rpc('presence_offline');
+        return;
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      }
+    }
   }
 
   @override
