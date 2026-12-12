@@ -634,7 +634,17 @@ class SupabaseBackend implements FinderBackend {
   Future<int> importChatHistory(Uint8List plain) => _guard(() async {
     final m = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
     final entries = ((m['entries'] as Map?) ?? const {}).map((k, v) => MapEntry('$k', '$v'));
-    return _vault.importEntries(_me, entries);
+    final restored = await _vault.importEntries(_me, entries);
+    // A restored chat brings its call history back too (the "chat cleared" mark only hides calls from before the delete).
+    final prefs = await _prefs();
+    for (final e in entries.entries) {
+      if (e.key == '_seen') continue;
+      try {
+        if ((jsonDecode(e.value) as List).isNotEmpty) await prefs?.remove(_clearedKey(_me, e.key));
+      } catch (_) {}
+    }
+    _social.add(null);
+    return restored;
   });
 
   @override
@@ -1121,7 +1131,9 @@ class SupabaseBackend implements FinderBackend {
         'p_limit': 50,
       },
     );
-    return [for (final r in rows as List) CallLog.fromRow(Map<String, dynamic>.from(r as Map), me)];
+    final all = [for (final r in rows as List) CallLog.fromRow(Map<String, dynamic>.from(r as Map), me)];
+    // "Delete chat" clears the call history too: only calls after it show (until the chat is restored from a backup).
+    return _callsAfterClear(all, await _prefs(), me, peerId);
   });
 
   @override
