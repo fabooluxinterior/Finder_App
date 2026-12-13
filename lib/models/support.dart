@@ -17,7 +17,7 @@ extension SupportCategoryX on SupportCategory {
   static SupportCategory fromWire(String w) =>
       SupportCategory.values.firstWhere((c) => c.wire == w, orElse: () => SupportCategory.other);
 
-  /// The eight topics shown on the Help home ("something else" is only a ticket category).
+  /// The topics shown on the Help home. Privacy & Security joins them once it has FAQ answers; "something else" is only a ticket category.
   static const helpTopics = [
     SupportCategory.account,
     SupportCategory.profile,
@@ -26,7 +26,6 @@ extension SupportCategoryX on SupportCategory {
     SupportCategory.subscription,
     SupportCategory.safety,
     SupportCategory.technical,
-    SupportCategory.privacy,
   ];
 }
 

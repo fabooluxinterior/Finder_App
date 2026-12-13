@@ -567,7 +567,7 @@ void main() {
     expect((await t.runAsync(b.myTickets))!.single.status, TicketStatus.open);
   });
 
-  testWidgets('Help & Support home: search, the eight topics, chat and My support requests', (t) async {
+  testWidgets('Help & Support home: search, the seven topics, chat and My support requests', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final (b, _) = (await t.runAsync(_world))!;
@@ -581,7 +581,6 @@ void main() {
       'Payments & Subscription',
       'Safety & Reporting',
       'Technical Issues',
-      'Privacy & Security',
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
