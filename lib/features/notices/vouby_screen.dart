@@ -6,6 +6,7 @@ import '../../core/phosphor.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../chats/chat_list_kit.dart';
+import '../help/my_tickets_screen.dart';
 import '../security/security_center_screen.dart';
 import 'vouby_broadcast_card.dart';
 import 'vouby_notices.dart';
@@ -164,6 +165,7 @@ class _NoticeCard extends StatelessWidget {
       VoubyKind.pinOn || VoubyKind.pinChanged => (PhosphorIconsRegular.shieldCheck, c.ok),
       VoubyKind.newDevice => (PhosphorIconsRegular.warningCircle, c.accentText),
       VoubyKind.welcome || VoubyKind.broadcast => (PhosphorIconsRegular.bell, c.ink2),
+      VoubyKind.ticket => (PhosphorIconsRegular.lifebuoy, c.accentText),
     };
     return Align(
       alignment: Alignment.centerLeft,
@@ -209,6 +211,15 @@ class _NoticeCard extends StatelessWidget {
                 dark: false,
                 height: 44,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SecurityCenterScreen())),
+              ),
+            ],
+            if (notice.kind == VoubyKind.ticket) ...[
+              const SizedBox(height: 12),
+              PillButton(
+                label: 'Open my support requests',
+                dark: false,
+                height: 44,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyTicketsScreen())),
               ),
             ],
             const SizedBox(height: 8),

@@ -83,6 +83,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       if (!mounted) return;
       ref.invalidate(notificationsProvider);
       if (n.kind == 'vouby') unawaited(ref.read(voubyProvider.notifier).syncBroadcasts());
+      if (n.kind.startsWith('ticket_')) unawaited(ref.read(voubyProvider.notifier).syncTickets());
       final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
       if (!foreground && ref.read(pushServiceProvider).available) return;
       if (!await ref.read(pushEnabledProvider.future)) return;

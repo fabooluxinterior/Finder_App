@@ -1271,6 +1271,9 @@ class DemoBackend implements FinderBackend {
     _notes.insert(0, AppNotification(id: ++_noteId, kind: kind, title: title, body: body, createdAt: DateTime.now()));
   }
 
+  /// Test helper: a notification as the server would create it.
+  void addNotificationForTest(String kind, String title, String body) => _notify(kind, title, body);
+
   void _startTrialIfEligible() {
     if (_trialStart != null || premium) return;
     _trialStart = DateTime.now();

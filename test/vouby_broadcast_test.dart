@@ -76,6 +76,32 @@ void main() {
     });
   });
 
+  group('support updates in the Vouby chat', () {
+    test('new ticket updates are copied once; old ones and other kinds are not', () async {
+      SharedPreferences.setMockInitialValues({});
+      final b = DemoBackend();
+      b.addNotificationForTest('ticket_reply', 'Reply on ticket VB-OLD', 'Old reply from before this phone');
+      final c = _container(b);
+      await _load(c);
+      final v = c.read(voubyProvider.notifier);
+      expect(await v.syncTickets(), 0, reason: 'first run only remembers what already exists');
+      expect(c.read(voubyProvider).notices.where((n) => n.kind == VoubyKind.ticket), isEmpty);
+
+      b.addNotificationForTest('ticket_created', 'Ticket VB-1 received', 'Thanks, we have your request.');
+      b.addNotificationForTest('ticket_reply', 'Reply on ticket VB-1', 'Please send a screenshot');
+      b.addNotificationForTest('ticket_waiting_for_user', 'Ticket VB-1: we need more information', 'Open My tickets');
+      b.addNotificationForTest('ticket_in_progress', 'Ticket VB-1 is being looked at', 'not shown here');
+      b.addNotificationForTest('trial', 'Trial ends soon', 'not a ticket update');
+      b.addNotificationForTest('ticket_resolved', 'Ticket VB-1 was resolved', 'You can reopen it or rate our support.');
+      expect(await v.syncTickets(), 4);
+      final tickets = c.read(voubyProvider).notices.where((n) => n.kind == VoubyKind.ticket).toList();
+      expect(tickets.map((n) => n.title), contains('Reply on ticket VB-1'));
+      expect(tickets.map((n) => n.title), isNot(contains('Ticket VB-1 is being looked at')));
+      expect(c.read(voubyProvider).unread, 4);
+      expect(await v.syncTickets(), 0, reason: 'each update is added once');
+    });
+  });
+
   group('sync into the Vouby thread', () {
     test('new messages are added once, count as unread, bring Vouby back and survive a restart', () async {
       SharedPreferences.setMockInitialValues({});

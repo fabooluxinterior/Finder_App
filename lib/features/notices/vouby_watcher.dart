@@ -45,6 +45,7 @@ class _VoubyWatcherState extends ConsumerState<VoubyWatcher> with WidgetsBinding
     if (state == AppLifecycleState.resumed) {
       unawaited(_checkDevices());
       unawaited(ref.read(voubyProvider.notifier).syncBroadcasts());
+      unawaited(ref.read(voubyProvider.notifier).syncTickets());
       unawaited(_tick());
     }
   }
@@ -59,7 +60,10 @@ class _VoubyWatcherState extends ConsumerState<VoubyWatcher> with WidgetsBinding
       unawaited(_checkDevices());
     }
     // Messages sent from the dashboard: now, and then about once a minute while the app is open.
-    if (_ticks++ % 6 == 0) await ref.read(voubyProvider.notifier).syncBroadcasts();
+    if (_ticks++ % 6 == 0) {
+      await ref.read(voubyProvider.notifier).syncBroadcasts();
+      await ref.read(voubyProvider.notifier).syncTickets();
+    }
     if (_archiving || !mounted || !ref.read(voubyProvider.notifier).dueForArchive()) return;
     _archiving = true;
     try {

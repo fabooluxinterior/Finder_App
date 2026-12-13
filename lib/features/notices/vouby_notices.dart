@@ -12,7 +12,7 @@ import '../chats/chat_archive.dart';
 /// How long Vouby stays in the main list after you last looked at its notices.
 const voubyAutoArchiveAfter = Duration(minutes: 3);
 
-enum VoubyKind { welcome, backupSaved, pinOn, pinChanged, newDevice, broadcast }
+enum VoubyKind { welcome, backupSaved, pinOn, pinChanged, newDevice, broadcast, ticket }
 
 /// One card in the Vouby thread. Notices are written on this phone from things that really happened (a backup was
 /// saved, the recovery PIN changed, another device signed in); nothing in them is secret.
@@ -112,7 +112,12 @@ class VoubyController extends Notifier<VoubyState> {
   String _sKey(String uid) => 'vouby_seen:$uid';
   String _wKey(String uid) => 'vouby_welcome:$uid';
   String _bKey(String uid) => 'vouby_bc_since:$uid';
+  String _tKey(String uid) => 'vouby_tickets_seen:$uid';
   bool _syncing = false;
+  bool _syncingTickets = false;
+
+  /// Support updates shown in this chat: request received, team reply, needs your reply, resolved or closed.
+  static const _ticketKinds = {'ticket_created', 'ticket_reply', 'ticket_waiting_for_user', 'ticket_resolved', 'ticket_closed'};
 
   @override
   VoubyState build() {
@@ -270,6 +275,55 @@ class VoubyController extends Notifier<VoubyState> {
       return 0;
     } finally {
       _syncing = false;
+    }
+  }
+
+  /// Copies new support-ticket updates (the same ones as the bell notifications) into this chat. Each is added once. On the
+  /// first run on a phone the existing ones are only remembered, so old updates do not flood the chat. The phone's popup
+  /// already comes from the notification itself, so none is shown here.
+  Future<int> syncTickets() async {
+    final uid = _uid;
+    if (uid == null || !state.loaded || _syncingTickets || !ref.mounted) return 0;
+    _syncingTickets = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_tKey(uid));
+      final rows = await ref.read(backendProvider).notifications();
+      if (!ref.mounted || _uid != uid) return 0;
+      final mine = [
+        for (final n in rows)
+          if (_ticketKinds.contains(n.kind)) n,
+      ];
+      final known = {...?stored};
+      if (stored == null) {
+        await prefs.setStringList(_tKey(uid), [for (final n in mine) '${n.id}']);
+        return 0;
+      }
+      final fresh = [
+        for (final n in mine)
+          if (!known.contains('${n.id}')) n,
+      ]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      if (fresh.isEmpty) return 0;
+      await prefs.setStringList(_tKey(uid), [...known, for (final n in fresh) '${n.id}']);
+      final added = [
+        for (final n in fresh)
+          VoubyNotice(
+            id: n.createdAt.microsecondsSinceEpoch + n.id,
+            kind: VoubyKind.ticket,
+            title: n.title,
+            body: n.body,
+            at: n.createdAt,
+          ),
+      ];
+      final list = [...state.notices, ...added]..sort((a, b) => a.at.compareTo(b.at));
+      state = state.copyWith(notices: list.length > 60 ? list.sublist(list.length - 60) : list);
+      ref.read(chatArchiveProvider.notifier).unarchive([voubyId]);
+      await _save();
+      return added.length;
+    } catch (_) {
+      return 0;
+    } finally {
+      _syncingTickets = false;
     }
   }
 
