@@ -33,14 +33,14 @@ class ChatBackupScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Chat backup')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
         children: [
           Text(
             'Keeps your chats safe if you reinstall the app or change phone. Your chats are locked on your phone before they are '
             'saved, so Vouby cannot read them.',
-            style: t.bodyMedium?.copyWith(color: c.muted),
+            style: t.bodyMedium?.copyWith(color: c.muted, height: 1.45),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 20),
           Container(
             decoration: BoxDecoration(
               color: c.surface,
@@ -55,6 +55,7 @@ class ChatBackupScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Back up automatically', style: t.titleMedium),
+                      const SizedBox(height: 2),
                       Text('When you have new messages', style: t.bodySmall?.copyWith(color: c.muted)),
                     ],
                   ),
@@ -81,7 +82,7 @@ class ChatBackupScreen extends ConsumerWidget {
                       color: info == null ? c.muted : c.ok,
                       size: 20,
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         info == null ? 'No backup yet' : 'Backed up ${backupWhen(info.updatedAt)}',
@@ -92,19 +93,19 @@ class ChatBackupScreen extends ConsumerWidget {
                 ),
                 if (info != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    padding: const EdgeInsets.only(top: 6, left: 30),
                     child: Text(
                       '${info.chats} chat${info.chats == 1 ? '' : 's'} · ${(info.bytes / 1024).ceil()} KB',
                       style: t.bodySmall?.copyWith(color: c.muted),
                     ),
                   ),
-                if (st.busy) ...[const SizedBox(height: 12), const LinearProgressIndicator()],
+                if (st.busy) ...[const SizedBox(height: 14), const LinearProgressIndicator()],
                 if (st.message != null)
                   Padding(
-                    padding: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.only(top: 12),
                     child: Text(st.message!, style: t.bodySmall?.copyWith(color: c.muted)),
                   ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 PillButton(
                   label: 'Back up now',
                   dark: false,
@@ -124,13 +125,13 @@ class ChatBackupScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('Set a recovery PIN', style: t.titleMedium?.copyWith(color: c.accentText)),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Text(
                     'Without a PIN your backup cannot be opened after you reinstall the app. The PIN is 6 digits you choose and it '
                     'never goes to our server.',
                     style: t.bodySmall?.copyWith(color: c.accentText, height: 1.4),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
                   PillButton(
                     label: 'Set a recovery PIN',
                     height: 48,
@@ -149,13 +150,14 @@ class ChatBackupScreen extends ConsumerWidget {
               padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
               child: Row(
                 children: [
-                  Icon(PhosphorIconsRegular.shieldCheck, color: c.ok),
+                  Icon(PhosphorIconsRegular.shieldCheck, color: c.ok, size: 22),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text('Recovery PIN is on', style: t.titleMedium),
+                        const SizedBox(height: 2),
                         Text('You will need it after a reinstall', style: t.bodySmall?.copyWith(color: c.muted)),
                       ],
                     ),
@@ -167,15 +169,21 @@ class ChatBackupScreen extends ConsumerWidget {
                 ],
               ),
             ),
+          const SizedBox(height: 20),
           Text(
             'The key that unlocks the backup is kept in your Google account on this phone, not on our server. After a reinstall, '
-            'sign in with the same Google account on the phone and tap Restore.\n\nPhotos and voice notes are not copied again: '
-            'they are already stored on the server and download again when you open them.',
+            'sign in with the same Google account on the phone and tap Restore.',
+            style: t.bodySmall?.copyWith(color: c.muted, height: 1.45),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Photos and voice notes are not copied again: they are already stored on the server and download again when you open '
+            'them.',
             style: t.bodySmall?.copyWith(color: c.muted, height: 1.45),
           ),
           if (st.keyMissing)
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: 16),
               child: Text(
                 'The saved backup was locked with a key this phone does not have, so it cannot be opened. Your chats on this phone '
                 'are safe. Make a new backup from this phone to replace it.',
@@ -184,7 +192,7 @@ class ChatBackupScreen extends ConsumerWidget {
             ),
           if (st.keyMissing)
             Padding(
-              padding: const EdgeInsets.only(top: 10),
+              padding: const EdgeInsets.only(top: 12),
               child: PillButton(
                 label: 'Make a new backup from this phone',
                 height: 48,
@@ -194,7 +202,7 @@ class ChatBackupScreen extends ConsumerWidget {
             ),
           if (info != null && st.offer == null)
             Padding(
-              padding: const EdgeInsets.only(top: 14),
+              padding: const EdgeInsets.only(top: 20),
               child: PillButton(
                 label: 'Restore chats from backup',
                 dark: false,
@@ -263,18 +271,18 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
     final info = st.offer ?? st.info;
     if (st.needPin && _restored == null) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Text('Type your recovery PIN', style: t.headlineSmall),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               st.message ?? 'The PIN you set when you turned on chat backup.',
               style: t.bodyMedium?.copyWith(color: st.message == null ? c.muted : c.accent),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 24),
             PinPad(
               compact: true,
               onComplete: (pin) async {
@@ -304,7 +312,7 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
       );
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -323,14 +331,14 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
                   : 'We found a backup from ${backupWhen(info.updatedAt)} with ${info.chats} chat${info.chats == 1 ? '' : 's'}.',
               style: t.bodyMedium?.copyWith(color: c.muted),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               'Nothing on this phone is removed. New chats keep working as usual.',
               style: t.bodySmall?.copyWith(color: c.muted),
             ),
             if (st.keyMissing)
               Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   'The saved backup can’t be opened with this phone’s key. Tap Start fresh, then make a new backup from You → Chat backup.',
                   style: t.bodySmall?.copyWith(color: c.accent, height: 1.4),
@@ -338,16 +346,16 @@ class _RestoreSheetState extends ConsumerState<_RestoreSheet> {
               ),
             if (st.message != null)
               Padding(
-                padding: const EdgeInsets.only(top: 10),
+                padding: const EdgeInsets.only(top: 12),
                 child: Text(st.message!, style: t.bodySmall?.copyWith(color: c.accent)),
               ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           if (_restored != null)
             PillButton(label: 'Done', onTap: () => Navigator.pop(context))
           else ...[
             PillButton(label: 'Restore chats', busy: st.restoring, onTap: st.restoring ? null : _go),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(
               children: [
                 Expanded(

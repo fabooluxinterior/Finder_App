@@ -63,15 +63,15 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
                   decoration: BoxDecoration(color: c.ok.withValues(alpha: 0.14), shape: BoxShape.circle),
                   child: Icon(PhosphorIconsFill.checkCircle, size: 46, color: c.ok),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 Text('Your backup is locked with your PIN', style: t.headlineSmall, textAlign: TextAlign.center),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 Text(
                   'Keep the PIN safe. If you forget it and lose this phone, Vouby cannot open the backup for you.',
                   style: t.bodyMedium?.copyWith(color: c.muted),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 28),
                 PillButton(label: 'Done', expand: false, onTap: () => Navigator.pop(context)),
               ],
             ),
@@ -82,18 +82,18 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
                 const SizedBox(height: 8),
                 Text(
                   'Check your connection, then tap Back up now in Chat backup.',
-                  style: t.bodyMedium?.copyWith(color: c.muted),
+                  style: t.bodyMedium?.copyWith(color: c.muted, height: 1.45),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 28),
                 PillButton(label: 'OK', expand: false, onTap: () => Navigator.pop(context)),
               ],
             ),
             _ => Column(
               children: [
-                const SizedBox(height: 18),
+                const SizedBox(height: 24),
                 Text(_stage == _Stage.choose ? 'Choose a 6-digit PIN' : 'Type it again', style: t.titleLarge),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   _note ??
                       (_stage == _Stage.choose
@@ -102,7 +102,7 @@ class _PinSetupScreenState extends ConsumerState<PinSetupScreen> {
                   style: t.bodyMedium?.copyWith(color: _note == null ? c.muted : c.accent),
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 26),
+                const SizedBox(height: 32),
                 PinPad(key: ValueKey('$_stage$_round$_note'), onComplete: _entered),
               ],
             ),
@@ -121,21 +121,21 @@ Future<void> showPinPrompt(BuildContext context, WidgetRef ref) async {
     context: context,
     useSafeArea: true,
     builder: (ctx) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Protect your backup with a PIN', style: t.headlineSmall),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             'Your chats are backed up. Without a PIN they cannot be opened after you reinstall the app. Set a 6-digit PIN now: '
             'it never leaves your phone.',
             style: t.bodyMedium?.copyWith(color: c.muted),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           PillButton(label: 'Set a PIN', onTap: () => Navigator.pop(ctx, true)),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Center(
             child: TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Later')),
           ),

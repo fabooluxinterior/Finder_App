@@ -112,7 +112,7 @@ class _PinPadState extends State<PinPad> with SingleTickerProviderStateMixin {
           ['', '0', '<'],
         ])
           Padding(
-            padding: EdgeInsets.only(bottom: widget.compact ? 10 : 14),
+            padding: EdgeInsets.only(bottom: widget.compact ? 12 : 16),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
