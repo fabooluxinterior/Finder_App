@@ -9,6 +9,31 @@ import '../../models/vouby_broadcast.dart';
 import '../../providers.dart';
 import '../chats/chat_archive.dart';
 
+final _ticketNo = RegExp(r'VB-[A-Z0-9]+');
+
+/// The ticket number inside a support notice title (for example "Reply from the team · VB-9C2LQ"), or null.
+String? ticketNoOf(String title) => _ticketNo.firstMatch(title)?.group(0);
+
+/// Short chat-style heading for a support update: what happened, then the ticket number.
+String ticketNoticeTitle(String kind, String serverTitle) {
+  final no = ticketNoOf(serverTitle);
+  final what = switch (kind) {
+    'ticket_created' => 'Request received',
+    'ticket_reply' => 'Reply from the team',
+    'ticket_waiting_for_user' => 'We need your reply',
+    'ticket_resolved' => 'Resolved',
+    'ticket_closed' => 'Closed',
+    _ => serverTitle,
+  };
+  return no == null ? what : '$what · $no';
+}
+
+/// The server's own text, except the generic "open My tickets" line for a request that needs the user's reply.
+String ticketNoticeBody(String kind, String serverBody) =>
+    kind == 'ticket_waiting_for_user' && serverBody == 'Open My tickets to see the details.'
+    ? 'Open your request to answer the team.'
+    : serverBody;
+
 /// How long Vouby stays in the main list after you last looked at its notices.
 const voubyAutoArchiveAfter = Duration(minutes: 3);
 
@@ -310,8 +335,8 @@ class VoubyController extends Notifier<VoubyState> {
           VoubyNotice(
             id: n.createdAt.microsecondsSinceEpoch + n.id,
             kind: VoubyKind.ticket,
-            title: n.title,
-            body: n.body,
+            title: ticketNoticeTitle(n.kind, n.title),
+            body: ticketNoticeBody(n.kind, n.body),
             at: n.createdAt,
           ),
       ];

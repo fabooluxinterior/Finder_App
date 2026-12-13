@@ -6,7 +6,10 @@ import '../../core/phosphor.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../chats/chat_list_kit.dart';
+import '../../models/support.dart';
+import '../../providers.dart';
 import '../help/my_tickets_screen.dart';
+import '../help/ticket_detail_screen.dart';
 import '../security/security_center_screen.dart';
 import 'vouby_broadcast_card.dart';
 import 'vouby_notices.dart';
@@ -42,6 +45,7 @@ class _VoubyScreenState extends ConsumerState<VoubyScreen> {
     final t = Theme.of(context).textTheme;
     final notices = ref.watch(voubyProvider).notices;
     final items = <Widget>[];
+    final lastTicket = notices.where((n) => n.kind == VoubyKind.ticket).lastOrNull;
     String? lastDay;
     for (final n in notices) {
       final day = _day(n.at);
@@ -58,7 +62,9 @@ class _VoubyScreenState extends ConsumerState<VoubyScreen> {
       }
       final bc = n.broadcast;
       items.add(
-        bc != null
+        n.kind == VoubyKind.ticket
+            ? _TicketBubble(notice: n)
+            : bc != null
             ? VoubyBroadcastCard(
                 broadcast: bc,
                 onLink: (b) async {
@@ -68,6 +74,7 @@ class _VoubyScreenState extends ConsumerState<VoubyScreen> {
               )
             : _NoticeCard(notice: n),
       );
+      if (n.kind == VoubyKind.ticket && n == lastTicket) items.add(_TicketChips(ticketNo: ticketNoOf(n.title)));
     }
     return Scaffold(
       body: SafeArea(
@@ -153,6 +160,102 @@ class _VoubyScreenState extends ConsumerState<VoubyScreen> {
   }
 }
 
+/// A support update as a normal chat bubble: what happened, the text, the time.
+class _TicketBubble extends StatelessWidget {
+  const _TicketBubble({required this.notice});
+  final VoubyNotice notice;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 3),
+        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border.all(color: c.hair),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(20),
+            topRight: Radius.circular(20),
+            bottomRight: Radius.circular(20),
+            bottomLeft: Radius.circular(6),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              notice.title,
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.accentText),
+            ),
+            const SizedBox(height: 3),
+            Text(notice.body, style: TextStyle(fontSize: 15.5, height: 1.4, color: c.ink)),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(DateFormat('h:mm a').format(notice.at), style: TextStyle(fontSize: 11.5, color: c.muted)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Under the latest support update: jump to that request, or to the list of requests.
+class _TicketChips extends ConsumerWidget {
+  const _TicketChips({required this.ticketNo});
+  final String? ticketNo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.fc;
+    Widget chip(String label, bool primary, VoidCallback onTap) => InkWell(
+      borderRadius: BorderRadius.circular(99),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          color: primary ? c.accent : c.surface,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: primary ? c.accent : c.hair),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: primary ? c.paper : c.ink),
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          if (ticketNo != null)
+            chip('Open request', true, () async {
+              final nav = Navigator.of(context);
+              final list = await ref.read(backendProvider).myTickets().catchError((_) => <SupportTicket>[]);
+              final t = list.where((t) => t.ticketNo == ticketNo).firstOrNull;
+              nav.push(
+                MaterialPageRoute<void>(builder: (_) => t == null ? const MyTicketsScreen() : TicketDetailScreen(ticket: t)),
+              );
+            }),
+          chip(
+            'All my requests',
+            ticketNo == null,
+            () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyTicketsScreen())),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _NoticeCard extends StatelessWidget {
   const _NoticeCard({required this.notice});
   final VoubyNotice notice;
@@ -165,7 +268,7 @@ class _NoticeCard extends StatelessWidget {
       VoubyKind.pinOn || VoubyKind.pinChanged => (PhosphorIconsRegular.shieldCheck, c.ok),
       VoubyKind.newDevice => (PhosphorIconsRegular.warningCircle, c.accentText),
       VoubyKind.welcome || VoubyKind.broadcast => (PhosphorIconsRegular.bell, c.ink2),
-      VoubyKind.ticket => (PhosphorIconsRegular.lifebuoy, c.accentText),
+      VoubyKind.ticket => (PhosphorIconsRegular.lifebuoy, c.accentText), // shown as a bubble, see _TicketBubble
     };
     return Align(
       alignment: Alignment.centerLeft,
@@ -211,15 +314,6 @@ class _NoticeCard extends StatelessWidget {
                 dark: false,
                 height: 44,
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SecurityCenterScreen())),
-              ),
-            ],
-            if (notice.kind == VoubyKind.ticket) ...[
-              const SizedBox(height: 12),
-              PillButton(
-                label: 'Open my support requests',
-                dark: false,
-                height: 44,
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyTicketsScreen())),
               ),
             ],
             const SizedBox(height: 8),

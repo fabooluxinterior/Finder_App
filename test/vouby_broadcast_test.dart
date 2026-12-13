@@ -3,6 +3,7 @@ import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/features/chats/chat_archive.dart';
 import 'package:finder_app/features/notices/vouby_broadcast_card.dart';
 import 'package:finder_app/features/notices/vouby_notices.dart';
+import 'package:finder_app/features/notices/vouby_screen.dart';
 import 'package:finder_app/models/vouby_broadcast.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
@@ -77,6 +78,34 @@ void main() {
   });
 
   group('support updates in the Vouby chat', () {
+    testWidgets('the chat shows them as bubbles with one pair of chips under the latest', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await t.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final b = DemoBackend();
+      final c = _container(b);
+      await t.runAsync(() async {
+        await _load(c);
+        final v = c.read(voubyProvider.notifier);
+        await v.syncTickets();
+        b.addNotificationForTest('ticket_reply', 'Reply on ticket VB-7', 'Please send a screenshot');
+        b.addNotificationForTest('ticket_resolved', 'Ticket VB-7 was resolved', 'You can reopen it or rate our support.');
+        await v.syncTickets();
+      });
+      await t.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(theme: buildTheme(Brightness.light), home: const VoubyScreen()),
+        ),
+      );
+      await t.pump(const Duration(milliseconds: 200));
+      expect(find.text('Reply from the team · VB-7'), findsOneWidget);
+      expect(find.text('Resolved · VB-7'), findsOneWidget);
+      expect(find.text('Open request'), findsOneWidget, reason: 'only under the latest update');
+      expect(find.text('All my requests'), findsOneWidget);
+      expect(find.descendant(of: find.byType(VoubyScreen), matching: find.byType(TextField)), findsNothing);
+    });
+
     test('new ticket updates are copied once; old ones and other kinds are not', () async {
       SharedPreferences.setMockInitialValues({});
       final b = DemoBackend();
@@ -89,13 +118,20 @@ void main() {
 
       b.addNotificationForTest('ticket_created', 'Ticket VB-1 received', 'Thanks, we have your request.');
       b.addNotificationForTest('ticket_reply', 'Reply on ticket VB-1', 'Please send a screenshot');
-      b.addNotificationForTest('ticket_waiting_for_user', 'Ticket VB-1: we need more information', 'Open My tickets');
+      b.addNotificationForTest(
+        'ticket_waiting_for_user',
+        'Ticket VB-1: we need more information',
+        'Open My tickets to see the details.',
+      );
       b.addNotificationForTest('ticket_in_progress', 'Ticket VB-1 is being looked at', 'not shown here');
       b.addNotificationForTest('trial', 'Trial ends soon', 'not a ticket update');
       b.addNotificationForTest('ticket_resolved', 'Ticket VB-1 was resolved', 'You can reopen it or rate our support.');
       expect(await v.syncTickets(), 4);
       final tickets = c.read(voubyProvider).notices.where((n) => n.kind == VoubyKind.ticket).toList();
-      expect(tickets.map((n) => n.title), contains('Reply on ticket VB-1'));
+      expect(tickets.map((n) => n.title), contains('Reply from the team · VB-1'));
+      expect(tickets.map((n) => n.title), contains('We need your reply · VB-1'));
+      expect(tickets.map((n) => n.body), contains('Open your request to answer the team.'));
+      expect(ticketNoOf('Resolved · VB-9C2LQ'), 'VB-9C2LQ');
       expect(tickets.map((n) => n.title), isNot(contains('Ticket VB-1 is being looked at')));
       expect(c.read(voubyProvider).unread, 4);
       expect(await v.syncTickets(), 0, reason: 'each update is added once');
