@@ -69,7 +69,7 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Help & Support')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
         children: [
           TextField(
             controller: _search,
@@ -77,16 +77,16 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Search help',
-              prefixIcon: Icon(Icons.search_rounded, color: c.muted),
+              prefixIcon: Icon(PhosphorIconsRegular.magnifyingGlass, color: c.muted, size: 22),
               suffixIcon: _searching
                   ? const Padding(
-                      padding: EdgeInsets.all(14),
+                      padding: EdgeInsets.all(16),
                       child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                     )
                   : (_search.text.isEmpty
                         ? null
                         : IconButton(
-                            icon: const Icon(Icons.close_rounded),
+                            icon: const Icon(PhosphorIconsRegular.x, size: 20),
                             tooltip: 'Clear',
                             onPressed: () {
                               _search.clear();
@@ -95,42 +95,115 @@ class _HelpCenterScreenState extends ConsumerState<HelpCenterScreen> {
                           )),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
           if (_results != null) ...[
-            if (_results!.isEmpty)
+            if (_results!.isEmpty) ...[
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text('No answers found. Try the Help chat or raise a ticket.', style: TextStyle(color: c.muted)),
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+                child: Text(
+                  'No answers found. Try the chat or create a support request.',
+                  style: TextStyle(fontSize: 15, height: 1.4, color: c.muted),
+                ),
               ),
+              const _HelpActions(),
+            ],
             for (final f in _results!) FaqTile(entry: f),
           ] else ...[
-            for (final cat in SupportCategoryX.helpTopics)
-              _Row(
-                icon: supportIcon(cat),
-                title: cat.label,
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FaqListScreen(category: cat))),
-              ),
-            const SizedBox(height: 10),
-            _Row(
-              icon: PhosphorIconsRegular.chatCircle,
-              title: 'Help chat',
-              subtitle: 'Ask a question and get an answer straight away',
-              accent: true,
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportChatScreen())),
+            const _SectionLabel('Help categories'),
+            GridView.count(
+              crossAxisCount: 2,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.45,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              children: [
+                for (final cat in SupportCategoryX.helpTopics)
+                  _CategoryCard(
+                    icon: supportIcon(cat),
+                    title: cat.label,
+                    onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => FaqListScreen(category: cat))),
+                  ),
+              ],
             ),
-            _Row(
-              icon: PhosphorIconsRegular.envelopeSimple,
-              title: 'My support tickets',
-              subtitle: 'Your requests and replies from our team',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyTicketsScreen())),
-            ),
-            _Row(
-              icon: PhosphorIconsRegular.plus,
-              title: 'Raise a support ticket',
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RaiseTicketScreen())),
-            ),
+            const SizedBox(height: 8),
+            const _SectionLabel('Need more help?'),
+            const _HelpActions(),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// "Chat with Vouby Support" and "My support requests": the two ways past the FAQ.
+class _HelpActions extends StatelessWidget {
+  const _HelpActions();
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      _Row(
+        icon: PhosphorIconsRegular.chatCircle,
+        title: 'Chat with Vouby Support',
+        subtitle: 'Ask a question and get an answer straight away',
+        accent: true,
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportChatScreen())),
+      ),
+      _Row(
+        icon: PhosphorIconsRegular.envelopeSimple,
+        title: 'My support requests',
+        subtitle: 'Your requests and replies from our team',
+        onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const MyTicketsScreen())),
+      ),
+    ],
+  );
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
+    child: Text(
+      text.toUpperCase(),
+      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: context.fc.muted),
+    ),
+  );
+}
+
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({required this.icon, required this.title, required this.onTap});
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: c.hair),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Icon(icon, size: 22, color: c.ink2),
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: c.ink),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -153,7 +226,7 @@ class _Row extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
             color: accent ? c.accentSoft : c.surface,
             borderRadius: BorderRadius.circular(18),
@@ -169,12 +242,16 @@ class _Row extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: c.ink),
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.3, color: c.ink),
                     ),
-                    if (subtitle != null) Text(subtitle!, style: TextStyle(fontSize: 13, color: c.muted)),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(subtitle!, style: TextStyle(fontSize: 13, height: 1.35, color: c.muted)),
+                    ],
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
               Icon(PhosphorIconsRegular.caretRight, size: 18, color: c.muted),
             ],
           ),
@@ -184,7 +261,6 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// A question that opens to its answer.
 class FaqTile extends StatelessWidget {
   const FaqTile({super.key, required this.entry});
   final FaqEntry entry;
@@ -240,28 +316,30 @@ class FaqListScreen extends ConsumerWidget {
           final list = snap.data;
           if (list == null) return const Center(child: CircularProgressIndicator());
           return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
             children: [
+              if (list.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 16),
+                  child: Text(
+                    'No questions here yet. Chat with Vouby Support or create a support request.',
+                    style: TextStyle(fontSize: 15, height: 1.4, color: c.muted),
+                  ),
+                ),
               for (final f in list) FaqTile(entry: f),
               const SizedBox(height: 8),
-              Text(
-                'Still need help?',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+              const _SectionLabel('Still need help?'),
+              _Row(
+                icon: PhosphorIconsRegular.chatCircle,
+                title: 'Chat with Vouby Support',
+                accent: true,
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportChatScreen())),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportChatScreen())),
-                    child: const Text('Help chat'),
-                  ),
-                  OutlinedButton(
-                    onPressed: () =>
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => RaiseTicketScreen(category: category))),
-                    child: const Text('Raise a ticket'),
-                  ),
-                ],
+              _Row(
+                icon: PhosphorIconsRegular.plus,
+                title: 'Create support request',
+                subtitle: 'Opens with “${category.label}” selected',
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RaiseTicketScreen(category: category))),
               ),
             ],
           );

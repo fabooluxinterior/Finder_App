@@ -11,6 +11,7 @@ abstract final class PhosphorIconsRegular {
   static const IconData briefcase = IconData(0xe0ee, fontFamily: 'PhosphorRegular');
   static const IconData cake = IconData(0xe780, fontFamily: 'PhosphorRegular');
   static const IconData camera = IconData(0xe10e, fontFamily: 'PhosphorRegular');
+  static const IconData caretDown = IconData(0xe136, fontFamily: 'PhosphorRegular');
   static const IconData caretRight = IconData(0xe13a, fontFamily: 'PhosphorRegular');
   static const IconData chatCircle = IconData(0xe168, fontFamily: 'PhosphorRegular');
   static const IconData cigarette = IconData(0xed90, fontFamily: 'PhosphorRegular');
@@ -28,6 +29,8 @@ abstract final class PhosphorIconsRegular {
   static const IconData imageBroken = IconData(0xe7a8, fontFamily: 'PhosphorRegular');
   static const IconData info = IconData(0xe2ce, fontFamily: 'PhosphorRegular');
   static const IconData lifebuoy = IconData(0xe63a, fontFamily: 'PhosphorRegular');
+  static const IconData lockKey = IconData(0xe2fe, fontFamily: 'PhosphorRegular');
+  static const IconData magnifyingGlass = IconData(0xe30c, fontFamily: 'PhosphorRegular');
   static const IconData mapPin = IconData(0xe316, fontFamily: 'PhosphorRegular');
   static const IconData moonStars = IconData(0xe58e, fontFamily: 'PhosphorRegular');
   static const IconData plus = IconData(0xe3d4, fontFamily: 'PhosphorRegular');

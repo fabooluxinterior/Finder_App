@@ -14,9 +14,9 @@ final myTicketsProvider = FutureProvider.autoDispose<List<SupportTicket>>((ref) 
 Color ticketStatusColor(BuildContext context, TicketStatus s) {
   final c = context.fc;
   return switch (s) {
-    TicketStatus.newTicket || TicketStatus.open => c.ink2,
-    TicketStatus.assigned || TicketStatus.inProgress => c.gold,
-    TicketStatus.waitingForUser || TicketStatus.escalated => c.accent,
+    TicketStatus.newTicket || TicketStatus.open || TicketStatus.assigned => c.ink2,
+    TicketStatus.inProgress || TicketStatus.escalated => c.gold,
+    TicketStatus.waitingForUser => c.accent,
     TicketStatus.resolved || TicketStatus.closed => c.ok,
   };
 }
@@ -31,7 +31,7 @@ class MyTicketsScreen extends ConsumerWidget {
     final tickets = ref.watch(myTicketsProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My support tickets'),
+        title: const Text('My support requests'),
         actions: [
           // Replies and status changes arrive here as notifications.
           IconButton(
@@ -49,7 +49,7 @@ class MyTicketsScreen extends ConsumerWidget {
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: c.accent,
-        foregroundColor: Colors.white,
+        foregroundColor: c.paper,
         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RaiseTicketScreen())),
         icon: const Icon(PhosphorIconsRegular.plus),
         label: const Text('New request'),
@@ -64,27 +64,27 @@ class MyTicketsScreen extends ConsumerWidget {
           ),
           data: (list) => list.isEmpty
               ? ListView(
-                  padding: const EdgeInsets.all(32),
+                  padding: const EdgeInsets.fromLTRB(32, 64, 32, 32),
                   children: [
                     Icon(PhosphorIconsRegular.lifebuoy, size: 48, color: c.muted),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     Text(
                       'No support requests yet',
                       textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.ink),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     Text(
                       'If something isn’t working, send us a request and follow it here.',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: c.muted),
+                      style: TextStyle(fontSize: 15, height: 1.4, color: c.muted),
                     ),
                   ],
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
                   itemCount: list.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
                   itemBuilder: (_, i) {
                     final t = list[i];
                     final color = ticketStatusColor(context, t.status);
@@ -124,22 +124,22 @@ class MyTicketsScreen extends ConsumerWidget {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 8),
                             Text(
                               t.subject,
-                              style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, height: 1.3, color: c.ink),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 4),
                             Text(
                               t.description,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 14, color: c.ink3),
+                              style: TextStyle(fontSize: 14, height: 1.4, color: c.ink3),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             Text(
-                              '${t.category.label} · ${MaterialLocalizations.of(context).formatMediumDate(t.createdAt)}',
-                              style: TextStyle(fontSize: 12.5, color: c.muted),
+                              '${t.category.label} · Updated ${MaterialLocalizations.of(context).formatMediumDate(t.updatedAt)}',
+                              style: TextStyle(fontSize: 13, color: c.muted),
                             ),
                           ],
                         ),

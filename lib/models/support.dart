@@ -17,7 +17,7 @@ extension SupportCategoryX on SupportCategory {
   static SupportCategory fromWire(String w) =>
       SupportCategory.values.firstWhere((c) => c.wire == w, orElse: () => SupportCategory.other);
 
-  /// The seven topics shown on the Help home (everything except privacy and "something else", which tickets still allow).
+  /// The eight topics shown on the Help home ("something else" is only a ticket category).
   static const helpTopics = [
     SupportCategory.account,
     SupportCategory.profile,
@@ -26,6 +26,7 @@ extension SupportCategoryX on SupportCategory {
     SupportCategory.subscription,
     SupportCategory.safety,
     SupportCategory.technical,
+    SupportCategory.privacy,
   ];
 }
 
@@ -57,14 +58,10 @@ extension TicketStatusX on TicketStatus {
     TicketStatus.closed => 'closed',
   };
   String get label => switch (this) {
-    TicketStatus.newTicket => 'Open',
-    TicketStatus.open => 'Open',
-    TicketStatus.assigned => 'Assigned',
-    TicketStatus.inProgress => 'In progress',
-    TicketStatus.waitingForUser => 'Waiting for you',
-    TicketStatus.escalated => 'Escalated',
-    TicketStatus.resolved => 'Resolved',
-    TicketStatus.closed => 'Closed',
+    TicketStatus.newTicket || TicketStatus.open || TicketStatus.assigned => 'Open',
+    TicketStatus.inProgress || TicketStatus.escalated => 'In Progress',
+    TicketStatus.waitingForUser => 'Waiting for You',
+    TicketStatus.resolved || TicketStatus.closed => 'Resolved',
   };
   bool get open => this != TicketStatus.resolved && this != TicketStatus.closed;
   static TicketStatus fromWire(String w) =>

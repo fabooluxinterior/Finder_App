@@ -286,7 +286,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
               children: [
                 const Text('Vouby Support', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                 Text(
-                  _typing ? 'typing…' : 'Here 24/7',
+                  _typing ? 'typing…' : 'Automated · available 24/7',
                   style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w400, color: c.muted),
                 ),
               ],
@@ -311,7 +311,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
                 Expanded(
                   child: ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     children: [
                       for (final l in _lines) _Bubble(line: l),
                       if (_typing) const _TypingBubble(),
@@ -325,7 +325,7 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
                   SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
@@ -381,14 +381,14 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
     alignment: Alignment.centerLeft,
     child: FilledButton.icon(
       onPressed: _raiseTicket,
-      icon: const Icon(Icons.confirmation_number_outlined, size: 18),
-      label: const Text('Raise a Support Ticket'),
+      icon: const Icon(PhosphorIconsRegular.plus, size: 18),
+      label: const Text('Create support request'),
     ),
   );
 
   Widget _choices(FinderColors c, BotConfig cfg) {
     Widget wrap(List<Widget> children) => Padding(
-      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
       child: Wrap(spacing: 8, runSpacing: 8, children: children),
     );
     switch (_stage) {
@@ -423,7 +423,10 @@ class _SupportChatScreenState extends ConsumerState<SupportChatScreen> {
             if (_related.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text('Related questions', style: TextStyle(fontSize: 12.5, color: c.muted)),
+                child: Text(
+                  'RELATED QUESTIONS',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, letterSpacing: 0.5, color: c.muted),
+                ),
               ),
               wrap([for (final r in _related) TagChip(label: r.title, selected: false, onTap: () => _askRelated(r))]),
             ],

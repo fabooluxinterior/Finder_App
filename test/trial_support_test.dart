@@ -204,13 +204,15 @@ void main() {
     });
 
     testWidgets('pick a topic, then a question, and the answer opens', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(400, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(
         ProviderScope(
           overrides: [backendProvider.overrideWithValue(DemoBackend())],
           child: MaterialApp(theme: buildTheme(Brightness.dark), home: const HelpCenterScreen()),
         ),
       );
-      expect(find.text('Help chat'), findsOneWidget);
+      expect(find.text('Chat with Vouby Support'), findsOneWidget);
       await tester.tap(find.text('Payments & Subscription'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('What is the 7-day free trial?'));

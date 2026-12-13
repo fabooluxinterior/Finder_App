@@ -176,7 +176,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
             decoration: BoxDecoration(
               border: Border(bottom: BorderSide(color: c.hair)),
             ),
@@ -185,37 +185,40 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
               children: [
                 Text(
                   t.subject,
-                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: c.ink),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, height: 1.3, color: c.ink),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                  spacing: 10,
+                  runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     StatusPill(t.status.label, color),
-                    Text('${t.category.label} · ${t.priority.label} priority', style: TextStyle(fontSize: 12.5, color: c.muted)),
+                    Text(
+                      '${t.category.label} · ${t.priority.label} priority · ${DateFormat('d MMM').format(t.createdAt)}',
+                      style: TextStyle(fontSize: 13, color: c.muted),
+                    ),
                     GestureDetector(
                       onTap: () => setState(() => _showHistory = !_showHistory),
                       child: Text(
                         _showHistory ? 'Hide history' : 'Status history',
-                        style: TextStyle(fontSize: 12.5, color: c.accent),
+                        style: TextStyle(fontSize: 13, color: c.accent),
                       ),
                     ),
                   ],
                 ),
                 if (_showHistory)
                   Padding(
-                    padding: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.only(top: 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final e in _events)
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 3),
+                            padding: const EdgeInsets.only(bottom: 6),
                             child: Text(
                               '${fmt.format(e.at)} · ${e.status.label}${(e.note ?? '').isEmpty ? '' : ' · ${e.note}'}',
-                              style: TextStyle(fontSize: 12.5, color: c.ink3),
+                              style: TextStyle(fontSize: 13, color: c.ink3),
                             ),
                           ),
                       ],
@@ -231,7 +234,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                   )
                 : ListView(
                     controller: _scroll,
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     children: [
                       for (final m in _thread)
                         Align(
@@ -240,11 +243,16 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                             constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
                             child: Container(
                               margin: const EdgeInsets.symmetric(vertical: 4),
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 11),
                               decoration: BoxDecoration(
-                                color: m.fromStaff ? c.surface : c.sentBubble,
-                                border: m.fromStaff ? Border.all(color: c.hair) : null,
-                                borderRadius: BorderRadius.circular(18),
+                                color: m.fromStaff ? c.accentSoft : c.sentBubble,
+                                border: m.fromStaff ? Border.all(color: c.accent.withValues(alpha: 0.35)) : null,
+                                borderRadius: BorderRadius.only(
+                                  topLeft: const Radius.circular(20),
+                                  topRight: const Radius.circular(20),
+                                  bottomLeft: Radius.circular(m.fromStaff ? 6 : 20),
+                                  bottomRight: Radius.circular(m.fromStaff ? 20 : 6),
+                                ),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -253,13 +261,14 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                                   if (m.fromStaff)
                                     Text(
                                       'Vouby team',
-                                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.accent),
+                                      style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: c.accentText),
                                     ),
+                                  if (m.fromStaff) const SizedBox(height: 2),
                                   Text(
                                     m.body,
-                                    style: TextStyle(fontSize: 15, height: 1.4, color: m.fromStaff ? c.ink : c.onSent),
+                                    style: TextStyle(fontSize: 15.5, height: 1.4, color: m.fromStaff ? c.ink : c.onSent),
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 4),
                                   Text(
                                     fmt.format(m.createdAt),
                                     style: TextStyle(
@@ -274,12 +283,15 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
                         ),
                       if (t.status == TicketStatus.waitingForUser)
                         Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text('The team is waiting for your reply.', style: TextStyle(fontSize: 13, color: c.accent)),
+                          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                          child: Text(
+                            'The team is waiting for your reply.',
+                            style: TextStyle(fontSize: 13.5, color: c.accentText),
+                          ),
                         ),
                       if (t.status == TicketStatus.resolved || closed)
                         Padding(
-                          padding: const EdgeInsets.only(top: 12),
+                          padding: const EdgeInsets.only(top: 16),
                           child: Wrap(
                             spacing: 8,
                             runSpacing: 8,
@@ -301,7 +313,7 @@ class _TicketDetailScreenState extends ConsumerState<TicketDetailScreen> {
             SafeArea(
               top: false,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [

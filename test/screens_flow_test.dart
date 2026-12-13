@@ -503,7 +503,7 @@ void main() {
     await t.ensureVisible(find.text('No, I still need help'));
     await t.tap(find.text('No, I still need help'));
     await _settle(t, 2600);
-    expect(find.text('Raise a Support Ticket'), findsOneWidget);
+    expect(find.text('Create support request'), findsOneWidget);
     // Nonsense falls back to "rephrase or raise a ticket".
     await t.enterText(find.byType(TextField), 'qqqq zzzz');
     await t.pump();
@@ -511,8 +511,8 @@ void main() {
     await _settle(t, 2600);
     await _settle(t, 2600);
     expect(find.textContaining('rephrase'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Raise a Support Ticket'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Raise a Support Ticket'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Create support request'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Create support request'), findsOneWidget);
     // The conversation is kept.
     final saved = (await t.runAsync(b.lastBotConversation))!;
     expect(saved.messages.any((m) => m['text'] == 'how do I delete my account'), isTrue);
@@ -533,13 +533,12 @@ void main() {
       find.widgetWithText(TextField, 'What happened? What did you expect?'),
       'Voice notes stop after a few seconds',
     );
-    await t.tap(find.text('High'));
-    await t.pump();
-    await t.tap(find.text('Submit ticket'));
+    expect(find.text('Priority'), findsNothing, reason: 'priority is no longer chosen by the user');
+    await t.tap(find.text('Submit request'));
     await _settle(t, 800);
     expect(find.byType(TicketDetailScreen), findsOneWidget);
     final ticket = (await t.runAsync(b.myTickets))!.single;
-    expect((ticket.priority, ticket.category, ticket.subject), (TicketPriority.high, SupportCategory.chat, 'Voice notes'));
+    expect((ticket.priority, ticket.category, ticket.subject), (TicketPriority.normal, SupportCategory.chat, 'Voice notes'));
     expect(find.text(ticket.ticketNo), findsWidgets);
     // Reply as the user.
     await t.enterText(
@@ -568,7 +567,7 @@ void main() {
     expect((await t.runAsync(b.myTickets))!.single.status, TicketStatus.open);
   });
 
-  testWidgets('Help & Support home: search, the seven topics, Help chat and My support tickets', (t) async {
+  testWidgets('Help & Support home: search, the eight topics, chat and My support requests', (t) async {
     await t.binding.setSurfaceSize(const Size(400, 1000));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final (b, _) = (await t.runAsync(_world))!;
@@ -582,11 +581,12 @@ void main() {
       'Payments & Subscription',
       'Safety & Reporting',
       'Technical Issues',
+      'Privacy & Security',
     ]) {
       expect(find.text(label), findsWidgets, reason: label);
     }
-    expect(find.text('Help chat'), findsOneWidget);
-    expect(find.text('My support tickets'), findsOneWidget);
+    expect(find.text('Chat with Vouby Support'), findsOneWidget);
+    expect(find.text('My support requests'), findsOneWidget);
     await t.enterText(find.byType(TextField), 'delete');
     await t.pump(const Duration(milliseconds: 400));
     await _settle(t);
