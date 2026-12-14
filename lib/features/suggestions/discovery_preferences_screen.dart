@@ -9,6 +9,7 @@ import '../../data/backend.dart';
 import '../../models/profile_catalog.dart' as catalog;
 import '../../providers.dart';
 import '../profile_builder/choice_sheet.dart' show TagChip;
+import 'age_range_picker.dart';
 
 /// Age range and who to show, used by Discover and Suggestions. Matching is
 /// mutual: you only see people whose preferences include you too.
@@ -82,21 +83,8 @@ class _DiscoveryPreferencesScreenState extends ConsumerState<DiscoveryPreference
                 ),
             ],
           ),
-          const SectionLabel('Age', padding: EdgeInsets.fromLTRB(2, 28, 2, 4)),
-          Text(
-            '${ages.start.round()} – ${ages.end.round() >= 80 ? '80+' : ages.end.round()}',
-            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: c.ink),
-          ),
-          RangeSlider(
-            values: ages,
-            min: 18,
-            max: 80,
-            divisions: 62,
-            activeColor: c.accent,
-            inactiveColor: c.hair,
-            labels: RangeLabels('${ages.start.round()}', '${ages.end.round()}'),
-            onChanged: (v) => setState(() => _ages = v),
-          ),
+          const SectionLabel('Age', padding: EdgeInsets.fromLTRB(2, 28, 2, 10)),
+          AgeRangePicker(values: ages, onChanged: (v) => setState(() => _ages = v)),
           const SizedBox(height: 28),
           PillButton(label: 'Save', height: 54, busy: _saving, onTap: _save),
         ],

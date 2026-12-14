@@ -5,6 +5,7 @@ import '../../core/brand.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile_catalog.dart';
+import 'height_ruler.dart';
 
 /// Bottom-sheet "drawer" for one structured choice. Returns the chosen value,
 /// [cleared] when the user removes it, or null when dismissed.
@@ -135,41 +136,22 @@ Future<String?> showTextSheet(
   );
 }
 
-/// Height in centimetres via a wheel.
+/// Height in centimetres: big readout, sliding ruler, −/+ buttons, cm / ft switch and quick picks.
 Future<int?> showHeightSheet(BuildContext context, {int? initial}) {
-  var value = initial ?? 165;
+  var value = (initial ?? 168).clamp(heightMinCm, heightMaxCm);
   return showModalBottomSheet<int>(
     context: context,
     useSafeArea: true,
-    builder: (context) {
-      final c = context.fc;
-      return _SheetFrame(
-        title: 'Height',
-        subtitle: 'Shown in centimetres.',
-        body: SizedBox(
-          height: 200,
-          child: ListWheelScrollView.useDelegate(
-            itemExtent: 44,
-            physics: const FixedExtentScrollPhysics(),
-            controller: FixedExtentScrollController(initialItem: value - 120),
-            onSelectedItemChanged: (i) {
-              value = 120 + i;
-              HapticFeedback.selectionClick();
-            },
-            childDelegate: ListWheelChildBuilderDelegate(
-              childCount: 111,
-              builder: (_, i) => Center(
-                child: Text(
-                  '${120 + i} cm',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: c.ink),
-                ),
-              ),
-            ),
-          ),
-        ),
-        footer: PillButton(label: 'Save', onTap: () => Navigator.pop(context, value)),
-      );
-    },
+    isScrollControlled: true,
+    builder: (context) => _SheetFrame(
+      title: 'Height',
+      subtitle: 'Slide the ruler or tap − and +.',
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+        child: HeightRuler(value: value, onChanged: (v) => value = v),
+      ),
+      footer: PillButton(label: 'Save', onTap: () => Navigator.pop(context, value)),
+    ),
   );
 }
 

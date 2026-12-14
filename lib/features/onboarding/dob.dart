@@ -9,6 +9,7 @@ import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../providers.dart';
 import '../legal/consent.dart';
+import 'dob_sheet.dart';
 
 int ageOn(DateTime dob, [DateTime? today]) {
   final now = today ?? DateTime.now();
@@ -33,16 +34,7 @@ class DobField extends StatelessWidget {
   final ValueChanged<DateTime> onChanged;
 
   Future<void> _pick(BuildContext context) async {
-    final last = latestAdultDob();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: value ?? DateTime(last.year - 6, last.month, 1),
-      firstDate: DateTime(DateTime.now().year - 100),
-      lastDate: last,
-      initialEntryMode: DatePickerEntryMode.calendarOnly,
-      initialDatePickerMode: DatePickerMode.year,
-      helpText: 'Your date of birth',
-    );
+    final picked = await showDobSheet(context, initial: value);
     if (picked != null) onChanged(picked);
   }
 
