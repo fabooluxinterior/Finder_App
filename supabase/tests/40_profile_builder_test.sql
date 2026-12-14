@@ -167,6 +167,11 @@ select pg_temp.expect_fail($$insert into public.swipes_and_requests (sender_id, 
   values (auth.uid(), '00000000-0000-0000-0000-000000000001', 'follow_requested', 'p1', 'hi')$$, 'direct insert with intro');
 select pg_temp.expect_fail($$select public.send_prompt_reply('00000000-0000-0000-0000-000000000001', 'p9', 'hi')$$, 'reply to a prompt they don''t have');
 select pg_temp.expect_fail($$select public.send_prompt_reply('00000000-0000-0000-0000-000000000001', 'p1', 'text me on 98765 43210')$$, 'contact info in reply');
+select pg_temp.expect_fail($$select public.send_prompt_reply('00000000-0000-0000-0000-000000000001', 'p1', 'Which chai stall? I need names.')$$, 'Free has no intro notes');
+reset role;
+update public.profiles set is_premium = true, premium_tier = 'peek' where id = '00000000-0000-0000-0000-000000000002';
+set role authenticated;
+select pg_temp.as_user('02');
 select pg_temp.expect(public.send_prompt_reply('00000000-0000-0000-0000-000000000001', 'p1', 'Which chai stall? I need names.') = 'requested', 'reply sends a request');
 select pg_temp.expect(intro_prompt_id = 'p1' and intro_text like 'Which chai%', 'reply anchored to the prompt')
   from public.swipes_and_requests where sender_id = auth.uid() and receiver_id = '00000000-0000-0000-0000-000000000001';

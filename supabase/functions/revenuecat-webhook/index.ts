@@ -4,7 +4,8 @@
 // RevenueCat app_user_id must be the Supabase auth user id (the app calls Purchases.logIn(uid)).
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const ENTITLEMENT = "fast_track";
+// "fast_track" is the original ₹79 entitlement and counts as Peek. "peek" and "spotlight" are the new plans.
+const ENTITLEMENTS = ["fast_track", "peek", "spotlight"];
 const GRANT = new Set([
   "INITIAL_PURCHASE", "RENEWAL", "UNCANCELLATION", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE", "SUBSCRIPTION_EXTENDED",
 ]);
@@ -21,7 +22,7 @@ Deno.serve(async (req) => {
   if (!event) return new Response("Bad request", { status: 400 });
 
   const entitlements: string[] = event.entitlement_ids ?? [];
-  if (entitlements.length && !entitlements.includes(ENTITLEMENT)) return new Response("ignored");
+  if (entitlements.length && !entitlements.some((e) => ENTITLEMENTS.includes(e))) return new Response("ignored");
 
   const userIds = [event.app_user_id, ...(event.aliases ?? [])].filter((id: string) => UUID.test(id));
   if (!userIds.length) return new Response("no supabase user", { status: 200 });
@@ -30,10 +31,12 @@ Deno.serve(async (req) => {
   if (GRANT.has(event.type)) {
     patch = {
       is_premium: true,
+      // Spotlight includes everything in Peek; anything else (including the original fast_track) is Peek.
+      premium_tier: entitlements.includes("spotlight") ? "spotlight" : "peek",
       premium_expires_at: event.expiration_at_ms ? new Date(event.expiration_at_ms).toISOString() : null,
     };
   } else if (REVOKE.has(event.type)) {
-    patch = { is_premium: false, premium_expires_at: null };
+    patch = { is_premium: false, premium_expires_at: null, premium_tier: null };
   }
   // CANCELLATION / BILLING_ISSUE: access continues until EXPIRATION arrives.
   if (!patch) return new Response("noop");
