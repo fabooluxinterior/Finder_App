@@ -14,6 +14,7 @@ import '../core/sanitizer.dart';
 import '../models/access.dart';
 import '../models/follow_request.dart';
 import '../models/message.dart';
+import '../models/plans.dart';
 import '../features/help/faq_content.dart';
 import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
@@ -1098,8 +1099,135 @@ class DemoBackend implements FinderBackend {
     return list.map((s) => _withAffinity(s.profile)).toList();
   }
 
+  // ---------------------------------------------------------------- plans ----
+
+  PlanTier get _demoTier =>
+      premium ? (_demoSpotlightPlan ? PlanTier.spotlight : PlanTier.peek) : (_trialActive ? PlanTier.peek : PlanTier.free);
+  bool _demoSpotlightPlan = false;
+
+  /// Demo only: pretend to hold Vouby Spotlight instead of Vouby Peek.
+  void demoUseSpotlightPlan(bool on) => _demoSpotlightPlan = on;
+  int _swipesToday = 0;
+  int _rewindsUsed = 0;
+  bool _incognito = false;
+  String? _lastPassId;
+  DateTime? _spotlightUntil;
+  String? _spotlightDistrict;
+  int _spotlightsUsed = 0;
+
+  int get _rewindLimit => switch (_demoTier) {
+    PlanTier.spotlight => 30,
+    PlanTier.peek => 15,
+    PlanTier.free => 3,
+  };
+
+  @override
+  Future<PlanLimits> planLimits() async {
+    final t = _demoTier;
+    return PlanLimits(
+      tier: t,
+      swipesLeft: t == PlanTier.free ? (freeSwipesPerDay - _swipesToday).clamp(0, freeSwipesPerDay) : null,
+      rewindsLeft: (_rewindLimit - _rewindsUsed).clamp(0, 99),
+      rewindsLimit: _rewindLimit,
+      spotlightsLeft:
+          ((t == PlanTier.spotlight
+                      ? 4
+                      : t == PlanTier.peek
+                      ? 2
+                      : 0) -
+                  _spotlightsUsed)
+              .clamp(0, 9),
+      notesLeft: t == PlanTier.spotlight ? 10 : (t == PlanTier.peek ? 2 : 0),
+      incognito: _incognito && t == PlanTier.spotlight,
+    );
+  }
+
+  @override
+  Future<String?> rewindLastPass() async {
+    if (_rewindsUsed >= _rewindLimit) {
+      throw const AppException(AppErrorCode.limitReached, 'No rewinds left this month.');
+    }
+    final id = _lastPassId;
+    if (id == null) return null;
+    _swipes.remove((meId, id));
+    _lastPassId = null;
+    _rewindsUsed++;
+    return id;
+  }
+
+  @override
+  Future<void> recordProfileView(String userId) async {}
+
+  @override
+  Future<List<ProfileViewer>> profileViewers() async {
+    final t = _demoTier;
+    if (t == PlanTier.free) return const [];
+    final now = DateTime.now();
+    final people = _people.values.where((s) => s.profile.id != meId).take(5).toList();
+    return [
+      for (var i = 0; i < people.length; i++)
+        ProfileViewer(
+          id: people[i].profile.id,
+          name: people[i].profile.fullName,
+          age: people[i].profile.age,
+          city: people[i].profile.city,
+          photoUrl: people[i].profile.photos.isEmpty ? null : people[i].profile.photos.first,
+          verified: people[i].profile.isVerified,
+          viewCount: t == PlanTier.spotlight ? (i % 3) + 1 : 1,
+          lastViewedAt: now.subtract(Duration(minutes: 12 + i * 90)),
+        ),
+    ];
+  }
+
+  @override
+  Future<int> viewerCount() async => 5;
+
+  @override
+  Future<void> setIncognito(bool on) async {
+    if (on && _demoTier != PlanTier.spotlight) {
+      throw const AppException(AppErrorCode.planRequired, 'Incognito needs Vouby Spotlight.');
+    }
+    _incognito = on;
+  }
+
+  @override
+  Future<SpotlightStatus> spotlightStatus() async {
+    final t = _demoTier;
+    final until = _spotlightUntil;
+    final running = until != null && until.isAfter(DateTime.now());
+    return SpotlightStatus(
+      tier: t,
+      liveDistricts: const ['Kochi'],
+      used: _spotlightsUsed,
+      monthlyLimit: t == PlanTier.spotlight ? 4 : (t == PlanTier.peek ? 2 : 0),
+      activeDistrict: running ? _spotlightDistrict : null,
+      activeUntil: running ? until : null,
+    );
+  }
+
+  @override
+  Future<DateTime> activateSpotlight(String district) async {
+    final t = _demoTier;
+    if (t == PlanTier.free) {
+      throw const AppException(AppErrorCode.planRequired, 'District Spotlight needs Vouby Peek or Vouby Spotlight.');
+    }
+    if (_spotlightsUsed >= (t == PlanTier.spotlight ? 4 : 2)) {
+      throw const AppException(AppErrorCode.limitReached, 'No Spotlights left this month.');
+    }
+    _spotlightsUsed++;
+    _spotlightDistrict = district;
+    return _spotlightUntil = DateTime.now().add(const Duration(minutes: 30));
+  }
+
   @override
   Future<SwipeOutcome> swipe(String targetId, {required bool follow}) async {
+    if (_demoTier == PlanTier.free) {
+      if (_swipesToday >= freeSwipesPerDay) {
+        throw const AppException(AppErrorCode.limitReached, 'You’re out of swipes for today. They reset at midnight.');
+      }
+      _swipesToday++;
+    }
+    if (!follow) _lastPassId = targetId;
     final existing = _swipes[(meId, targetId)];
     if (existing != null && existing.action == 'pass') _swipes.remove((meId, targetId));
 

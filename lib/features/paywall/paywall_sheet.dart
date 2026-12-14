@@ -10,17 +10,18 @@ import '../../core/feedback.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/access.dart';
+import '../../models/plans.dart';
+import '../plans/feature_gate.dart';
 import '../../providers.dart';
 
-final _priceProvider = FutureProvider<String>((ref) => ref.watch(purchasesProvider).priceLabel());
+final _priceProvider = FutureProvider.family<String, PlanTier>((ref, tier) => ref.watch(purchasesProvider).priceLabelFor(tier));
 
-enum PaywallReason { general, requests, messaging }
+enum PaywallReason { general, requests, messaging, viewers, rewind, swipes, incognito, spotlight }
 
-/// Fast-Track sheet. Springs up, drags down, leaves the screen behind it
-/// visible. The 7-day free trial is separate (started by the server when a new
-/// account finishes setup, no card needed); buying here is always the plain
-/// monthly base plan, and only after the user confirms in Google Play.
-/// Returns true if the subscription is active afterwards.
+/// Plans sheet (Vouby Peek and Vouby Spotlight). Springs up, drags down, leaves the screen behind it visible.
+/// The 7-day free trial is separate: the server starts it when a new account finishes setup, no card needed, and it
+/// gives Peek features only. Buying here is always the plain monthly base plan, and only after the user confirms in
+/// Google Play. Returns true if a plan is active afterwards.
 Future<bool> showPaywall(BuildContext context, {PaywallReason reason = PaywallReason.general}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
@@ -48,17 +49,35 @@ class _PaywallSheet extends ConsumerStatefulWidget {
 
 class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   bool _busy = false;
+  late PlanTier _selected =
+      widget.reason == PaywallReason.incognito ||
+          widget.reason == PaywallReason.viewers && ref.read(featureGateProvider).value?.tier == PlanTier.peek
+      ? PlanTier.spotlight
+      : PlanTier.peek;
+
+  /// The server learns the new plan from RevenueCat a moment after the purchase; refresh a few times.
+  void _refreshPlan() {
+    ref.invalidate(featureGateProvider);
+    for (final s in const [3, 8]) {
+      Future.delayed(Duration(seconds: s), () {
+        try {
+          ref.invalidate(featureGateProvider);
+        } catch (_) {}
+      });
+    }
+  }
 
   Future<void> _buy({bool restore = false}) async {
     setState(() => _busy = true);
     try {
       final notifier = ref.read(premiumProvider.notifier);
-      final ok = restore ? await notifier.restore() : await notifier.purchase();
+      final ok = restore ? await notifier.restore() : await notifier.purchasePlan(_selected);
       if (!mounted) return;
       if (ok) {
         Fx.instance.unlock();
+        _refreshPlan();
         Navigator.pop(context, true);
-        showSnack(context, 'Fast-Track is active', icon: PhosphorIconsFill.lightning);
+        showSnack(context, '${restore ? 'Your plan' : _selected.label} is active', icon: PhosphorIconsFill.lightning);
       } else if (restore) {
         showSnack(context, 'No active subscription found on this Google account.');
       }
@@ -73,95 +92,107 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   Widget build(BuildContext context) {
     final c = context.fc;
     final t = Theme.of(context).textTheme;
-    final price = ref.watch(_priceProvider).value ?? '₹$fastTrackMonthlyRupees';
-    final perDay = perDayFromLabel(price);
+    final gate = featureGate(ref);
     final access = ref.watch(accessStatusProvider).value;
     final demoPayments = ref.watch(paymentsModeProvider).value == 'demo';
+    final peekPrice = ref.watch(_priceProvider(PlanTier.peek)).value ?? '₹$peekMonthlyRupees';
+    final spotlightPrice = ref.watch(_priceProvider(PlanTier.spotlight)).value ?? '₹$spotlightMonthlyRupees';
+    final price = _selected == PlanTier.spotlight ? spotlightPrice : peekPrice;
     final headline = switch (widget.reason) {
       PaywallReason.requests => 'See who wants to follow you',
       PaywallReason.messaging => 'Start the conversation',
-      PaywallReason.general => 'Fast-Track',
+      PaywallReason.viewers => 'See who viewed you',
+      PaywallReason.rewind => 'Get more rewinds',
+      PaywallReason.swipes => 'Keep swiping',
+      PaywallReason.incognito => 'Browse in Incognito',
+      PaywallReason.spotlight => 'Be first in your district',
+      PaywallReason.general => 'Choose your plan',
     };
+    final district = gate.showDistrictSpotlight;
+    final owned = gate.tier;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: EdgeInsets.fromLTRB(22, 12, 22, 18 + MediaQuery.paddingOf(context).bottom * 0.5),
       decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(36)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Center(
-            child: Container(
-              width: 38,
-              height: 5,
-              decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(9)),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Expanded(child: Text(headline, style: t.headlineSmall)),
-              const SizedBox(width: 12),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(text: price, style: t.headlineSmall),
-                    TextSpan(
-                      text: ' / month',
-                      style: t.bodyMedium?.copyWith(color: c.muted),
-                    ),
-                  ],
-                ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(9)),
               ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            [
-              if (perDay != null) 'About $perDay a day, less than a cup of tea.',
+            ),
+            const SizedBox(height: 20),
+            Text(headline, style: t.headlineSmall),
+            const SizedBox(height: 4),
+            Text(
               demoPayments ? 'Demo payment: nothing is charged.' : 'Billed monthly through Google Play. Cancel anytime.',
-            ].join(' '),
-            style: t.bodySmall?.copyWith(color: c.muted),
-          ),
-          if (access != null && access.trialUsed && !access.hasChatAccess || access?.inTrial == true) ...[
-            const SizedBox(height: 12),
-            _TrialNote(access: access!),
+              style: t.bodySmall?.copyWith(color: c.muted),
+            ),
+            const SizedBox(height: 14),
+            if (access != null && (access.inTrial || (access.trialUsed && !access.hasChatAccess))) ...[
+              _TrialNote(access: access),
+              const SizedBox(height: 12),
+            ],
+            _PlanCard(
+              tier: PlanTier.peek,
+              price: peekPrice,
+              summary: 'Unlimited swipes · 24h views',
+              owned: owned == PlanTier.peek,
+              selected: _selected == PlanTier.peek,
+              onTap: () => setState(() => _selected = PlanTier.peek),
+              perks: [
+                const _PerkLine(PhosphorIconsFill.eye, 'Unlimited swipes (Free: 25 a day)'),
+                const _PerkLine(PhosphorIconsFill.heart, 'Full likes list with accept and decline · 15 rewinds a month'),
+                const _PerkLine(PhosphorIconsFill.eye, 'Who viewed you, last 24 hours, with one-tap Send Request'),
+                if (district) const _PerkLine(PhosphorIconsFill.mapPin, '2 District Spotlights a month (30 minutes each)'),
+                const _PerkLine(PhosphorIconsFill.paperPlaneTilt, '2 intro notes a week'),
+              ],
+            ),
+            const SizedBox(height: 10),
+            _PlanCard(
+              tier: PlanTier.spotlight,
+              price: spotlightPrice,
+              summary: 'All-time viewers · Incognito',
+              owned: owned == PlanTier.spotlight,
+              selected: _selected == PlanTier.spotlight,
+              onTap: () => setState(() => _selected = PlanTier.spotlight),
+              perks: [
+                const _PerkLine(PhosphorIconsFill.lightning, 'Everything in Peek, plus:'),
+                const _PerkLine(PhosphorIconsFill.eye, 'All-time viewers with a repeat count (“Viewed 3×”)'),
+                const _PerkLine(PhosphorIconsFill.heart, '30 rewinds a month'),
+                if (district) const _PerkLine(PhosphorIconsFill.mapPin, '4 District Spotlights a month'),
+                const _PerkLine(PhosphorIconsFill.paperPlaneTilt, '10 intro notes a week'),
+                const _PerkLine(PhosphorIconsRegular.eyeSlash, 'Incognito browsing: your views aren’t recorded'),
+              ],
+            ),
+            const SizedBox(height: 16),
+            PillButton(
+              label: demoPayments ? 'Activate ${_selected.label} (demo)' : 'Continue with Google Play',
+              busy: _busy,
+              onTap: owned == _selected ? null : () => _buy(),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              AppConfig.isDemo
+                  ? 'Demo mode: no payment is taken.'
+                  : demoPayments
+                  ? 'Closed testing: this turns on a demo plan for 30 days. No payment is taken.'
+                  : '${_selected.label} · $price a month. UPI · Google Pay · Cards. You’re charged only after you confirm in Google Play.',
+              textAlign: TextAlign.center,
+              style: t.bodySmall?.copyWith(color: c.muted),
+            ),
+            TextButton(
+              onPressed: _busy ? null : () => _buy(restore: true),
+              child: Text('Restore purchase', style: t.labelMedium?.copyWith(color: c.ink2)),
+            ),
           ],
-          const SizedBox(height: 14),
-          const _Perk(
-            icon: PhosphorIconsFill.eye,
-            title: 'See who requested you',
-            subtitle: 'Every pending request, unblurred. Accept instantly.',
-          ),
-          const _Perk(
-            icon: PhosphorIconsFill.chatCircle,
-            title: 'Message your connections',
-            subtitle: 'End-to-end encrypted text, voice notes and photos.',
-          ),
-          const _Perk(icon: PhosphorIconsFill.mapPin, title: 'Kerala City Boost', subtitle: 'Top of your city’s Discover deck.'),
-          const SizedBox(height: 16),
-          PillButton(
-            label: demoPayments ? 'Activate Fast-Track (demo)' : 'Continue with Google Play',
-            busy: _busy,
-            onTap: () => _buy(),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            AppConfig.isDemo
-                ? 'Demo mode: no payment is taken.'
-                : demoPayments
-                ? 'Closed testing: this turns on Fast-Track for 30 days. No payment is taken.'
-                : 'UPI · Google Pay · Cards. You’re charged only after you confirm in Google Play.',
-            textAlign: TextAlign.center,
-            style: t.bodySmall?.copyWith(color: c.muted),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => _buy(restore: true),
-            child: Text('Restore purchase', style: t.labelMedium?.copyWith(color: c.ink2)),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -187,46 +218,158 @@ class _TrialNote extends StatelessWidget {
     final now = DateTime.now();
     final end = access.trialEndsAt;
     final text = access.inTrial
-        ? 'Your free trial is active: ${access.daysLeft(now)} ${access.daysLeft(now) == 1 ? 'day' : 'days'} left'
+        ? 'Your 7-day free trial is active: ${access.daysLeft(now)} ${access.daysLeft(now) == 1 ? 'day' : 'days'} left'
               '${end == null ? '' : ' (ends ${MaterialLocalizations.of(context).formatMediumDate(end)})'}. '
-              'Nothing is charged when it ends; requests and chat simply pause until you choose Fast-Track.'
-        : 'Your free trial has ended. Your matches and messages are saved and come back as soon as you get Fast-Track.';
+              'It includes Peek features. Nothing is charged when it ends.'
+        : 'Your free trial has ended. Your matches and messages are saved and come back as soon as you pick a plan.';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(16)),
-      child: Text(text, style: TextStyle(fontSize: 13.5, height: 1.35, color: c.ink)),
+      child: Text(text, style: TextStyle(fontSize: 13.5, height: 1.35, color: c.goldTitle)),
     );
   }
 }
 
-class _Perk extends StatelessWidget {
-  const _Perk({required this.icon, required this.title, required this.subtitle});
+/// A slim plan card. The arrow turns and the details open below it (no pop-up).
+class _PlanCard extends StatelessWidget {
+  const _PlanCard({
+    required this.tier,
+    required this.price,
+    required this.summary,
+    required this.selected,
+    required this.owned,
+    required this.onTap,
+    required this.perks,
+  });
+  final PlanTier tier;
+  final String price;
+  final String summary;
+  final bool selected;
+  final bool owned;
+  final VoidCallback onTap;
+  final List<Widget> perks;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final t = Theme.of(context).textTheme;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${tier.label}, $price a month. ${selected ? 'Details open.' : 'Tap for details.'}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: reduce ? Duration.zero : Motion.medium,
+          curve: Motion.easeOut,
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          decoration: BoxDecoration(
+            color: c.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: selected ? c.accent : c.hair, width: selected ? 1.5 : 1),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(tier.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
+                            ),
+                            if (owned) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                'Your plan',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.accent),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: t.bodySmall?.copyWith(color: c.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: price, style: t.titleLarge),
+                        TextSpan(
+                          text: '/mo',
+                          style: t.bodySmall?.copyWith(color: c.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: selected ? 0.5 : 0,
+                    duration: reduce ? Duration.zero : Motion.medium,
+                    curve: Motion.easeOut,
+                    child: Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Icon(PhosphorIconsRegular.caretDown, size: 18, color: c.muted),
+                    ),
+                  ),
+                ],
+              ),
+              AnimatedSize(
+                duration: reduce ? Duration.zero : Motion.medium,
+                curve: Motion.easeOut,
+                alignment: Alignment.topCenter,
+                child: selected
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 6, right: 4),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: perks),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PerkLine extends StatelessWidget {
+  const _PerkLine(this.icon, this.text);
   final IconData icon;
-  final String title;
-  final String subtitle;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
     final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(13)),
-            child: Icon(icon, color: c.gold, size: 20),
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(9)),
+            child: Icon(icon, color: c.gold, size: 15),
           ),
-          const SizedBox(width: 14),
+          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: t.titleMedium),
-                Text(subtitle, style: t.bodySmall?.copyWith(color: c.muted)),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(text, style: t.bodySmall?.copyWith(color: c.ink2)),
             ),
           ),
         ],

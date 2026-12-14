@@ -37,6 +37,13 @@ class ProfileDetailScreen extends ConsumerStatefulWidget {
 class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
   int _photo = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    // Opening someone's profile counts as a view (the server ignores your own profile, and Incognito for Spotlight users).
+    ref.read(backendProvider).recordProfileView(widget.profile.id);
+  }
+
   PublicProfile get profile => ref.watch(profileCardProvider(widget.profile.id)).value ?? widget.profile;
 
   Future<void> _reply(ProfilePrompt prompt) async {

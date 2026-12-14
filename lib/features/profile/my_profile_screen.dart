@@ -33,6 +33,10 @@ import '../legal/policy_screen.dart';
 import '../help/help_center_screen.dart';
 import '../help/my_tickets_screen.dart';
 import '../subscription/trial_banner.dart';
+import '../../core/errors.dart';
+import '../plans/feature_gate.dart';
+import '../plans/plan_icon.dart';
+import '../../models/plans.dart';
 import '../verification/verification_screen.dart';
 import 'profile_detail_screen.dart';
 import 'blocked_users_screen.dart';
@@ -62,12 +66,8 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
     final me = loaded == null || loaded.isVerified || status != VerificationStatus.approved
         ? loaded
         : loaded.copyWith(isVerified: true);
-    final access = ref.watch(accessStatusProvider).value;
+    final gate = featureGate(ref);
     final gift = ref.watch(myPremiumProvider).value;
-    final inTrial = access?.inTrial ?? false;
-    // Paid Fast-Track only (an active trial also unlocks chat, but nothing is
-    // billed, so it isn't shown as a subscription).
-    final premium = isPremium(ref) && !inTrial;
     if (me == null) {
       final failed = ref.watch(myProfileProvider).hasError;
       return Scaffold(
@@ -101,60 +101,40 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
               onPeople: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FollowListsScreen())),
               onBlocked: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BlockedUsersScreen())),
               onPlan: () => showPaywall(context),
+              planTier: gate.tier,
             ),
             const SizedBox(height: 16),
-            if (gift == null)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(24)),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            premium ? 'Fast-Track is active' : 'Fast-Track',
-                            style: TextStyle(fontSize: 16, height: 22 / 16, fontWeight: FontWeight.w600, color: c.goldTitle),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            premium
-                                ? 'Manage or cancel in Google Play › Subscriptions.'
-                                : inTrial
-                                ? 'Included in your free trial. Keep it afterwards for ₹79/month; nothing is charged automatically.'
-                                : 'See who requested you, accept, and chat. ₹79/month.',
-                            style: TextStyle(fontSize: 14, height: 20 / 14, color: c.goldBody),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (!premium) ...[
-                      const SizedBox(width: 14),
-                      Pressable(
-                        onTap: () => showPaywall(context),
-                        child: Container(
-                          height: 40,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(color: c.gold, borderRadius: BorderRadius.circular(999)),
-                          alignment: Alignment.center,
-                          child: Text(
-                            'Get it',
-                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: c.paper),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            if (gift == null) const SizedBox(height: 14),
             CompletionMeter(
               profile: me,
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileEditorScreen())),
             ),
             const Padding(padding: EdgeInsets.fromLTRB(4, 6, 4, 0), child: ProfileUpdateStatusRow()),
             const Padding(padding: EdgeInsets.only(top: 10), child: TrialStatusRow()),
+            if (gate.showIncognito) ...[
+              const SizedBox(height: 12),
+              // Only Vouby Spotlight users ever see this row.
+              _Card(
+                children: [
+                  _Row(
+                    icon: PhosphorIconsRegular.eyeSlash,
+                    title: 'Incognito',
+                    subtitle: 'Your profile views aren’t recorded.',
+                    trailing: Switch(
+                      value: gate.limits.incognito,
+                      onChanged: (v) async {
+                        try {
+                          await ref.read(backendProvider).setIncognito(v);
+                        } on AppException catch (e) {
+                          if (context.mounted) showSnack(context, e.message, icon: PhosphorIconsFill.warningCircle);
+                        } finally {
+                          ref.invalidate(featureGateProvider);
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 12),
             _Card(
               children: [
@@ -546,7 +526,8 @@ class _RingPainter extends CustomPainter {
 }
 
 class _QuickActions extends StatelessWidget {
-  const _QuickActions({required this.onPeople, required this.onBlocked, required this.onPlan});
+  const _QuickActions({required this.onPeople, required this.onBlocked, required this.onPlan, required this.planTier});
+  final PlanTier planTier;
   final VoidCallback onPeople;
   final VoidCallback onBlocked;
   final VoidCallback onPlan;
@@ -554,7 +535,7 @@ class _QuickActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    Widget item(IconData icon, String label, VoidCallback onTap) => Expanded(
+    Widget item(Widget icon, String label, VoidCallback onTap) => Expanded(
       child: Pressable(
         scale: 0.97,
         semanticLabel: label,
@@ -569,8 +550,8 @@ class _QuickActions extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 22, color: c.ink),
-              const SizedBox(height: 6),
+              SizedBox(height: 26, child: Center(child: icon)),
+              const SizedBox(height: 4),
               Text(
                 label,
                 style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ink),
@@ -582,11 +563,11 @@ class _QuickActions extends StatelessWidget {
     );
     return Row(
       children: [
-        item(Icons.group_outlined, 'People', onPeople),
+        item(Icon(Icons.group_outlined, size: 22, color: c.ink), 'People', onPeople),
         const SizedBox(width: 8),
-        item(PhosphorIconsRegular.prohibit, 'Blocked', onBlocked),
+        item(Icon(PhosphorIconsRegular.prohibit, size: 22, color: c.ink), 'Blocked', onBlocked),
         const SizedBox(width: 8),
-        item(Icons.bolt_rounded, 'Plan', onPlan),
+        item(OverflowBox(maxHeight: 60, maxWidth: 60, child: PlanIcon(tier: planTier)), 'Plan', onPlan),
       ],
     );
   }

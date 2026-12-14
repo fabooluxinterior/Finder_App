@@ -14,6 +14,7 @@ import 'data/push_service.dart';
 import 'models/call_log.dart';
 import 'models/fun_lines.dart';
 import 'models/access.dart';
+import 'models/plans.dart';
 import 'models/follow_request.dart';
 import 'models/message.dart';
 import 'models/music_taste.dart';
@@ -106,6 +107,13 @@ class PremiumNotifier extends AsyncNotifier<bool> {
 
   Future<bool> purchase() async {
     final ok = await ref.read(purchasesProvider).purchaseFastTrack();
+    if (ok) _unlock();
+    return ok;
+  }
+
+  /// Buys Vouby Peek or Vouby Spotlight.
+  Future<bool> purchasePlan(PlanTier tier) async {
+    final ok = await ref.read(purchasesProvider).purchasePlan(tier);
     if (ok) _unlock();
     return ok;
   }

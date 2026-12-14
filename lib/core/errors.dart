@@ -10,6 +10,8 @@ class AppException implements Exception {
 
 enum AppErrorCode {
   subscriptionRequired,
+  planRequired,
+  limitReached,
   notConnected,
   contactInfo,
   rateLimited,

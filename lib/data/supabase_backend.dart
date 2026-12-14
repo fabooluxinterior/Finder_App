@@ -17,6 +17,7 @@ import '../core/media_cache.dart';
 import '../models/access.dart';
 import '../models/follow_request.dart';
 import '../models/message.dart';
+import '../models/plans.dart';
 import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
@@ -889,6 +890,51 @@ class SupabaseBackend implements FinderBackend {
       'requested' => SwipeOutcome.requested,
       _ => SwipeOutcome.passed,
     };
+  });
+
+  // --------------------------------------------------------------- plans ----
+
+  @override
+  Future<PlanLimits> planLimits() => _guard(() async {
+    final rows = await _db.rpc('my_limits') as List;
+    if (rows.isEmpty) return const PlanLimits();
+    return PlanLimits.fromJson((rows.first as Map).cast<String, dynamic>());
+  });
+
+  @override
+  Future<String?> rewindLastPass() => _guard(() async => await _db.rpc('rewind_last_pass') as String?);
+
+  @override
+  Future<void> recordProfileView(String userId) async {
+    // Best effort: a missed view must never get in the way of opening a profile.
+    try {
+      await _db.rpc('record_profile_view', params: {'target_user_id': userId});
+    } catch (_) {}
+  }
+
+  @override
+  Future<List<ProfileViewer>> profileViewers() => _guard(() async {
+    final rows = (await _db.rpc('my_profile_viewers') as List).cast<Map<String, dynamic>>();
+    return rows.map((r) => ProfileViewer.fromRow(r, resolve: _mediaUrl)).toList();
+  });
+
+  @override
+  Future<int> viewerCount() => _guard(() async => ((await _db.rpc('my_viewer_count')) as num?)?.toInt() ?? 0);
+
+  @override
+  Future<void> setIncognito(bool on) => _guard(() => _db.rpc('set_incognito', params: {'p_on': on}));
+
+  @override
+  Future<SpotlightStatus> spotlightStatus() => _guard(() async {
+    final rows = await _db.rpc('my_spotlight_status') as List;
+    if (rows.isEmpty) return const SpotlightStatus();
+    return SpotlightStatus.fromJson((rows.first as Map).cast<String, dynamic>());
+  });
+
+  @override
+  Future<DateTime> activateSpotlight(String district) => _guard(() async {
+    final v = await _db.rpc('activate_district_spotlight', params: {'target_district': district}) as String;
+    return DateTime.parse(v).toLocal();
   });
 
   // ------------------------------------------------------------ requests ----
@@ -2544,6 +2590,13 @@ class SupabaseBackend implements FinderBackend {
       final hint = e.hint ?? '';
       return switch (hint) {
         'SUBSCRIPTION_REQUIRED' => AppException(AppErrorCode.subscriptionRequired, e.message),
+        'PLAN_REQUIRED' => AppException(AppErrorCode.planRequired, e.message),
+        'SWIPE_LIMIT' => const AppException(AppErrorCode.limitReached, 'You’re out of swipes for today. They reset at midnight.'),
+        'REWIND_LIMIT' => const AppException(AppErrorCode.limitReached, 'No rewinds left this month.'),
+        'NOTE_LIMIT' => const AppException(AppErrorCode.limitReached, 'No intro notes left this week.'),
+        'SPOTLIGHT_LIMIT' => const AppException(AppErrorCode.limitReached, 'No Spotlights left this month.'),
+        'SPOTLIGHT_ACTIVE' => const AppException(AppErrorCode.limitReached, 'You already have a Spotlight running.'),
+        'DISTRICT_NOT_LIVE' => const AppException(AppErrorCode.limitReached, 'Spotlight isn’t open in that district yet.'),
         'RATE_LIMIT' => const AppException(AppErrorCode.rateLimited, 'You’re doing that too fast. Try again in a minute.'),
         'MFA_REQUIRED' => const AppException(AppErrorCode.mfaRequired, 'Verify with your authenticator app to continue.'),
         'DEVICE_LIMIT' => const AppException(

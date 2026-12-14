@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../models/access.dart';
 import '../models/follow_request.dart';
 import '../models/message.dart';
+import '../models/plans.dart';
 import '../models/scheduled_message.dart';
 import '../models/fun_lines.dart';
 import '../models/presence.dart';
@@ -179,6 +180,20 @@ abstract class FinderBackend {
 
   /// Requests are free for everyone; a mutual request is an instant match.
   Future<SwipeOutcome> swipe(String targetId, {required bool follow});
+
+  // Plans: limits, rewind, who viewed you, Incognito and District Spotlight (all enforced on the server).
+  Future<PlanLimits> planLimits();
+
+  /// Undoes the latest pass; returns that person's id, or null when there is nothing to undo.
+  Future<String?> rewindLastPass();
+  Future<void> recordProfileView(String userId);
+  Future<List<ProfileViewer>> profileViewers();
+
+  /// Different people who viewed you in the last 24 hours (the badge and the locked teaser).
+  Future<int> viewerCount();
+  Future<void> setIncognito(bool on);
+  Future<SpotlightStatus> spotlightStatus();
+  Future<DateTime> activateSpotlight(String district);
 
   Future<IncomingRequests> incomingRequests();
   Future<void> respondToRequest(String requestId, {required bool accept});

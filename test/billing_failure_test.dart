@@ -1,6 +1,7 @@
 import 'package:finder_app/data/backend.dart';
 import 'package:finder_app/data/demo_backend.dart';
 import 'package:finder_app/data/purchases_service.dart';
+import 'package:finder_app/models/plans.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,10 @@ class _BrokenBilling implements PurchasesService {
   Future<bool> purchaseFastTrack() async => throw StateError('no store key');
   @override
   Future<bool> restore() async => throw StateError('no store key');
+  @override
+  Future<String> priceLabelFor(PlanTier tier) async => throw StateError('no store key');
+  @override
+  Future<bool> purchasePlan(PlanTier tier) async => throw StateError('no store key');
 }
 
 void main() {

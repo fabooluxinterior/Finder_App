@@ -1,3 +1,4 @@
+import '../plans/feature_gate.dart';
 import '../backup/chat_backup_screen.dart';
 
 import 'dart:async';
@@ -169,7 +170,9 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       }
     });
 
-    final pending = ref.watch(incomingRequestsProvider).value?.count ?? 0;
+    // The Requests tab counts people waiting plus people who viewed you in the last 24 hours.
+    final pending =
+        (ref.watch(incomingRequestsProvider).value?.count ?? 0) + (ref.watch(featureGateProvider).value?.viewerCount ?? 0);
     // The Chats tab counts conversations with something unread, not the number of messages.
     final vouby = ref.watch(voubyProvider);
     final voubyHidden = ref.watch(chatArchiveProvider).has(voubyId);

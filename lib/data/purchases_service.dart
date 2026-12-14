@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../core/config.dart';
+import '../models/plans.dart';
 import 'backend.dart';
 import 'demo_backend.dart';
 
@@ -16,6 +17,12 @@ abstract class PurchasesService {
   /// Returns false if the user cancelled.
   Future<bool> purchaseFastTrack();
   Future<bool> restore();
+
+  /// Store price for a plan, e.g. "₹149".
+  Future<String> priceLabelFor(PlanTier tier);
+
+  /// Buys Vouby Peek or Vouby Spotlight. Returns true when the plan is active afterwards, false if cancelled.
+  Future<bool> purchasePlan(PlanTier tier);
 }
 
 /// RevenueCat + Google Play Billing. Google Play's sheet offers UPI / Google Pay
@@ -33,19 +40,30 @@ class RevenueCatPurchases implements PurchasesService {
     }
   }
 
-  bool _active(CustomerInfo info) => info.entitlements.active.containsKey(AppConfig.entitlementId);
+  bool _active(CustomerInfo info) {
+    final active = info.entitlements.active;
+    return active.containsKey(AppConfig.entitlementId) ||
+        active.containsKey(peekEntitlement) ||
+        active.containsKey(spotlightEntitlement);
+  }
 
   @override
   Future<bool> isFastTrackActive() async => _active(await Purchases.getCustomerInfo());
 
-  Future<Package?> _package() async {
+  Future<Package?> _package([String? productId]) async {
     final offerings = await Purchases.getOfferings();
     final packages = [...?offerings.current?.availablePackages, for (final o in offerings.all.values) ...o.availablePackages];
     for (final p in packages) {
       // Play subscription ids surface as "<productId>:<basePlanId>".
-      if (p.storeProduct.identifier.split(':').first == AppConfig.productId) return p;
+      if (p.storeProduct.identifier.split(':').first == (productId ?? AppConfig.productId)) return p;
     }
     return null;
+  }
+
+  /// Peek falls back to the original Fast-Track product while the new one isn't set up in the store yet.
+  Future<Package?> _planPackage(PlanTier tier) async {
+    if (tier == PlanTier.spotlight) return _package(spotlightProductId);
+    return await _package(peekProductId) ?? await _package();
   }
 
   @override
@@ -71,6 +89,32 @@ class RevenueCatPurchases implements PurchasesService {
 
   @override
   Future<bool> restore() async => _active(await Purchases.restorePurchases());
+
+  @override
+  Future<String> priceLabelFor(PlanTier tier) async {
+    final fallback = tier == PlanTier.spotlight ? '₹$spotlightMonthlyRupees' : '₹$peekMonthlyRupees';
+    try {
+      return (await _planPackage(tier))?.storeProduct.priceString ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  @override
+  Future<bool> purchasePlan(PlanTier tier) async {
+    final pkg = await _planPackage(tier);
+    if (pkg == null) throw StateError('${tier.label} is not available right now.');
+    final basePlan = pkg.storeProduct.subscriptionOptions?.where((o) => o.isBasePlan).firstOrNull;
+    try {
+      final result = await Purchases.purchase(
+        basePlan != null ? PurchaseParams.subscriptionOption(basePlan) : PurchaseParams.package(pkg),
+      );
+      return _active(result.customerInfo);
+    } on PlatformException catch (e) {
+      if (PurchasesErrorHelper.getErrorCode(e) == PurchasesErrorCode.purchaseCancelledError) return false;
+      rethrow;
+    }
+  }
 }
 
 class DemoPurchases implements PurchasesService {
@@ -95,6 +139,18 @@ class DemoPurchases implements PurchasesService {
 
   @override
   Future<bool> restore() async => _backend.premium;
+
+  @override
+  Future<String> priceLabelFor(PlanTier tier) async =>
+      tier == PlanTier.spotlight ? '₹$spotlightMonthlyRupees' : '₹$peekMonthlyRupees';
+
+  @override
+  Future<bool> purchasePlan(PlanTier tier) async {
+    await Future.delayed(const Duration(milliseconds: 1200));
+    _backend.demoUseSpotlightPlan(tier == PlanTier.spotlight);
+    _backend.setPremium(true);
+    return true;
+  }
 }
 
 /// Used while Google Play billing isn't set up (no RevenueCat key in the build):
@@ -122,4 +178,17 @@ class ServerDemoPurchases implements PurchasesService {
 
   @override
   Future<bool> restore() async => _backend.serverPremium();
+
+  @override
+  Future<String> priceLabelFor(PlanTier tier) async =>
+      tier == PlanTier.spotlight ? '₹$spotlightMonthlyRupees' : '₹$peekMonthlyRupees';
+
+  /// Closed testing only has the Peek-level demo plan; Spotlight needs real Google Play billing.
+  @override
+  Future<bool> purchasePlan(PlanTier tier) async {
+    if (tier == PlanTier.spotlight) {
+      throw StateError('Spotlight needs Google Play billing.');
+    }
+    return purchaseFastTrack();
+  }
 }
