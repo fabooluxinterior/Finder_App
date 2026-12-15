@@ -321,6 +321,32 @@ void main() {
       expect(after.any((c) => c.profile.id == target.profile.id), isTrue, reason: 'the connection itself is untouched');
     });
 
+    testWidgets('the search bar closes when you leave Chats, and when you tap anywhere else', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      await t.binding.setSurfaceSize(const Size(400, 900));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final (b, _) = (await t.runAsync(_world))!;
+      await t.pumpWidget(_app(b, const ChatsScreen()));
+      await _settle(t);
+      bool searchOpen() => t.widget<TextField>(find.byType(TextField)).enabled ?? true;
+
+      await t.tap(find.byTooltip('Search people you follow'));
+      await _go(t, 500);
+      expect(searchOpen(), isTrue);
+      // Leaving the tab (the tab bar calls this) closes it.
+      ChatPulses.closeSearch!();
+      await _go(t, 600);
+      expect(searchOpen(), isFalse);
+
+      // A tap on the empty area behind it closes it too.
+      await t.tap(find.byTooltip('Search people you follow'));
+      await _go(t, 500);
+      expect(searchOpen(), isTrue);
+      await t.tapAt(const Offset(200, 800));
+      await _go(t, 600);
+      expect(searchOpen(), isFalse);
+    });
+
     testWidgets('Vouby shows first, opens read-only, and slides into the archive', (t) async {
       SharedPreferences.setMockInitialValues({});
       await t.binding.setSurfaceSize(const Size(400, 900));

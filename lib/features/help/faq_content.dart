@@ -85,12 +85,19 @@ const faqCategories = <FaqCategory>[
           'No card is needed and nothing is charged when it ends. You get reminders 24 hours before it ends and when it ends.',
     ),
     Faq(
-      'How much is Vouby Peek?',
-      '₹79 a month (about ₹2.63 a day), billed through Google Play. You’re charged only after you confirm in Google Play, '
-          'and you can cancel any time in Google Play → Subscriptions.',
+      'What do Vouby Peek and Vouby Spotlight cost?',
+      'Vouby Peek is ₹79 a month (about ₹2.63 a day) and Vouby Spotlight is ₹149 a month, which includes everything in Peek. '
+          'Both are billed through Google Play. You’re charged only after you confirm in Google Play, and you can cancel any '
+          'time in Google Play → Subscriptions.',
     ),
     Faq(
-      'I paid but Vouby Peek isn’t active.',
+      'What is the difference between the two plans?',
+      'Vouby Peek: unlimited swipes, 15 rewinds a month, your full likes list, who viewed you in the last 24 hours with '
+          'one-tap Send Request, 2 District Spotlights a month and 2 intro notes a week. Vouby Spotlight adds 30 rewinds, '
+          'everyone who ever viewed you and how many times, 4 Spotlights, 10 notes a week and Incognito.',
+    ),
+    Faq(
+      'I paid but my plan isn’t active.',
       'Open the plans sheet and tap Restore purchase while signed in to the same Google account. If it still '
           'isn’t active after a few minutes, contact support with the Google Play order number.',
     ),

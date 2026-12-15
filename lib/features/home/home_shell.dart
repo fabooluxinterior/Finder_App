@@ -187,6 +187,7 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (_tab != 0) {
+          ChatPulses.closeSearch?.call();
           setState(() => _tab = 0);
         } else {
           sendAppToBackground();
@@ -230,7 +231,10 @@ class _HomeShellState extends ConsumerState<HomeShell> with WidgetsBindingObserv
           index: _tab,
           badges: [0, 0, pending, unread, 0],
           // Tab switches happen dozens of times a day: no animation.
-          onTap: (i) => setState(() => _tab = i),
+          onTap: (i) {
+            if (i != 3) ChatPulses.closeSearch?.call();
+            setState(() => _tab = i);
+          },
         ),
       ),
     );

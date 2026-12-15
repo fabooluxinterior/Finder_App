@@ -21,7 +21,7 @@ ProfileViewer _v(String name, {bool preview = false, int count = 1}) => ProfileV
   preview: preview,
 );
 
-Future<void> _open(WidgetTester t, List<ProfileViewer> viewers, {int count = 0}) async {
+Future<void> _open(WidgetTester t, List<ProfileViewer> viewers, {int count = 0, bool fail = false}) async {
   await t.binding.setSurfaceSize(const Size(390, 844));
   addTearDown(() => t.binding.setSurfaceSize(null));
   final onError = FlutterError.onError;
@@ -32,7 +32,7 @@ Future<void> _open(WidgetTester t, List<ProfileViewer> viewers, {int count = 0})
   await t.pumpWidget(
     ProviderScope(
       overrides: [
-        profileViewersProvider.overrideWith((ref) async => viewers),
+        profileViewersProvider.overrideWith((ref) async => fail ? throw StateError('server') : viewers),
         featureGateProvider.overrideWith((ref) async => FeatureGate(viewerCount: count)),
         incomingRequestsProvider.overrideWith((ref) async => const IncomingRequests(count: 0, requests: [])),
       ],
@@ -65,5 +65,11 @@ void main() {
     await _open(t, [_v('Ananya'), _v('Aditya', count: 3)], count: 2);
     expect(find.text('Send request'), findsNWidgets(2));
     expect(find.text('See who viewed you'), findsNothing);
+  });
+
+  testWidgets('nobody viewed you and the list cannot load: still the empty state, never a blank screen', (t) async {
+    await _open(t, const [], fail: true);
+    expect(find.text('No views yet'), findsOneWidget);
+    expect(find.text('No internet connection'), findsNothing);
   });
 }

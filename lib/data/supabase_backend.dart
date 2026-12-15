@@ -2595,7 +2595,10 @@ class SupabaseBackend implements FinderBackend {
     if (e is PostgrestException) {
       final hint = e.hint ?? '';
       return switch (hint) {
-        'SUBSCRIPTION_REQUIRED' => AppException(AppErrorCode.subscriptionRequired, e.message),
+        'SUBSCRIPTION_REQUIRED' => AppException(
+          AppErrorCode.subscriptionRequired,
+          e.message.replaceAll('Fast-Track', 'Vouby Peek'),
+        ),
         'PLAN_REQUIRED' => AppException(AppErrorCode.planRequired, e.message),
         'SWIPE_LIMIT' => const AppException(AppErrorCode.limitReached, 'You’re out of swipes for today. They reset at midnight.'),
         'REWIND_LIMIT' => const AppException(AppErrorCode.limitReached, 'No rewinds left this month.'),

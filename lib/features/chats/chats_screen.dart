@@ -43,6 +43,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     super.initState();
     _sel.addListener(_onSel);
     ChatPulses.autoArchive = _autoArchive;
+    ChatPulses.closeSearch = _closeSearchIfOpen;
   }
 
   void _onSel() {
@@ -52,6 +53,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
   @override
   void dispose() {
     if (ChatPulses.autoArchive == _autoArchive) ChatPulses.autoArchive = null;
+    if (ChatPulses.closeSearch == _closeSearchIfOpen) ChatPulses.closeSearch = null;
     _sel
       ..removeListener(_onSel)
       ..dispose();
@@ -124,6 +126,10 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     Future.delayed(const Duration(milliseconds: 120), () {
       if (mounted) _focus.requestFocus();
     });
+  }
+
+  void _closeSearchIfOpen() {
+    if (_open) _closeSearch();
   }
 
   void _closeSearch() {
@@ -331,91 +337,97 @@ class _Header extends StatelessWidget {
                   ),
                 ),
               ),
-              AnimatedContainer(
-                duration: dur,
-                curve: curve,
-                width: open ? box.maxWidth : 48,
-                height: 48,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: open ? c.ink3 : c.hair),
-                ),
-                child: LayoutBuilder(
-                  builder: (context, inner) {
-                    final fieldWidth = (inner.maxWidth - 92).clamp(0.0, double.infinity);
-                    return Stack(
-                      children: [
-                        Positioned(
-                          left: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: fieldWidth,
-                          child: AnimatedOpacity(
-                            duration: Motion.of(context, const Duration(milliseconds: 220)),
-                            opacity: open ? 1 : 0,
-                            child: Align(
-                              alignment: Alignment.centerLeft,
-                              child: Padding(
-                                padding: const EdgeInsets.only(left: 18),
-                                child: TextField(
-                                  textAlignVertical: TextAlignVertical.center,
-                                  controller: controller,
-                                  focusNode: focus,
-                                  enabled: open,
-                                  textInputAction: TextInputAction.search,
-                                  style: TextStyle(fontSize: 16, color: c.ink),
-                                  cursorColor: c.accent,
-                                  decoration: InputDecoration(
-                                    hintText: 'Search people you follow',
-                                    hintStyle: TextStyle(color: c.muted),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    disabledBorder: InputBorder.none,
-                                    filled: false,
-                                    isDense: true,
-                                    contentPadding: EdgeInsets.zero,
+              TapRegion(
+                // A tap anywhere else closes the bar. Waits a moment so a tap on a result still lands first.
+                onTapOutside: (_) {
+                  if (open) Future<void>.delayed(const Duration(milliseconds: 180), onClose);
+                },
+                child: AnimatedContainer(
+                  duration: dur,
+                  curve: curve,
+                  width: open ? box.maxWidth : 48,
+                  height: 48,
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: open ? c.ink3 : c.hair),
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, inner) {
+                      final fieldWidth = (inner.maxWidth - 92).clamp(0.0, double.infinity);
+                      return Stack(
+                        children: [
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: fieldWidth,
+                            child: AnimatedOpacity(
+                              duration: Motion.of(context, const Duration(milliseconds: 220)),
+                              opacity: open ? 1 : 0,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(left: 18),
+                                  child: TextField(
+                                    textAlignVertical: TextAlignVertical.center,
+                                    controller: controller,
+                                    focusNode: focus,
+                                    enabled: open,
+                                    textInputAction: TextInputAction.search,
+                                    style: TextStyle(fontSize: 16, color: c.ink),
+                                    cursorColor: c.accent,
+                                    decoration: InputDecoration(
+                                      hintText: 'Search people you follow',
+                                      hintStyle: TextStyle(color: c.muted),
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      disabledBorder: InputBorder.none,
+                                      filled: false,
+                                      isDense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                    onChanged: (_) => onChanged(),
                                   ),
-                                  onChanged: (_) => onChanged(),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          right: 46,
-                          top: 0,
-                          bottom: 0,
-                          width: 44,
-                          child: AnimatedOpacity(
-                            duration: Motion.of(context, const Duration(milliseconds: 220)),
-                            opacity: open ? 1 : 0,
-                            child: IgnorePointer(
-                              ignoring: !open,
-                              child: IconButton(
-                                onPressed: onClose,
-                                tooltip: 'Close search',
-                                icon: Icon(PhosphorIconsRegular.x, size: 18, color: c.muted),
+                          Positioned(
+                            right: 46,
+                            top: 0,
+                            bottom: 0,
+                            width: 44,
+                            child: AnimatedOpacity(
+                              duration: Motion.of(context, const Duration(milliseconds: 220)),
+                              opacity: open ? 1 : 0,
+                              child: IgnorePointer(
+                                ignoring: !open,
+                                child: IconButton(
+                                  onPressed: onClose,
+                                  tooltip: 'Close search',
+                                  icon: Icon(PhosphorIconsRegular.x, size: 18, color: c.muted),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          width: 46,
-                          child: IconButton(
-                            onPressed: open ? () => focus.requestFocus() : onOpen,
-                            tooltip: 'Search people you follow',
-                            icon: Icon(Icons.search_rounded, size: 22, color: c.ink),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: 46,
+                            child: IconButton(
+                              onPressed: open ? () => focus.requestFocus() : onOpen,
+                              tooltip: 'Search people you follow',
+                              icon: Icon(Icons.search_rounded, size: 22, color: c.ink),
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
+                        ],
+                      );
+                    },
+                  ),
                 ),
               ),
             ],

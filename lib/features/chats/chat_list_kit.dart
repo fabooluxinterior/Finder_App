@@ -128,6 +128,10 @@ abstract final class ChatPulses {
 
   /// Registered by the visible Chats screen so the Vouby auto-archive can play its slide. Returns true when it did.
   static Future<bool> Function()? autoArchive;
+
+  /// Registered by the Chats screen: closes the search bar (with its usual animation). The tab bar calls it when you
+  /// leave Chats, so the bar is closed when you come back.
+  static VoidCallback? closeSearch;
 }
 
 class Pulse extends StatefulWidget {

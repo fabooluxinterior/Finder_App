@@ -127,27 +127,37 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
 
   List<Widget> _viewedSlivers(FeatureGate gate, double bottomBar) {
     final viewers = ref.watch(profileViewersProvider);
-    if (viewers.isLoading && !viewers.hasValue) return const [SliverToBoxAdapter(child: SizedBox(height: 200))];
+    SliverFillRemaining emptyState() => SliverFillRemaining(
+      hasScrollBody: false,
+      child: _EmptyState(
+        bottom: bottomBar,
+        icon: PhosphorIconsFill.eye,
+        title: 'No views yet',
+        body: 'When someone opens your profile, they’ll appear here.',
+      ),
+    );
+    // Nobody viewed you (the count is 0): show the quiet empty state straight away, never a blank screen while the list
+    // loads or if it cannot be loaded.
+    final none = gate.viewerCount == 0;
+    if (viewers.isLoading && !viewers.hasValue) {
+      return [
+        if (none)
+          emptyState()
+        else
+          const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator(strokeWidth: 2))),
+      ];
+    }
     if (viewers.hasError && !viewers.hasValue) {
       return [
-        SliverFillRemaining(hasScrollBody: false, child: NoInternetView(onRetry: () => ref.invalidate(profileViewersProvider))),
+        if (none)
+          emptyState()
+        else
+          SliverFillRemaining(hasScrollBody: false, child: NoInternetView(onRetry: () => ref.invalidate(profileViewersProvider))),
       ];
     }
     final list = viewers.value ?? const <ProfileViewer>[];
     // Nobody viewed you: the same quiet empty state on every plan, with no buttons.
-    if (list.isEmpty) {
-      return [
-        SliverFillRemaining(
-          hasScrollBody: false,
-          child: _EmptyState(
-            bottom: bottomBar,
-            icon: PhosphorIconsFill.eye,
-            title: 'No views yet',
-            body: 'When someone opens your profile, they’ll appear here.',
-          ),
-        ),
-      ];
-    }
+    if (list.isEmpty) return [emptyState()];
     final preview = list.every((v) => v.preview);
     return [
       SliverPadding(
