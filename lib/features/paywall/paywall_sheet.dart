@@ -149,7 +149,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
             _PlanCard(
               tier: PlanTier.spotlight,
               price: spotlightPrice,
-              summary: 'Stand out or go unseen',
+              summary: 'Stand out, go unseen',
               owned: owned == PlanTier.spotlight,
               selected: _selected == PlanTier.spotlight,
               expanded: _open == PlanTier.spotlight,
@@ -250,6 +250,7 @@ class _PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fc;
     final t = Theme.of(context).textTheme;
+    final tint = tier == PlanTier.spotlight ? c.gold : c.accent;
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Semantics(
       button: true,
@@ -265,37 +266,32 @@ class _PlanCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: c.surface,
             borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: selected ? c.accent : c.hair, width: selected ? 1.5 : 1),
+            // Peek is orange, Spotlight is gold; the picked plan's border is solid and glows softly.
+            border: Border.all(color: tint.withValues(alpha: selected ? 1 : 0.45), width: 1.5),
+            boxShadow: selected
+                ? [BoxShadow(color: tint.withValues(alpha: 0.22), blurRadius: 14, offset: const Offset(0, 3))]
+                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
+                  _PlanTile(tier: tier),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(tier.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
-                            ),
-                            if (owned) ...[
-                              const SizedBox(width: 8),
-                              Text(
-                                'Your plan',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.accent),
-                              ),
-                            ],
-                          ],
-                        ),
+                        Text(tier.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
                         const SizedBox(height: 2),
                         Text(
-                          summary,
+                          owned ? 'Your plan' : summary,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.bodySmall?.copyWith(color: c.muted),
+                          style: owned
+                              ? t.bodySmall?.copyWith(color: tint, fontWeight: FontWeight.w700)
+                              : t.bodySmall?.copyWith(color: c.muted),
                         ),
                       ],
                     ),
@@ -338,6 +334,35 @@ class _PlanCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Leading bolt tile: solid orange for Peek, gold gradient for Spotlight.
+class _PlanTile extends StatelessWidget {
+  const _PlanTile({required this.tier});
+  final PlanTier tier;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final gold = tier == PlanTier.spotlight;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: gold ? null : c.accent,
+        gradient: gold
+            ? const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFEBCB85), Color(0xFFC09A52)],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: Icon(PhosphorIconsFill.lightning, size: 22, color: gold ? const Color(0xFF2B1F08) : Colors.white),
     );
   }
 }
