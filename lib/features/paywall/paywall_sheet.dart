@@ -49,6 +49,9 @@ class _PaywallSheet extends ConsumerStatefulWidget {
 
 class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   bool _busy = false;
+
+  /// Which plan's perk list is open. Both start closed; a tap opens one, a second tap closes it.
+  PlanTier? _open;
   late PlanTier _selected =
       widget.reason == PaywallReason.incognito ||
           widget.reason == PaywallReason.viewers && ref.read(featureGateProvider).value?.tier == PlanTier.peek
@@ -145,7 +148,11 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
               summary: 'Unlimited swipes · 24h views',
               owned: owned == PlanTier.peek,
               selected: _selected == PlanTier.peek,
-              onTap: () => setState(() => _selected = PlanTier.peek),
+              expanded: _open == PlanTier.peek,
+              onTap: () => setState(() {
+                _selected = PlanTier.peek;
+                _open = _open == PlanTier.peek ? null : PlanTier.peek;
+              }),
               perks: [
                 const _PerkLine(PhosphorIconsBold.infinity, 'Unlimited swipes (Free: 25 a day)'),
                 const _PerkLine(PhosphorIconsBold.heart, 'Full likes list with accept and decline'),
@@ -162,7 +169,11 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
               summary: 'All-time viewers · Incognito',
               owned: owned == PlanTier.spotlight,
               selected: _selected == PlanTier.spotlight,
-              onTap: () => setState(() => _selected = PlanTier.spotlight),
+              expanded: _open == PlanTier.spotlight,
+              onTap: () => setState(() {
+                _selected = PlanTier.spotlight;
+                _open = _open == PlanTier.spotlight ? null : PlanTier.spotlight;
+              }),
               perks: [
                 const _PerkLine(PhosphorIconsBold.lightning, 'Everything in Peek, plus:', gold: true),
                 const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count (“Viewed 3×”)', gold: true),
@@ -240,6 +251,7 @@ class _PlanCard extends StatelessWidget {
     required this.selected,
     required this.owned,
     required this.onTap,
+    required this.expanded,
     required this.perks,
   });
   final PlanTier tier;
@@ -248,6 +260,7 @@ class _PlanCard extends StatelessWidget {
   final bool selected;
   final bool owned;
   final VoidCallback onTap;
+  final bool expanded;
   final List<Widget> perks;
 
   @override
@@ -258,7 +271,7 @@ class _PlanCard extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: '${tier.label}, $price a month. ${selected ? 'Details open.' : 'Tap for details.'}',
+      label: '${tier.label}, $price a month. ${expanded ? 'Details open.' : 'Tap for details.'}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -317,7 +330,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                   AnimatedRotation(
-                    turns: selected ? 0.5 : 0,
+                    turns: expanded ? 0.5 : 0,
                     duration: reduce ? Duration.zero : Motion.medium,
                     curve: Motion.easeOut,
                     child: Padding(
@@ -331,7 +344,7 @@ class _PlanCard extends StatelessWidget {
                 duration: reduce ? Duration.zero : Motion.medium,
                 curve: Motion.easeOut,
                 alignment: Alignment.topCenter,
-                child: selected
+                child: expanded
                     ? Padding(
                         padding: const EdgeInsets.only(top: 6, right: 4),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: perks),
