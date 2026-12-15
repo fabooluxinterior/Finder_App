@@ -147,11 +147,12 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
               selected: _selected == PlanTier.peek,
               onTap: () => setState(() => _selected = PlanTier.peek),
               perks: [
-                const _PerkLine(PhosphorIconsFill.eye, 'Unlimited swipes (Free: 25 a day)'),
-                const _PerkLine(PhosphorIconsFill.heart, 'Full likes list with accept and decline · 15 rewinds a month'),
-                const _PerkLine(PhosphorIconsFill.eye, 'Who viewed you, last 24 hours, with one-tap Send Request'),
-                if (district) const _PerkLine(PhosphorIconsFill.mapPin, '2 District Spotlights a month (30 minutes each)'),
-                const _PerkLine(PhosphorIconsFill.paperPlaneTilt, '2 intro notes a week'),
+                const _PerkLine(PhosphorIconsBold.infinity, 'Unlimited swipes (Free: 25 a day)'),
+                const _PerkLine(PhosphorIconsBold.heart, 'Full likes list with accept and decline'),
+                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '15 rewinds a month'),
+                const _PerkLine(PhosphorIconsBold.eye, 'Who viewed you, last 24 hours, with one-tap Send Request'),
+                if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '2 District Spotlights a month (30 minutes each)'),
+                const _PerkLine(PhosphorIconsBold.notePencil, '2 intro notes a week'),
               ],
             ),
             const SizedBox(height: 10),
@@ -163,12 +164,12 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
               selected: _selected == PlanTier.spotlight,
               onTap: () => setState(() => _selected = PlanTier.spotlight),
               perks: [
-                const _PerkLine(PhosphorIconsFill.lightning, 'Everything in Peek, plus:'),
-                const _PerkLine(PhosphorIconsFill.eye, 'All-time viewers with a repeat count (“Viewed 3×”)'),
-                const _PerkLine(PhosphorIconsFill.heart, '30 rewinds a month'),
-                if (district) const _PerkLine(PhosphorIconsFill.mapPin, '4 District Spotlights a month'),
-                const _PerkLine(PhosphorIconsFill.paperPlaneTilt, '10 intro notes a week'),
-                const _PerkLine(PhosphorIconsRegular.eyeSlash, 'Incognito browsing: your views aren’t recorded'),
+                const _PerkLine(PhosphorIconsBold.lightning, 'Everything in Peek, plus:', gold: true),
+                const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count (“Viewed 3×”)', gold: true),
+                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '30 rewinds a month', gold: true),
+                if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '4 District Spotlights a month', gold: true),
+                const _PerkLine(PhosphorIconsBold.notePencil, '10 intro notes a week', gold: true),
+                const _PerkLine(PhosphorIconsBold.ghost, 'Incognito browsing: your views aren’t recorded', gold: true),
               ],
             ),
             const SizedBox(height: 16),
@@ -346,9 +347,12 @@ class _PlanCard extends StatelessWidget {
 }
 
 class _PerkLine extends StatelessWidget {
-  const _PerkLine(this.icon, this.text);
+  const _PerkLine(this.icon, this.text, {this.gold = false});
   final IconData icon;
   final String text;
+
+  /// Spotlight perks use gold tiles; Peek perks use the accent.
+  final bool gold;
 
   @override
   Widget build(BuildContext context) {
@@ -362,8 +366,8 @@ class _PerkLine extends StatelessWidget {
           Container(
             width: 28,
             height: 28,
-            decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(9)),
-            child: Icon(icon, color: c.gold, size: 15),
+            decoration: BoxDecoration(color: gold ? c.goldSoft : c.accentSoft, borderRadius: BorderRadius.circular(9)),
+            child: Icon(icon, color: gold ? c.gold : c.accent, size: 15),
           ),
           const SizedBox(width: 12),
           Expanded(

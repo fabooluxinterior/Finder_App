@@ -54,11 +54,19 @@ abstract final class PhosphorIconsRegular {
 }
 
 abstract final class PhosphorIconsBold {
+  static const IconData arrowCounterClockwise = IconData(0xe038, fontFamily: 'PhosphorBold');
   static const IconData caretLeft = IconData(0xe138, fontFamily: 'PhosphorBold');
   static const IconData caretRight = IconData(0xe13a, fontFamily: 'PhosphorBold');
   static const IconData check = IconData(0xe182, fontFamily: 'PhosphorBold');
   static const IconData checks = IconData(0xe53a, fontFamily: 'PhosphorBold');
+  static const IconData eye = IconData(0xe220, fontFamily: 'PhosphorBold');
+  static const IconData ghost = IconData(0xe62a, fontFamily: 'PhosphorBold');
+  static const IconData heart = IconData(0xe2a8, fontFamily: 'PhosphorBold');
+  static const IconData infinity = IconData(0xe634, fontFamily: 'PhosphorBold');
+  static const IconData lightning = IconData(0xe2de, fontFamily: 'PhosphorBold');
+  static const IconData mapPinArea = IconData(0xee3a, fontFamily: 'PhosphorBold');
   static const IconData minus = IconData(0xe32a, fontFamily: 'PhosphorBold');
+  static const IconData notePencil = IconData(0xe34c, fontFamily: 'PhosphorBold');
   static const IconData plus = IconData(0xe3d4, fontFamily: 'PhosphorBold');
 }
 
