@@ -352,6 +352,8 @@ void main() {
       expect(await fut, isTrue);
       expect(container.read(chatArchiveProvider).has(voubyId), isTrue);
       expect(find.text('Vouby archived after 3 minutes'), findsOneWidget);
+      // Nothing unread inside, so the archive button shows no number.
+      expect(t.widget<ArchiveButton>(find.byType(ArchiveButton)).count, 0);
     });
   });
 }

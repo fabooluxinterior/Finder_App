@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/phosphor.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
-import '../../models/access.dart';
+import '../../models/plans.dart';
 import '../../providers.dart';
 import '../paywall/paywall_sheet.dart';
 
@@ -40,9 +40,9 @@ class _TrialNoticeBannerState extends ConsumerState<TrialNoticeBanner> {
               icon: notice == 'trial_24h' ? PhosphorIconsFill.hourglass : PhosphorIconsFill.lightning,
               title: notice == 'trial_24h' ? 'Your free trial ends in 24 hours' : 'Your free trial has ended',
               body: notice == 'trial_24h'
-                  ? 'Keep chatting with Fast-Track for ₹$fastTrackMonthlyRupees/month. Nothing is charged automatically.'
-                  : 'Your matches and messages are saved. Get Fast-Track to see requests and chat again.',
-              action: 'See Fast-Track',
+                  ? 'Keep chatting with Vouby Peek for ₹$peekMonthlyRupees/month. Nothing is charged automatically.'
+                  : 'Your matches and messages are saved. Get Vouby Peek to see requests and chat again.',
+              action: 'See plans',
               onAction: () async {
                 await _close(notice);
                 if (context.mounted) await showPaywall(context);

@@ -224,7 +224,7 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
   }
 }
 
-/// The round archive button at the top right of Chats: hairline circle, with the number of archived chats.
+/// The round archive button at the top right of Chats: hairline circle, with the number of archived chats that have something unread.
 class ArchiveButton extends StatelessWidget {
   const ArchiveButton({super.key, required this.count, required this.onTap});
   final int count;
@@ -235,7 +235,7 @@ class ArchiveButton extends StatelessWidget {
     final c = context.fc;
     return Semantics(
       button: true,
-      label: count > 0 ? 'Archived chats, $count' : 'Archived chats',
+      label: count > 0 ? 'Archived chats, $count unread' : 'Archived chats',
       excludeSemantics: true,
       child: Pulse(
         controller: ChatPulses.archive,
@@ -715,7 +715,7 @@ class ChatRowContent extends StatelessWidget {
                       key: ValueKey(locked ? 'locked' : preview),
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        locked ? 'Unlock with Fast-Track to read and reply' : preview,
+                        locked ? 'Unlock with Vouby Peek to read and reply' : preview,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

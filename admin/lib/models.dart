@@ -267,7 +267,7 @@ class PushSendResult {
 
 const pushAudiences = <String, String>{
   'all': 'Everyone',
-  'free': 'Free plan users (no trial or Fast-Track)',
-  'plan': 'Trial and Fast-Track users',
+  'free': 'Free plan users (no trial or Vouby Peek)',
+  'plan': 'Trial and Vouby Peek users',
   'user': 'One user (by mobile number)',
 };

@@ -1270,7 +1270,7 @@ class DemoBackend implements FinderBackend {
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return IncomingRequests(
       count: pending.length,
-      // Same rule as the RLS policy: identities only for Fast-Track members.
+      // Same rule as the RLS policy: identities only for Vouby Peek members.
       requests: _hasAccess
           ? [
               for (final s in pending)
@@ -1288,7 +1288,7 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> respondToRequest(String requestId, {required bool accept}) async {
-    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Seeing requests is part of Fast-Track');
+    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Seeing requests is part of Vouby Peek');
     final row = _swipes.values.firstWhere(
       (s) => s.id == requestId && s.receiver == meId && s.action == 'follow_requested',
       orElse: () => throw const AppException(AppErrorCode.unknown, 'Request not found'),
@@ -1377,7 +1377,7 @@ class DemoBackend implements FinderBackend {
   Future<String> paymentsMode() async => 'demo';
 
   @override
-  Future<void> demoActivateFastTrack() async {
+  Future<void> demoActivatePlan() async {
     await _latency();
     setPremium(true);
   }
@@ -1432,7 +1432,7 @@ class DemoBackend implements FinderBackend {
       }
     }
     return AccessStatus(
-      plan: premium ? AccessPlan.fastTrack : (_trialActive ? AccessPlan.trial : AccessPlan.free),
+      plan: premium ? AccessPlan.peek : (_trialActive ? AccessPlan.trial : AccessPlan.free),
       trialStartedAt: _trialStart,
       trialEndsAt: end,
       trialUsed: _trialStart != null,
@@ -1684,7 +1684,7 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> scheduleMessage(String peerId, String text, DateTime at) async {
-    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Fast-Track');
+    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Vouby Peek');
     if (!_connected(meId, peerId)) {
       throw const AppException(AppErrorCode.notConnected, 'Chat unlocks once the follow request is accepted.');
     }
@@ -1943,7 +1943,7 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> sendText(String peerId, String text, {ReplyRef? replyTo}) async {
-    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Fast-Track');
+    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Vouby Peek');
     if (!_connected(meId, peerId)) {
       throw const AppException(AppErrorCode.notConnected, 'Chat unlocks once the follow request is accepted.');
     }
@@ -1968,7 +1968,7 @@ class DemoBackend implements FinderBackend {
 
   @override
   Future<void> sendVoice(String peerId, Uint8List aacBytes, {String? localPath, Duration duration = Duration.zero}) async {
-    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Fast-Track');
+    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Vouby Peek');
     if (!_connected(meId, peerId)) {
       throw const AppException(AppErrorCode.notConnected, 'Chat unlocks once the follow request is accepted.');
     }
@@ -1985,7 +1985,7 @@ class DemoBackend implements FinderBackend {
     bool once = false,
     String? caption,
   }) async {
-    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Fast-Track');
+    if (!_hasAccess) throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Vouby Peek');
     if (!_connected(meId, peerId)) {
       throw const AppException(AppErrorCode.notConnected, 'Chat unlocks once the follow request is accepted.');
     }

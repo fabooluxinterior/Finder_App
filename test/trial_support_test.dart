@@ -82,7 +82,7 @@ void main() {
       expect(kept.any((m) => m.content == 'Hi there!'), isTrue, reason: 'chat history is never deleted');
 
       b.setPremium(true);
-      expect((await b.accessStatus()).plan, AccessPlan.fastTrack);
+      expect((await b.accessStatus()).plan, AccessPlan.peek);
       await b.sendText(peer, 'Back!');
     });
 

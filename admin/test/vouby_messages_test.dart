@@ -102,11 +102,11 @@ void main() {
 
     expect(t.widget<FilledButton>(find.byKey(const ValueKey('vm-send'))).onPressed, isNull);
     await t.tap(find.byKey(const ValueKey('cat-offer')));
-    await t.enterText(find.byKey(const ValueKey('vm-title')), 'Fast-Track week');
+    await t.enterText(find.byKey(const ValueKey('vm-title')), 'Vouby Peek week');
     await t.enterText(find.byKey(const ValueKey('vm-body')), 'Half price until Sunday.');
     await t.pump();
     expect(
-      find.descendant(of: find.byKey(const ValueKey('vm-preview-card')), matching: find.text('Fast-Track week')),
+      find.descendant(of: find.byKey(const ValueKey('vm-preview-card')), matching: find.text('Vouby Peek week')),
       findsOneWidget,
     );
     expect(find.descendant(of: find.byKey(const ValueKey('vm-preview-card')), matching: find.text('Offer')), findsOneWidget);
@@ -130,7 +130,7 @@ void main() {
     await t.tap(find.text('Send').last);
     await t.pumpAndSettle();
     expect(find.textContaining('Sent to 120 people'), findsOneWidget);
-    expect((await api.voubyBroadcasts()).single.title, 'Fast-Track week');
-    expect(find.text('Fast-Track week'), findsOneWidget); // in Recent sends; the form was cleared
+    expect((await api.voubyBroadcasts()).single.title, 'Vouby Peek week');
+    expect(find.text('Vouby Peek week'), findsOneWidget); // in Recent sends; the form was cleared
   });
 }

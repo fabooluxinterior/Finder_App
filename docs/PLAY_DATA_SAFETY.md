@@ -4,7 +4,7 @@ Prepared from the app code (`AndroidManifest.xml`, `pubspec.yaml`) and `PRIVACY_
 before submitting: the Play form is a legal declaration. Re-check this sheet whenever a feature, SDK or provider changes.
 
 ## Basics
-- App name: Vouby. Package: `com.finderapp.finder`. Category: Dating. Free, with an in-app subscription (Fast-Track, Rs 79 a month).
+- App name: Vouby. Package: `com.finderapp.finder`. Category: Dating. Free, with an in-app subscription (Vouby Peek, Rs 79 a month, and Vouby Spotlight, Rs 149 a month).
 - Target audience: **18 and over only** (never "families" or "children"). The app checks the date of birth at sign-up.
 - Sign-in: mobile number with a one-time code (no passwords, no email sign-in, no third-party sign-in).
 - Account deletion URL (Play requires one): `https://fabooluxinterior.github.io/Finder_App/delete-account.html`
@@ -57,7 +57,7 @@ Notes for the answers:
 | `WAKE_LOCK` | Keeping a call or voice note running; screen off at the ear |
 | `CAMERA` | Verification selfie, photo capture in chat |
 | `POST_NOTIFICATIONS` | Popups (optional) |
-| `com.android.vending.BILLING` | The Fast-Track subscription |
+| `com.android.vending.BILLING` | The Vouby Peek subscription |
 | `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` (up to Android 12) | The recent-photos strip in the chat attach screen |
 
 **Risk to decide before review:** Google restricts `READ_MEDIA_IMAGES` to apps whose core purpose needs broad photo access,

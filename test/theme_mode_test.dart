@@ -231,8 +231,8 @@ void main() {
         atLeast('secondary text on cards', c.ink3, c.surface, 4.5);
         atLeast('captions and placeholders on the page', c.muted, c.paper, 4.5);
         atLeast('captions and placeholders on cards', c.muted, c.surface, 4.5);
-        atLeast('Fast-Track title on its card', c.goldTitle, c.goldSoft, 4.5);
-        atLeast('Fast-Track body on its card', c.goldBody, c.goldSoft, 4.5);
+        atLeast('Vouby Peek title on its card', c.goldTitle, c.goldSoft, 4.5);
+        atLeast('Vouby Peek body on its card', c.goldBody, c.goldSoft, 4.5);
         atLeast('my chat bubble text', c.onSent, c.sentBubble, 7);
         atLeast('read ticks on my bubble', readTick(c), c.sentBubble, 3);
         atLeast('orange accent used as bold text or icons', c.accent, c.surface, 3);

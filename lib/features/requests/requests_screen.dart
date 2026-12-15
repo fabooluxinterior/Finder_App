@@ -615,7 +615,7 @@ class _LockedTeaser extends StatelessWidget {
                         children: [
                           Text('See who requested you', style: t.titleMedium),
                           const SizedBox(height: 2),
-                          Text('Accept them and start chatting with Fast-Track.', style: t.bodySmall?.copyWith(color: c.muted)),
+                          Text('Accept them and start chatting with Vouby Peek.', style: t.bodySmall?.copyWith(color: c.muted)),
                         ],
                       ),
                     ),
@@ -623,7 +623,7 @@ class _LockedTeaser extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 PillButton(
-                  label: 'Unlock with Fast-Track',
+                  label: 'Unlock with Vouby Peek',
                   height: 50,
                   onTap: () => showPaywall(context, reason: PaywallReason.requests),
                 ),

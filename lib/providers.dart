@@ -65,7 +65,7 @@ final socialTickProvider = StreamProvider<int>((ref) async* {
   }
 });
 
-/// Fast-Track / trial access: the server decides (paid plan or free trial); a
+/// Vouby Peek / trial access: the server decides (paid plan or free trial); a
 /// RevenueCat entitlement only adds to it, and its failures are ignored.
 class PremiumNotifier extends AsyncNotifier<bool> {
   @override
@@ -80,7 +80,7 @@ class PremiumNotifier extends AsyncNotifier<bool> {
     } catch (_) {}
     // null = could not ask (no internet). Then the last answer is used, so Chats and messages still open offline.
     Future<bool?> ask(Future<bool> f) => f.timeout(const Duration(seconds: 6)).then<bool?>((v) => v).catchError((_) => null);
-    final results = await Future.wait([ask(purchases.isFastTrackActive()), ask(ref.watch(backendProvider).serverPremium())]);
+    final results = await Future.wait([ask(purchases.isPlanActive()), ask(ref.watch(backendProvider).serverPremium())]);
     final kv = ref.read(secureKvProvider);
     final key = 'premium_last_$uid';
     if (results.any((v) => v == true)) {
@@ -106,7 +106,7 @@ class PremiumNotifier extends AsyncNotifier<bool> {
   }
 
   Future<bool> purchase() async {
-    final ok = await ref.read(purchasesProvider).purchaseFastTrack();
+    final ok = await ref.read(purchasesProvider).purchasePeek();
     if (ok) _unlock();
     return ok;
   }

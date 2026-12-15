@@ -534,7 +534,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
     _scroll.animateTo(0, duration: Motion.of(context, Motion.medium), curve: Motion.easeOut);
   }
 
-  /// Sending needs Fast-Track; the server enforces it, the app explains it.
+  /// Sending needs Vouby Peek; the server enforces it, the app explains it.
   Future<bool> _handleError(Object e) async {
     if (!mounted) return false;
     if (e is AppException && e.code == AppErrorCode.subscriptionRequired) {

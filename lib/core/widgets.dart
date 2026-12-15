@@ -406,9 +406,9 @@ class PillButton extends StatelessWidget {
   }
 }
 
-/// Gold "FAST-TRACK" tag.
-class FastTrackBadge extends StatelessWidget {
-  const FastTrackBadge({super.key, this.compact = false, this.large = false});
+/// Gold "PEEK" tag.
+class PlanBadge extends StatelessWidget {
+  const PlanBadge({super.key, this.compact = false, this.large = false});
   final bool compact;
   final bool large;
 
@@ -426,7 +426,7 @@ class FastTrackBadge extends StatelessWidget {
           if (!compact) ...[
             SizedBox(width: large ? 6 : 3),
             Text(
-              'FAST-TRACK',
+              'PEEK',
               style: TextStyle(
                 fontSize: large ? 13 : 10.5,
                 fontWeight: FontWeight.w600,

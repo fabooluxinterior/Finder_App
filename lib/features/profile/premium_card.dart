@@ -94,7 +94,7 @@ class _PremiumSheet extends StatelessWidget {
                       Text('Premium member', style: t.titleLarge),
                       const SizedBox(height: 2),
                       Text(
-                        'FastTrack access included',
+                        'Chat and requests included',
                         style: TextStyle(color: c.muted, fontSize: 14, height: 20 / 14),
                       ),
                     ],

@@ -11,11 +11,11 @@ class _BrokenBilling implements PurchasesService {
   @override
   Future<void> identify(String userId) async => throw StateError('no store key');
   @override
-  Future<bool> isFastTrackActive() async => throw StateError('no store key');
+  Future<bool> isPlanActive() async => throw StateError('no store key');
   @override
   Future<String> priceLabel() async => throw StateError('no store key');
   @override
-  Future<bool> purchaseFastTrack() async => throw StateError('no store key');
+  Future<bool> purchasePeek() async => throw StateError('no store key');
   @override
   Future<bool> restore() async => throw StateError('no store key');
   @override
@@ -39,13 +39,13 @@ void main() {
     expect(await c.read(premiumProvider.future), isTrue);
   });
 
-  test('server demo payment unlocks Fast-Track through the backend, not the app', () async {
+  test('server demo payment unlocks Vouby Peek through the backend, not the app', () async {
     final backend = DemoBackend();
     await backend.verifyOtp(OtpChannel.email, 'asha@example.com', '123456');
     expect(await backend.paymentsMode(), 'demo');
     final purchases = ServerDemoPurchases(backend);
-    expect(await purchases.isFastTrackActive(), isFalse);
-    expect(await purchases.purchaseFastTrack(), isTrue);
+    expect(await purchases.isPlanActive(), isFalse);
+    expect(await purchases.purchasePeek(), isTrue);
     expect(await backend.serverPremium(), isTrue);
   });
 }

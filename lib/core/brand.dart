@@ -449,7 +449,7 @@ class _TickPainter extends CustomPainter {
   bool shouldRepaint(_TickPainter old) => old.ms != ms || old.intro != intro;
 }
 
-/// Lightning bolt for Fast-Track.
+/// Lightning bolt for Vouby Peek.
 class BoltIcon extends StatelessWidget {
   const BoltIcon({super.key, this.size = 16, this.color});
   final double size;

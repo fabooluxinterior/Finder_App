@@ -8,14 +8,14 @@ import 'demo_backend.dart';
 
 abstract class PurchasesService {
   Future<void> identify(String userId);
-  Future<bool> isFastTrackActive();
+  Future<bool> isPlanActive();
 
   /// Localised store price, e.g. "₹79.00".
   Future<String> priceLabel();
 
-  /// Returns true when the Fast-Track entitlement is active afterwards.
+  /// Returns true when the Vouby Peek entitlement is active afterwards.
   /// Returns false if the user cancelled.
-  Future<bool> purchaseFastTrack();
+  Future<bool> purchasePeek();
   Future<bool> restore();
 
   /// Store price for a plan, e.g. "₹149".
@@ -48,7 +48,7 @@ class RevenueCatPurchases implements PurchasesService {
   }
 
   @override
-  Future<bool> isFastTrackActive() async => _active(await Purchases.getCustomerInfo());
+  Future<bool> isPlanActive() async => _active(await Purchases.getCustomerInfo());
 
   Future<Package?> _package([String? productId]) async {
     final offerings = await Purchases.getOfferings();
@@ -60,7 +60,7 @@ class RevenueCatPurchases implements PurchasesService {
     return null;
   }
 
-  /// Peek falls back to the original Fast-Track product while the new one isn't set up in the store yet.
+  /// Peek falls back to the original ₹79 product (entitlement `fast_track`, kept so existing subscribers stay active) while the new one isn't set up in the store yet.
   Future<Package?> _planPackage(PlanTier tier) async {
     if (tier == PlanTier.spotlight) return _package(spotlightProductId);
     return await _package(peekProductId) ?? await _package();
@@ -70,9 +70,9 @@ class RevenueCatPurchases implements PurchasesService {
   Future<String> priceLabel() async => (await _package())?.storeProduct.priceString ?? '₹79';
 
   @override
-  Future<bool> purchaseFastTrack() async {
+  Future<bool> purchasePeek() async {
     final pkg = await _package();
-    if (pkg == null) throw StateError('Fast-Track pass is not available right now.');
+    if (pkg == null) throw StateError('Vouby Peek pass is not available right now.');
     // No free trial: always buy the plain base plan, never an offer phase
     // (RevenueCat's default option would pick the longest free trial).
     final basePlan = pkg.storeProduct.subscriptionOptions?.where((o) => o.isBasePlan).firstOrNull;
@@ -125,13 +125,13 @@ class DemoPurchases implements PurchasesService {
   Future<void> identify(String userId) async {}
 
   @override
-  Future<bool> isFastTrackActive() async => _backend.premium;
+  Future<bool> isPlanActive() async => _backend.premium;
 
   @override
   Future<String> priceLabel() async => '₹79';
 
   @override
-  Future<bool> purchaseFastTrack() async {
+  Future<bool> purchasePeek() async {
     await Future.delayed(const Duration(milliseconds: 1200));
     _backend.setPremium(true);
     return true;
@@ -165,14 +165,14 @@ class ServerDemoPurchases implements PurchasesService {
   Future<void> identify(String userId) async {}
 
   @override
-  Future<bool> isFastTrackActive() async => false; // the server's access status is the source of truth
+  Future<bool> isPlanActive() async => false; // the server's access status is the source of truth
 
   @override
   Future<String> priceLabel() async => '₹79';
 
   @override
-  Future<bool> purchaseFastTrack() async {
-    await _backend.demoActivateFastTrack();
+  Future<bool> purchasePeek() async {
+    await _backend.demoActivatePlan();
     return _backend.serverPremium();
   }
 
@@ -189,6 +189,6 @@ class ServerDemoPurchases implements PurchasesService {
     if (tier == PlanTier.spotlight) {
       throw StateError('Spotlight needs Google Play billing.');
     }
-    return purchaseFastTrack();
+    return purchasePeek();
   }
 }

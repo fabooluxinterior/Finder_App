@@ -295,7 +295,7 @@ abstract class FinderBackend {
   Future<void> presenceOffline();
 
   /// Sends a photo, end-to-end encrypted on this device (already compressed
-  /// to WebP by the image optimizer). Needs chat access (Fast-Track or trial).
+  /// to WebP by the image optimizer). Needs chat access (Vouby Peek or trial).
   Future<void> sendImage(
     String peerId,
     Uint8List webp, {
@@ -444,14 +444,14 @@ abstract class FinderBackend {
   /// comes back to the foreground, as a safety net next to realtime).
   Future<void> syncInbox();
 
-  /// Chat access from the server: paid Fast-Track (RevenueCat webhook) or
+  /// Chat access from the server: paid Vouby Peek (RevenueCat webhook) or
   /// an active trial.
   Future<bool> serverPremium();
 
   /// 'demo' while the server's closed-testing demo-payment window is open, else 'live'.
   Future<String> paymentsMode();
 
-  /// Demo payment: the server activates Fast-Track for 30 days (only in demo
+  /// Demo payment: the server activates Vouby Peek for 30 days (only in demo
   /// mode; nothing is charged). Throws when demo payments are off.
-  Future<void> demoActivateFastTrack();
+  Future<void> demoActivatePlan();
 }

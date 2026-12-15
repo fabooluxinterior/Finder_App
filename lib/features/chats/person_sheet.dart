@@ -10,7 +10,7 @@ import '../chat/chat_screen.dart';
 import '../paywall/paywall_sheet.dart';
 import '../profile/profile_detail_screen.dart';
 
-/// Opens the chat with [c]; chatting needs Fast-Track (or the free trial), so the paywall comes first when it doesn't.
+/// Opens the chat with [c]; chatting needs Vouby Peek (or the free trial), so the paywall comes first when it doesn't.
 Future<void> openChatWith(BuildContext context, WidgetRef ref, Connection c) async {
   if (!isPremium(ref)) {
     final ok = await showPaywall(context, reason: PaywallReason.messaging);

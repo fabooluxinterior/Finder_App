@@ -1,3 +1,5 @@
+import 'plans.dart';
+
 /// What the server says about the user's access (public.my_access_status).
 /// The app only reflects this; every gate is enforced on the server.
 class AccessStatus {
@@ -29,7 +31,7 @@ class AccessStatus {
 
   factory AccessStatus.fromJson(Map<String, dynamic> m) => AccessStatus(
     plan: switch (m['plan']) {
-      'fast_track' => AccessPlan.fastTrack,
+      'fast_track' => AccessPlan.peek,
       'trial' => AccessPlan.trial,
       _ => AccessPlan.free,
     },
@@ -40,16 +42,13 @@ class AccessStatus {
   );
 }
 
-enum AccessPlan { free, trial, fastTrack }
+enum AccessPlan { free, trial, peek }
 
 /// Exactly 7 days.
 const trialLength = Duration(hours: 168);
 
-/// Fast-Track price shown everywhere it's sold (Play Billing charges it).
-const fastTrackMonthlyRupees = 79;
-
 /// ₹79 ÷ 30 days, rounded to paise: "₹2.63".
-String perDayPrice({int monthly = fastTrackMonthlyRupees, int days = 30}) => '₹${(monthly / days).toStringAsFixed(2)}';
+String perDayPrice({int monthly = peekMonthlyRupees, int days = 30}) => '₹${(monthly / days).toStringAsFixed(2)}';
 
 /// An in-app notice (trial reminders, ticket updates, moderation notices).
 class AppNotification {

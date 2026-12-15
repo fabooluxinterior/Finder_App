@@ -40,7 +40,7 @@ export const SERVICES: ServiceSpec[] = [
   },
   {
     service: "revenuecat",
-    label: "RevenueCat webhook (Fast-Track)",
+    label: "RevenueCat webhook (Vouby Peek)",
     required: false,
     vars: ["REVENUECAT_WEBHOOK_AUTH"],
     setup:

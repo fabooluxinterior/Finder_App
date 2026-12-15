@@ -52,7 +52,7 @@ Vouby is only for people **aged 18 or older**. Where the law needs your consent 
 | Online and last-active time | Showing "online" or "last seen" in a chat | People you are connected to (and have not blocked, either way) |
 | In-app notices (trial reminders, support updates, safety and verification notices) | Telling you about your account | Only you |
 | Policy acceptances (which version, when) | A record of your consent | You and our systems |
-| Subscription status, purchase identifiers and any complimentary Fast-Track period our team granted | The Fast-Track subscription | You and our systems. Payment details stay with Google Play; we never see them |
+| Subscription status, purchase identifiers and any complimentary Vouby Peek period our team granted | The Vouby Peek subscription | You and our systems. Payment details stay with Google Play; we never see them |
 | Free trial: start and end dates, and a one-way fingerprint (salted hash) of your phone number or email | Giving each person one 7-day free trial. The fingerprint cannot be turned back into your number or email | Our systems only |
 | Reports made about you, moderation decisions and account restrictions | Reviewing reports fairly | Our safety team. You are told a restriction and its reason, never who reported you |
 | Security logs: sign-in events, sessions and devices, rate-limit hits, failed access attempts | Protecting accounts and finding abuse | Our security staff |
@@ -142,7 +142,7 @@ We share information only with companies that process it for us under contract, 
 | Supabase, region ap-south-1 (Mumbai, India). Privacy policy: https://supabase.com/privacy | Database, file storage, sign-in | Your account and profile data, encrypted photos, encrypted message envelopes |
 | StartMessaging (MSG91 as backup) | Sending sign-in codes by SMS | Your mobile number and the one-time code |
 | Google Firebase Cloud Messaging. Privacy policy: https://policies.google.com/privacy | Popup notifications | Push token and the notification |
-| Google Play Billing and RevenueCat. Privacy policy: https://www.revenuecat.com/privacy | Fast-Track subscription | Purchase and subscription status (never your card details) |
+| Google Play Billing and RevenueCat. Privacy policy: https://www.revenuecat.com/privacy | Vouby Peek subscription | Purchase and subscription status (never your card details) |
 | ZEGOCLOUD | Voice calls | Call audio while a call is on, a random account id, call timing |
 | One image-safety service at a time: Microsoft Azure AI Content Safety (https://privacy.microsoft.com/privacystatement), OpenAI Moderation (https://openai.com/policies/privacy-policy) or Google Cloud Vision | Screening profile photos | The photo, only to return a safety rating |
 | Apple iTunes Search (https://www.apple.com/legal/privacy/) and Wikipedia / Wikimedia Commons (https://foundation.wikimedia.org/wiki/Policy:Privacy_policy) | Music taste search and artist pictures | The words you search for and your IP address |

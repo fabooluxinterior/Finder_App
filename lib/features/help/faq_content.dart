@@ -65,7 +65,7 @@ const faqCategories = <FaqCategory>[
   FaqCategory('Chat and messaging', SupportCategory.chat, [
     Faq(
       'When can I chat with someone?',
-      'Chat opens once a request is accepted. Messaging is part of Fast-Track or your 7-day free trial.',
+      'Chat opens once a request is accepted. Messaging is part of Vouby Peek or your 7-day free trial.',
     ),
     Faq(
       'Can I send photos and voice notes?',
@@ -74,24 +74,24 @@ const faqCategories = <FaqCategory>[
     ),
     Faq(
       'What happens to my chats when my trial ends?',
-      'Nothing is deleted. Your matches, messages and photos are kept. Chat pauses until you get Fast-Track, then '
+      'Nothing is deleted. Your matches, messages and photos are kept. Chat pauses until you get Vouby Peek, then '
           'everything is there again.',
     ),
   ]),
   FaqCategory('Subscription and payments', SupportCategory.subscription, [
     Faq(
       'What is the 7-day free trial?',
-      'New accounts get Fast-Track free for 7 days (168 hours) once setup is finished: see who sent you requests and chat. '
+      'New accounts get Vouby Peek free for 7 days (168 hours) once setup is finished: see who sent you requests and chat. '
           'No card is needed and nothing is charged when it ends. You get reminders 24 hours before it ends and when it ends.',
     ),
     Faq(
-      'How much is Fast-Track?',
+      'How much is Vouby Peek?',
       '₹79 a month (about ₹2.63 a day), billed through Google Play. You’re charged only after you confirm in Google Play, '
           'and you can cancel any time in Google Play → Subscriptions.',
     ),
     Faq(
-      'I paid but Fast-Track isn’t active.',
-      'Open the Fast-Track sheet and tap Restore purchase while signed in to the same Google account. If it still '
+      'I paid but Vouby Peek isn’t active.',
+      'Open the plans sheet and tap Restore purchase while signed in to the same Google account. If it still '
           'isn’t active after a few minutes, contact support with the Google Play order number.',
     ),
   ]),

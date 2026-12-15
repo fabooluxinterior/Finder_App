@@ -322,7 +322,7 @@ class _Details extends StatelessWidget {
               ),
             ),
             if (profile.isVerified) const VerifiedBadge(size: 28),
-            if (profile.isPremium) const FastTrackBadge(large: true),
+            if (profile.isPremium) const PlanBadge(large: true),
           ],
         ),
         const SizedBox(height: 10),

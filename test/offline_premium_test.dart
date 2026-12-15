@@ -28,7 +28,7 @@ class _Backend extends DemoBackend {
 class _Purchases extends DemoPurchases {
   _Purchases(super.backend);
   @override
-  Future<bool> isFastTrackActive() async => throw TimeoutException('offline');
+  Future<bool> isPlanActive() async => throw TimeoutException('offline');
 }
 
 void main() {
@@ -45,7 +45,7 @@ void main() {
     return c.read(premiumProvider.future);
   }
 
-  test('Fast-Track is remembered, so chats still open without internet', () async {
+  test('Vouby Peek is remembered, so chats still open without internet', () async {
     final kv = MemorySecureKv();
     final b = _Backend(true, true);
     expect(await read(b, kv), isTrue);
@@ -53,7 +53,7 @@ void main() {
     expect(await read(b, kv), isTrue); // offline: the last answer is used
   });
 
-  test('someone who never had Fast-Track stays without it offline', () async {
+  test('someone who never had Vouby Peek stays without it offline', () async {
     final kv = MemorySecureKv();
     final b = _Backend(false, false);
     expect(await read(b, kv), isFalse);

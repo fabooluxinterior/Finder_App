@@ -1,7 +1,7 @@
 # Popup notifications (push)
 
 Admins send a custom popup from the web dashboard (Messaging → Notifications) to everyone, free users,
-trial/Fast-Track users, or one user by mobile number. Each send is logged (`push_campaigns`), recorded as a
+trial/Vouby Peek users, or one user by mobile number. Each send is logged (`push_campaigns`), recorded as a
 security event, and also added to the users' in-app notification list.
 
 How it works: the phone registers its Firebase token (`register_push_token`); the `push-send` edge function

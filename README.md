@@ -6,14 +6,14 @@ A private social connection network for Kerala: Bumble-style swiping on top of I
 
 - **Swipe right** (or tap **Request +**) sends a follow request. **Swipe left** (or ✕) hides the profile for 7 days.
 - **Free:** browse every profile, pass, and send unlimited follow requests. There is no free trial.
-- **Fast-Track (₹79/month):** see who requested you and accept them, message your connections, and Kerala City Boost. A mutual request is an instant match for anyone, but chatting needs Fast-Track.
+- **Vouby Peek (₹79/month):** see who requested you and accept them, message your connections, and Kerala City Boost. A mutual request is an instant match for anyone, but chatting needs Vouby Peek.
 - **Open profiles:** every signed-in user (unless blocked) sees the full profile: all photos, bio and interests. Phone numbers, email, date of birth, exact location and social media details are never shown, and the database rejects phone numbers, @handles and links in names, bios and interests. Location is district/city only.
 - **Trust & compliance:**
   - Sign-up requires ticking "I'm 18+ and agree to the Terms, Community Guidelines and Privacy Policy"; the acceptance is recorded with its policy version.
   - The date of birth is private, locked, and checked for 18+ in the database.
   - Optional selfie verification is reviewed by staff and earns a blue Verified badge.
   - An "Appears under 18" report hides the profile from Discover until a moderator reviews it.
-- Chat (text + 45 s voice notes) opens only between connections (accepted or mutual requests), and only for Fast-Track members.
+- Chat (text + 45 s voice notes) opens only between connections (accepted or mutual requests), and only for Vouby Peek members.
 - `FLAG_SECURE` is set on the Android window, so screenshots, screen recording and Recents previews are blocked everywhere in the app.
 - Phone numbers, @handles and URLs are stripped from bios and opening messages on the client. The database rejects them in bios too.
 - **Design:** Geist type, Phosphor icons, light and dark themes, a frosted profile card, iOS-style transitions, and short UI sounds with paired haptics (they follow silent mode and can be turned off under You → Sounds). It respects the system "remove animations" setting.
@@ -60,11 +60,11 @@ lib/
     auth/                      phone / email OTP
     onboarding/                profile setup (primary photo, locked grid, interests)
     deck/                      swipe deck and frosted profile card
-    requests/                  received requests (blurred count without Fast-Track)
-    chats/                     connections list (locked without Fast-Track)
+    requests/                  received requests (blurred count without Vouby Peek)
+    chats/                     connections list (locked without Vouby Peek)
     match/                     "It's mutual" moment
     chat/                      real-time thread, voice recorder with waveform, playback
-    paywall/                   ₹79 Fast-Track bottom sheet
+    paywall/                   ₹79 Vouby Peek bottom sheet
     profile/                   private profile view, own profile
     security/                  MFA, devices & sessions, delete account, safety numbers
     safety/                    block, unmatch, report (with consent screen)
@@ -76,7 +76,7 @@ rust/                          finder_crypto: vodozemac + AES-256-GCM wrapper (w
 supabase/
   migrations/20261107000000_init_finder.sql   schema, RLS, RPCs, storage, realtime
   migrations/20261108000000_security.sql      E2EE keys/envelopes, encrypted media, blocks, reports, staff, audit, rate limits
-  migrations/20261109000000_subscription_model.sql   free requests; requests inbox + messaging need Fast-Track
+  migrations/20261109000000_subscription_model.sql   free requests; requests inbox + messaging need Vouby Peek
   functions/process-image/                    upload validation, EXIF strip, moderation, encryption
   functions/media/                            authorised, decrypting image delivery
   functions/delete-account/, media-maintenance/, revenuecat-webhook/
@@ -109,9 +109,9 @@ In the dashboard: enable **Phone** (with an SMS provider such as Twilio or MSG91
 
 ### 2. Google Play + RevenueCat
 
-1. In Play Console, create the subscription `fast_track_79_monthly` (₹79 / month). Play Billing offers UPI, Google Pay and cards automatically for INR.
+1. In Play Console, create the subscriptions `vouby_peek_79` (Vouby Peek, ₹79 / month) and `vouby_spotlight_149` (Vouby Spotlight, ₹149 / month). The original `fast_track_79_monthly` product stays active for existing subscribers and counts as Peek. Play Billing offers UPI, Google Pay and cards automatically for INR.
    **Don't add a free-trial or introductory offer** to the base plan. The app always buys the plain base plan (`PurchaseParams.subscriptionOption` with `isBasePlan`), so a trial offer wouldn't be used anyway.
-2. In RevenueCat, add the Play app, create the entitlement **`fast_track`**, attach the product, and put it in the current offering.
+2. In RevenueCat, add the Play app, create the entitlements **`peek`** and **`spotlight`** (Spotlight includes Peek), attach each product, keep the legacy **`fast_track`** entitlement for existing subscribers, and put it in the current offering.
 3. Webhook: URL `https://<ref>.supabase.co/functions/v1/revenuecat-webhook`, with Authorization header `Bearer <REVENUECAT_WEBHOOK_AUTH>`.
 
 The app calls `Purchases.logIn(<supabase user id>)`, so webhook events map straight to `profiles.id`.
@@ -139,8 +139,8 @@ Before a Play Store release, replace the debug signing config in `android/app/bu
 | Rule | Where |
 |---|---|
 | Sending requests is free and unlimited (rate-limited against abuse) | `swipe_profile`, `tg_swipes_rate_limit` |
-| Accepting a request needs Fast-Track | `respond_to_request` (`hint = SUBSCRIPTION_REQUIRED`); direct updates revoked |
-| Sending messages needs Fast-Track | `send_message`, `claim_device_keys` (`hint = SUBSCRIPTION_REQUIRED`) |
+| Accepting a request needs Vouby Peek | `respond_to_request` (`hint = SUBSCRIPTION_REQUIRED`); direct updates revoked |
+| Sending messages needs Vouby Peek | `send_message`, `claim_device_keys` (`hint = SUBSCRIPTION_REQUIRED`) |
 | Pass hides a profile for 7 days | `get_feed` filter; `swipe_profile` clears expired passes |
 | Free users can't see who requested them | `swipes_select` policy hides pending rows unless `is_premium()` |
 | Mutual swipe = instant match | `swipe_profile` accepts the reverse request |
@@ -194,7 +194,7 @@ To enable Spotify: create an app at developer.spotify.com, add the deployed `mus
 
 ## Design
 
-The UI follows the Vouby design canvas: near-black ground (`#0B0B0C`), cards on `#161618` with `#28282A` hairlines, one orange (`#FF5A3D`) for everything you can act on, gold for Fast-Track and a blue tick for Verified. Type is Geist.
+The UI follows the Vouby design canvas: near-black ground (`#0B0B0C`), cards on `#161618` with `#28282A` hairlines, one orange (`#FF5A3D`) for everything you can act on, gold for Vouby Peek and a blue tick for Verified. Type is Geist.
 
 - `lib/core/brand.dart`: the bubble mark, the `vouby.` wordmark, tab and line icons, the opening animation and typing dots. Shapes are drawn from the design's SVG path data via `lib/core/svg_path.dart`.
 - `lib/core/illustrations.dart`: the illustrated people from the design, used for the sign-in card fan in release builds and for locked request placeholders (no real person is depicted).

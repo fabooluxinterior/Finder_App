@@ -1322,7 +1322,7 @@ class SupabaseBackend implements FinderBackend {
   Future<String> paymentsMode() => _guard(() async => (await _db.rpc('payments_mode') as String?) ?? 'live');
 
   @override
-  Future<void> demoActivateFastTrack() => _guard(() async {
+  Future<void> demoActivatePlan() => _guard(() async {
     try {
       await _db.rpc('demo_activate_fast_track');
     } on PostgrestException catch (e) {
@@ -1576,7 +1576,7 @@ class SupabaseBackend implements FinderBackend {
       );
     } on PostgrestException catch (e) {
       if (e.hint == 'SUBSCRIPTION_REQUIRED') {
-        throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Fast-Track');
+        throw const AppException(AppErrorCode.subscriptionRequired, 'Messaging is part of Vouby Peek');
       }
       rethrow;
     }

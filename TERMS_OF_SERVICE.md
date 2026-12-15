@@ -34,10 +34,10 @@ You must follow the [Community Guidelines](COMMUNITY_GUIDELINES.md). In short, n
 - Chats are end-to-end encrypted, so we can't see them unless someone reports a conversation and chooses which messages or photos to share with us.
 - A person reviews every report. Depending on what happened we may take no action, warn you, limit your account, suspend it for a period, ban it, or remove content; we tell you the reason and you can appeal through Help & support. We don't act on the number of reports alone, and knowingly false reports can themselves lead to action.
 
-## 6. Fast-Track subscription
+## 6. Vouby Peek subscription
 
-- Vouby is free to browse and to send follow requests. Seeing who requested you, accepting requests and messaging need the **Fast-Track** subscription (₹79 per month, or the price shown in the app).
-- **7-day free trial for new accounts.** When a new account finishes profile setup it gets Fast-Track free for exactly 7 days (168 hours), once per person (one phone number or email). No payment details are needed and **nothing is charged when it ends**: requests and chat simply pause until you choose to subscribe. Your matches and messages are kept. We remind you in the app 24 hours before it ends and when it ends.
+- Vouby is free to browse and to send follow requests. Seeing who requested you, accepting requests and messaging need the **Vouby Peek** subscription (₹79 per month) or the **Vouby Spotlight** subscription (₹149 per month, includes everything in Peek), or the prices shown in the app.
+- **7-day free trial for new accounts.** When a new account finishes profile setup it gets Vouby Peek free for exactly 7 days (168 hours), once per person (one phone number or email). No payment details are needed and **nothing is charged when it ends**: requests and chat simply pause until you choose to subscribe. Your matches and messages are kept. We remind you in the app 24 hours before it ends and when it ends.
 - **Paid subscription:** you're charged through Google Play only after you confirm the purchase there. The subscription renews monthly until you cancel. Subscribing after a trial (or after a lapse) restores access to your existing conversations.
 - **Cancelling:** Google Play → Profile → Payments & subscriptions → Subscriptions → Vouby → Cancel. You keep access until the end of the paid period.
 - **Refunds** follow Google Play's refund policy. Request one through Google Play, or contact us at voubysupport@gmail.com and we'll help. Nothing in these terms limits your rights under the Consumer Protection Act, 2019.

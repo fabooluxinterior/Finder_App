@@ -691,7 +691,7 @@ void main() {
     await t.tap(find.byType(PremiumChip));
     await _settle(t, 600);
     expect(find.text('Premium member'), findsOneWidget);
-    expect(find.text('FastTrack access included'), findsOneWidget);
+    expect(find.text('Chat and requests included'), findsOneWidget);
     expect(find.text('6 months'), findsOneWidget);
     expect(find.text('Active'), findsOneWidget);
     expect(find.text('Expires'), findsOneWidget);

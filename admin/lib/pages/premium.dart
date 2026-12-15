@@ -25,7 +25,7 @@ String _fmtDay(DateTime? d) {
 
 String _fmtStamp(DateTime d) => '${_fmtDay(d)} ${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 
-/// Premium management: give people complimentary Premium (with Fast-Track), see who has it, revoke it, read the history.
+/// Premium management: give people complimentary Premium (with Vouby Peek), see who has it, revoke it, read the history.
 /// Complimentary access is kept apart from paid plans on the server; nothing here touches a purchase.
 class PremiumPage extends StatefulWidget {
   const PremiumPage({super.key, required this.api});
@@ -50,7 +50,7 @@ class _PremiumPageState extends State<PremiumPage> {
   @override
   Widget build(BuildContext context) => PageFrame(
     title: 'Premium',
-    subtitle: 'Give complimentary Premium and Fast-Track to chosen people. This is separate from anything they paid for.',
+    subtitle: 'Give complimentary Premium and Vouby Peek to chosen people. This is separate from anything they paid for.',
     actions: [FilledButton.icon(onPressed: _grant, icon: const Icon(Icons.add, size: 18), label: const Text('Grant Premium'))],
     children: [
       Loader<PremiumOverview>(
@@ -837,7 +837,7 @@ class _GrantPremiumDialogState extends State<GrantPremiumDialog> {
             _kv('People', _picked.values.join(', ')),
             _kv('Length', _dur.label),
             _kv('Ends', _dur == PremiumDuration.lifetime ? 'Never' : _fmtDay(_dur.endsFrom(DateTime.now()))),
-            _kv('Includes', 'Premium and Fast-Track, no payment'),
+            _kv('Includes', 'Premium and Vouby Peek, no payment'),
             const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
@@ -936,7 +936,7 @@ class _RevokePremiumDialogState extends State<RevokePremiumDialog> {
             children: [
               if (!_final) ...[
                 const Text(
-                  'Their complimentary Premium and Fast-Track stop at once and the card disappears from their account. '
+                  'Their complimentary Premium and Vouby Peek stop at once and the card disappears from their account. '
                   'Anything they paid for is not touched.',
                   style: TextStyle(color: muted, height: 1.4),
                 ),

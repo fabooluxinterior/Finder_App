@@ -256,7 +256,7 @@ class DemoAdminApi extends AdminApi {
         const [],
         'Spotify dashboard → Basic Information; supabase secrets set SPOTIFY_CLIENT_ID=...',
       ),
-      s('revenuecat', 'RevenueCat webhook (Fast-Track)', false, const [], 'supabase secrets set REVENUECAT_WEBHOOK_AUTH=...'),
+      s('revenuecat', 'RevenueCat webhook (Vouby Peek)', false, const [], 'supabase secrets set REVENUECAT_WEBHOOK_AUTH=...'),
       s('moderation', 'Image moderation (Google Vision)', false, const [
         'GOOGLE_VISION_API_KEY',
       ], 'Google Cloud → Vision API key; supabase secrets set GOOGLE_VISION_API_KEY=...'),
@@ -739,7 +739,7 @@ class DemoAdminApi extends AdminApi {
         assignee: 'mod@vouby.example',
       ),
       thread: [
-        TicketMsg(fromStaff: false, body: 'I was charged twice for Fast-Track on the 11th.', at: DateTime(2026, 11, 12, 18, 5)),
+        TicketMsg(fromStaff: false, body: 'I was charged twice for Vouby Peek on the 11th.', at: DateTime(2026, 11, 12, 18, 5)),
       ],
       notes: <Map<String, dynamic>>[],
       history: [
@@ -932,9 +932,9 @@ class DemoAdminApi extends AdminApi {
     const BotReply(
       id: 'r2',
       category: 'subscription',
-      title: 'What is Fast-Track?',
-      keywords: ['fast track', 'premium', 'plan'],
-      answer: 'Fast-Track lets you send requests and chat. It is ₹79 a month.',
+      title: 'What is Vouby Peek?',
+      keywords: ['peek', 'premium', 'plan'],
+      answer: 'Vouby Peek lets you send requests and chat. It is ₹79 a month.',
       active: true,
       sort: 10,
     ),

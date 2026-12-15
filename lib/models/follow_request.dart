@@ -84,7 +84,7 @@ class IncomingRequests {
 
   final int count;
 
-  /// Empty without Fast-Track (server-side RLS hides pending senders).
+  /// Empty without Vouby Peek (server-side RLS hides pending senders).
   final List<FollowRequest> requests;
 }
 

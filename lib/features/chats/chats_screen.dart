@@ -149,9 +149,11 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
       _gone.clear();
       ref.read(chatArchiveProvider.notifier).reconcile(list);
     });
+    // The badge counts archived chats with something unread, not every archived chat: an archived chat you have read
+    // (Vouby after its 3-minute auto-archive, say) must not show a number with nothing new inside.
     final archivedCount =
-        (connections.value ?? const <Connection>[]).where((x) => x.hasChat && archived.has(x.profile.id)).length +
-        (vouby.hasNotices && archived.has(voubyId) ? 1 : 0);
+        (connections.value ?? const <Connection>[]).where((x) => x.hasChat && archived.has(x.profile.id) && x.unread > 0).length +
+        (vouby.hasNotices && archived.has(voubyId) && vouby.unread > 0 ? 1 : 0);
 
     return Scaffold(
       body: SafeArea(
@@ -197,7 +199,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                         Icon(PhosphorIconsFill.lockSimple, color: c.gold, size: 18),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text('Messaging is part of Fast-Track', style: t.labelMedium?.copyWith(color: c.ink)),
+                          child: Text('Messaging is part of Vouby Peek', style: t.labelMedium?.copyWith(color: c.ink)),
                         ),
                         Icon(PhosphorIconsBold.caretRight, color: c.gold, size: 16),
                       ],

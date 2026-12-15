@@ -11,18 +11,18 @@ class _Template {
   final String name, title, body, audience;
 }
 
-/// One tap fills the form; edit the words before sending. Audience 'free' = people who are not on Fast-Track.
+/// One tap fills the form; edit the words before sending. Audience 'free' = people who are not on Vouby Peek.
 const _templates = [
   _Template(
-    'Fast-Track offer',
-    'Fast-Track-il chernnolu 🚀',
-    'Chat cheyyaan, request ayakkaan, ellam thurakkaam. Ippo Fast-Track edukku, nalla aal kaathirikkunnu!',
+    'Vouby Peek offer',
+    'Vouby Peek-il chernnolu 🚀',
+    'Chat cheyyaan, request ayakkaan, ellam thurakkaam. Ippo Vouby Peek edukku, nalla aal kaathirikkunnu!',
     'free',
   ),
   _Template(
     'Trial ending soon',
     'Trial theerunnu ⏳',
-    'Ninte free trial udane theerum. Chat nirthaathe Fast-Track edukku, chaya kudikkunna pole easy 😄',
+    'Ninte free trial udane theerum. Chat nirthaathe Vouby Peek edukku, chaya kudikkunna pole easy 😄',
     'plan',
   ),
   _Template('Say hello', 'Oru “Hi” ayakku 💬', 'Matches ninte chat-inu kaathirikkunnu. Oru chodyam chodich thudangu!', 'all'),

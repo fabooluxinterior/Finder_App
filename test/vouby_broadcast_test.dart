@@ -14,7 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 VoubyBroadcastRow _row(
   String id, {
   BroadcastCategory category = BroadcastCategory.offer,
-  String title = 'Fast-Track week',
+  String title = 'Vouby Peek week',
   DateTime? at,
   String? link = 'https://vouby.app/offer',
   String? imagePath,
@@ -201,7 +201,7 @@ void main() {
       VoubyBroadcastRow? tapped;
       await t.pumpWidget(_app(DemoBackend(), VoubyBroadcastCard(broadcast: _row('b1'), onLink: (b) => tapped = b)));
       expect(find.text('Offer'), findsOneWidget);
-      expect(find.text('Fast-Track week'), findsOneWidget);
+      expect(find.text('Vouby Peek week'), findsOneWidget);
       expect(find.text('Half price until Sunday.'), findsOneWidget);
       expect(find.text('Get offer'), findsOneWidget);
       expect(find.byKey(const ValueKey('broadcast-image-failed')), findsNothing);
@@ -214,7 +214,7 @@ void main() {
       expect(find.byKey(const ValueKey('broadcast-link')), findsNothing);
       await t.pumpWidget(_app(DemoBackend(), VoubyBroadcastCard(broadcast: _row('b2', link: null))));
       expect(find.byKey(const ValueKey('broadcast-link')), findsNothing);
-      expect(find.text('Fast-Track week'), findsOneWidget);
+      expect(find.text('Vouby Peek week'), findsOneWidget);
     });
 
     testWidgets('a picture that cannot be loaded shows a retry box instead of breaking the card', (t) async {
@@ -224,7 +224,7 @@ void main() {
       await t.pump(); // the signed address is asked for (the demo has none)
       await t.pump();
       expect(find.byKey(const ValueKey('broadcast-image-failed')), findsOneWidget);
-      expect(find.text('Fast-Track week'), findsOneWidget);
+      expect(find.text('Vouby Peek week'), findsOneWidget);
     });
 
     testWidgets('every category has its own tag', (t) async {

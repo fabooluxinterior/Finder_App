@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 /// Design tokens. One accent (ember) used sparingly; everything else is ink
-/// on paper. Fast-Track gets a muted gold.
+/// on paper. Vouby Peek gets a muted gold.
 @immutable
 class FinderColors extends ThemeExtension<FinderColors> {
   const FinderColors({
@@ -65,7 +65,7 @@ class FinderColors extends ThemeExtension<FinderColors> {
   /// Secondary copy on surfaces.
   Color get ink3 => isDark ? const Color(0xFFA1A1AA) : const Color(0xFF5F5F68);
 
-  /// Copy that sits next to the gold Fast-Track elements (dark: the original soft gold; light: a deeper gold that can be read).
+  /// Copy that sits next to the gold Vouby Peek elements (dark: the original soft gold; light: a deeper gold that can be read).
   Color get goldTitle => isDark ? const Color(0xFFF3D9A6) : const Color(0xFF6E5121);
   Color get goldBody => isDark ? const Color(0xFFCDB68C) : const Color(0xFF7A5F2E);
 
