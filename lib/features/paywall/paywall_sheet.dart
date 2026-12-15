@@ -101,16 +101,6 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
     final peekPrice = ref.watch(_priceProvider(PlanTier.peek)).value ?? '₹$peekMonthlyRupees';
     final spotlightPrice = ref.watch(_priceProvider(PlanTier.spotlight)).value ?? '₹$spotlightMonthlyRupees';
     final price = _selected == PlanTier.spotlight ? spotlightPrice : peekPrice;
-    final headline = switch (widget.reason) {
-      PaywallReason.requests => 'See who wants to follow you',
-      PaywallReason.messaging => 'Start the conversation',
-      PaywallReason.viewers => 'See who viewed you',
-      PaywallReason.rewind => 'Get more rewinds',
-      PaywallReason.swipes => 'Keep swiping',
-      PaywallReason.incognito => 'Browse in Incognito',
-      PaywallReason.spotlight => 'Be first in your district',
-      PaywallReason.general => 'Choose your plan',
-    };
     final district = gate.showDistrictSpotlight;
     final owned = gate.tier;
 
@@ -130,14 +120,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                 decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(9)),
               ),
             ),
-            const SizedBox(height: 20),
-            Text(headline, style: t.headlineSmall),
-            const SizedBox(height: 4),
-            Text(
-              demoPayments ? 'Demo payment: nothing is charged.' : 'Billed monthly through Google Play. Cancel anytime.',
-              style: t.bodySmall?.copyWith(color: c.muted),
-            ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 16),
             if (access != null && (access.inTrial || (access.trialUsed && !access.hasChatAccess))) ...[
               _TrialNote(access: access),
               const SizedBox(height: 12),
@@ -195,7 +178,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                   ? 'Demo mode: no payment is taken.'
                   : demoPayments
                   ? 'Closed testing: this turns on a demo plan for 30 days. No payment is taken.'
-                  : '${_selected.label} · $price a month. UPI · Google Pay · Cards. You’re charged only after you confirm in Google Play.',
+                  : '${_selected.label} · $price a month, billed monthly. Cancel anytime. UPI · Google Pay · Cards. You’re charged only after you confirm in Google Play.',
               textAlign: TextAlign.center,
               style: t.bodySmall?.copyWith(color: c.muted),
             ),
