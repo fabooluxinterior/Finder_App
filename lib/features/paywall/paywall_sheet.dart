@@ -287,6 +287,17 @@ class _PlanCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              AnimatedSize(
+                duration: reduce ? Duration.zero : Motion.medium,
+                curve: Motion.easeOut,
+                alignment: Alignment.bottomCenter,
+                child: expanded
+                    ? Padding(
+                        padding: const EdgeInsets.only(bottom: 8, right: 4),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: perks),
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
               Row(
                 children: [
                   Expanded(
@@ -330,7 +341,7 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                   AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
+                    turns: expanded ? 0 : 0.5,
                     duration: reduce ? Duration.zero : Motion.medium,
                     curve: Motion.easeOut,
                     child: Padding(
@@ -339,17 +350,6 @@ class _PlanCard extends StatelessWidget {
                     ),
                   ),
                 ],
-              ),
-              AnimatedSize(
-                duration: reduce ? Duration.zero : Motion.medium,
-                curve: Motion.easeOut,
-                alignment: Alignment.topCenter,
-                child: expanded
-                    ? Padding(
-                        padding: const EdgeInsets.only(top: 6, right: 4),
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: perks),
-                      )
-                    : const SizedBox(width: double.infinity),
               ),
             ],
           ),
