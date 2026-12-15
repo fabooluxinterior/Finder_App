@@ -178,7 +178,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                   ? 'Demo mode: no payment is taken.'
                   : demoPayments
                   ? 'Closed testing: this turns on a demo plan for 30 days. No payment is taken.'
-                  : '${_selected.label} · $price a month, billed monthly. Cancel anytime. UPI · Google Pay · Cards. You’re charged only after you confirm in Google Play.',
+                  : '${_selected.label} · $price a month. Cancel anytime. You pay only after confirming in Google Play.',
               textAlign: TextAlign.center,
               style: t.bodySmall?.copyWith(color: c.muted),
             ),
