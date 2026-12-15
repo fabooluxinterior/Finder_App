@@ -63,7 +63,7 @@ void main() {
       throwsA(isA<AppException>().having((e) => e.code, 'code', AppErrorCode.limitReached)),
     );
     await expectLater(backend.setIncognito(true), throwsA(isA<AppException>()));
-    expect(await backend.profileViewers(), isEmpty);
+    expect((await backend.profileViewers()).every((v) => v.preview && v.id.isEmpty), isTrue);
 
     backend.demoUseSpotlightPlan(true);
     backend.setPremium(true);

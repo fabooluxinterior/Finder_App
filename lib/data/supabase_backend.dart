@@ -914,7 +914,13 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<List<ProfileViewer>> profileViewers() => _guard(() async {
-    final rows = (await _db.rpc('my_profile_viewers') as List).cast<Map<String, dynamic>>();
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = (await _db.rpc('my_profile_viewers_v2') as List).cast<Map<String, dynamic>>();
+    } on PostgrestException {
+      // The v2 function is not on this database yet: the original list (empty on Free).
+      rows = (await _db.rpc('my_profile_viewers') as List).cast<Map<String, dynamic>>();
+    }
     return rows.map((r) => ProfileViewer.fromRow(r, resolve: _mediaUrl)).toList();
   });
 

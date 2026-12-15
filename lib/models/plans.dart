@@ -126,9 +126,16 @@ class ProfileViewer {
     required this.verified,
     required this.viewCount,
     required this.lastViewedAt,
+    this.occupation = '',
+    this.preview = false,
   });
 
+  /// Empty on a Free preview: the server withholds the id, so that profile cannot be opened or requested.
   final String id;
+  final String occupation;
+
+  /// Free: shown blurred, not openable (the plan button is the way forward).
+  final bool preview;
   final String name;
   final int age;
   final String city;
@@ -142,7 +149,9 @@ class ProfileViewer {
   factory ProfileViewer.fromRow(Map<String, dynamic> m, {required String Function(String) resolve}) {
     final photo = m['primary_photo'] as String?;
     return ProfileViewer(
-      id: m['viewer_id'] as String,
+      id: (m['viewer_id'] as String?) ?? '',
+      occupation: (m['occupation'] as String?) ?? '',
+      preview: (m['is_preview'] as bool?) ?? false,
       name: m['full_name'] as String,
       age: (m['age'] as num).toInt(),
       city: (m['city'] as String?) ?? '',

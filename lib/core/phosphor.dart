@@ -14,6 +14,7 @@ abstract final class PhosphorIconsRegular {
   static const IconData caretDown = IconData(0xe136, fontFamily: 'PhosphorRegular');
   static const IconData caretRight = IconData(0xe13a, fontFamily: 'PhosphorRegular');
   static const IconData chatCircle = IconData(0xe168, fontFamily: 'PhosphorRegular');
+  static const IconData clock = IconData(0xe19a, fontFamily: 'PhosphorRegular');
   static const IconData cigarette = IconData(0xed90, fontFamily: 'PhosphorRegular');
   static const IconData envelopeSimple = IconData(0xe218, fontFamily: 'PhosphorRegular');
   static const IconData eyeSlash = IconData(0xe224, fontFamily: 'PhosphorRegular');

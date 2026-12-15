@@ -126,13 +126,6 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
   }
 
   List<Widget> _viewedSlivers(FeatureGate gate, double bottomBar) {
-    if (!gate.canSeeViewers) {
-      return [
-        SliverToBoxAdapter(
-          child: _ViewersLocked(count: gate.viewerCount, bottom: bottomBar),
-        ),
-      ];
-    }
     final viewers = ref.watch(profileViewersProvider);
     if (viewers.isLoading && !viewers.hasValue) return const [SliverToBoxAdapter(child: SizedBox(height: 200))];
     if (viewers.hasError && !viewers.hasValue) {
@@ -141,6 +134,7 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
       ];
     }
     final list = viewers.value ?? const <ProfileViewer>[];
+    // Nobody viewed you: the same quiet empty state on every plan, with no buttons.
     if (list.isEmpty) {
       return [
         SliverFillRemaining(
@@ -154,15 +148,19 @@ class _RequestsScreenState extends ConsumerState<RequestsScreen> {
         ),
       ];
     }
+    final preview = list.every((v) => v.preview);
     return [
       SliverPadding(
         padding: EdgeInsets.fromLTRB(16, 16, 16, bottomBar + 16),
         sliver: SliverList.separated(
-          itemCount: list.length + (gate.canSeeViewCounts ? 0 : 1),
+          itemCount: list.length + 1,
           separatorBuilder: (_, _) => const SizedBox(height: 10),
           itemBuilder: (_, i) {
-            if (i == list.length) return const _AllTimeHint();
-            return _ViewerTile(viewer: list[i], showCount: gate.canSeeViewCounts);
+            if (i == list.length) {
+              if (preview) return const _ViewersUpsell();
+              return gate.canSeeViewCounts ? const SizedBox.shrink() : const _AllTimeHint();
+            }
+            return preview ? _PreviewTile(viewer: list[i]) : _ViewerTile(viewer: list[i], showCount: gate.canSeeViewCounts);
           },
         ),
       ),
@@ -223,111 +221,136 @@ class _TabChip extends StatelessWidget {
   }
 }
 
-/// Free: shape only (blurred placeholders), the count, and the way to a plan.
-class _ViewersLocked extends StatelessWidget {
-  const _ViewersLocked({required this.count, required this.bottom});
-  final int count;
-  final double bottom;
+/// The text block every viewer row shares: "Name 26", "Kochi · Designer", "2h ago".
+class _ViewerInfo extends StatelessWidget {
+  const _ViewerInfo({required this.viewer, this.showCount = false});
+  final ProfileViewer viewer;
+  final bool showCount;
 
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    final t = Theme.of(context).textTheme;
-    final tiles = count.clamp(1, 3);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, bottom + 16),
-      child: Column(
-        children: [
-          for (var i = 0; i < tiles; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
-            ExcludeSemantics(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: c.surface,
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: c.hair),
-                ),
-                child: Row(
+    final v = viewer;
+    final first = v.name.split(' ').first;
+    final where = [if (v.city.isNotEmpty) v.city, if (v.occupation.isNotEmpty) v.occupation].join(' · ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text.rich(
+                TextSpan(
+                  text: first,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: SizedBox(
-                        width: 56,
-                        height: 56,
-                        child: ImageFiltered(
-                          imageFilter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: IllustratedPerson(index: i + 4),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final (w, h) in [(110.0, 16.0), (150.0, 11.0)]) ...[
-                            Container(
-                              width: w,
-                              height: h,
-                              decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(99)),
-                            ),
-                            const SizedBox(height: 10),
-                          ],
-                        ],
-                      ),
+                    TextSpan(
+                      text: ' ${v.age}',
+                      style: TextStyle(fontWeight: FontWeight.w400, color: c.ink2),
                     ),
                   ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, letterSpacing: -0.2, color: c.ink),
+              ),
+            ),
+            if (v.verified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 16)],
+          ],
+        ),
+        if (where.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            where,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 13, color: c.muted),
+          ),
+        ],
+        const SizedBox(height: 3),
+        Row(
+          children: [
+            Icon(PhosphorIconsRegular.clock, size: 12, color: c.muted),
+            const SizedBox(width: 5),
+            Text(agoLabel(v.lastViewedAt), style: TextStyle(fontSize: 12, color: c.muted)),
+          ],
+        ),
+        if (showCount && v.viewCount > 1) ...[
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(999)),
+            child: Text(
+              'Viewed ${v.viewCount}×',
+              style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.accentText),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Free: someone viewed you. Name and details show, the photo is blurred, and the row does not open; a tap goes to the
+/// plans.
+class _PreviewTile extends StatelessWidget {
+  const _PreviewTile({required this.viewer});
+  final ProfileViewer viewer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final v = viewer;
+    return Pressable(
+      onTap: () => showPaywall(context, reason: PaywallReason.viewers),
+      scale: 0.99,
+      semanticLabel: '${v.name.split(' ').first} viewed you. See plans to view.',
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: c.hair),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: SizedBox(
+                width: 56,
+                height: 56,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 12, sigmaY: 12, tileMode: TileMode.clamp),
+                  // Decoded at a tiny size: there is nothing sharp to blur away.
+                  child: ProfilePhoto(url: v.photoUrl, name: v.name, decodeWidth: 24, fadeIn: false),
                 ),
               ),
             ),
+            const SizedBox(width: 14),
+            Expanded(child: _ViewerInfo(viewer: v)),
           ],
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: c.surface,
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: c.hair),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(14)),
-                      child: Icon(PhosphorIconsFill.eye, size: 22, color: c.gold),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            count == 0 ? 'See who viewed you' : '$count ${count == 1 ? 'person' : 'people'} viewed you',
-                            style: t.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Vouby Peek shows the last 24 hours, with one-tap Send Request.',
-                            style: t.bodySmall?.copyWith(color: c.muted),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                PillButton(
-                  label: 'See plans',
-                  height: 50,
-                  onTap: () => showPaywall(context, reason: PaywallReason.viewers),
-                ),
-              ],
-            ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Free, with viewers: the two ways forward, under the blurred rows.
+class _ViewersUpsell extends StatelessWidget {
+  const _ViewersUpsell();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        children: [
+          PillButton(
+            label: 'See who viewed you',
+            icon: PhosphorIconsFill.eye,
+            onTap: () => showPaywall(context, reason: PaywallReason.viewers),
           ),
+          const SizedBox(height: 10),
+          PillButton(label: 'See plans', icon: PhosphorIconsFill.lightning, dark: false, onTap: () => showPaywall(context)),
         ],
       ),
     );
@@ -431,42 +454,7 @@ class _ViewerTileState extends ConsumerState<_ViewerTile> {
           ),
           const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        '$first ${v.age}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: c.ink),
-                      ),
-                    ),
-                    if (v.verified) ...[const SizedBox(width: 6), const VerifiedBadge(size: 16)],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [if (v.city.isNotEmpty) v.city, agoLabel(v.lastViewedAt)].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13.5, color: c.muted),
-                ),
-                if (widget.showCount && v.viewCount > 1) ...[
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(color: c.accentSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(
-                      'Viewed ${v.viewCount}×',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.accentText),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            child: _ViewerInfo(viewer: v, showCount: widget.showCount),
           ),
           const SizedBox(width: 8),
           Pressable(

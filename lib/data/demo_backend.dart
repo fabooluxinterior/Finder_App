@@ -1161,13 +1161,14 @@ class DemoBackend implements FinderBackend {
   @override
   Future<List<ProfileViewer>> profileViewers() async {
     final t = _demoTier;
-    if (t == PlanTier.free) return const [];
     final now = DateTime.now();
     final people = _people.values.where((s) => s.profile.id != meId).take(5).toList();
     return [
       for (var i = 0; i < people.length; i++)
         ProfileViewer(
-          id: people[i].profile.id,
+          id: t == PlanTier.free ? '' : people[i].profile.id,
+          preview: t == PlanTier.free,
+          occupation: people[i].profile.occupation ?? '',
           name: people[i].profile.fullName,
           age: people[i].profile.age,
           city: people[i].profile.city,
