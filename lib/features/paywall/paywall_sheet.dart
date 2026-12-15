@@ -226,30 +226,6 @@ class _TrialNote extends StatelessWidget {
 }
 
 /// A slim plan card. The arrow turns and the details open below it (no pop-up).
-/// Full-colour plan cards: Peek is orange, Spotlight is gold. Text colours are picked for contrast on each gradient.
-class _CardPalette {
-  const _CardPalette({required this.gradient, required this.fg, required this.fgSoft, required this.tile, required this.ring});
-  final List<Color> gradient;
-  final Color fg, fgSoft, tile, ring;
-
-  static const peek = _CardPalette(
-    gradient: [Color(0xFFFF5A3D), Color(0xFFDD3716)],
-    fg: Colors.white,
-    fgSoft: Color(0xE6FFFFFF),
-    tile: Color(0x38FFFFFF),
-    ring: Color(0xFF7A1B06),
-  );
-  static const spotlight = _CardPalette(
-    gradient: [Color(0xFFEBCB85), Color(0xFFC09A52)],
-    fg: Color(0xFF2B1F08),
-    fgSoft: Color(0xFF4A3A14),
-    tile: Color(0x24000000),
-    ring: Color(0xFF2B1F08),
-  );
-
-  static _CardPalette of(PlanTier tier) => tier == PlanTier.spotlight ? spotlight : peek;
-}
-
 class _PlanCard extends StatelessWidget {
   const _PlanCard({
     required this.tier,
@@ -272,8 +248,8 @@ class _PlanCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.fc;
     final t = Theme.of(context).textTheme;
-    final pal = _CardPalette.of(tier);
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Semantics(
       button: true,
@@ -287,10 +263,9 @@ class _PlanCard extends StatelessWidget {
           curve: Motion.easeOut,
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: pal.gradient),
+            color: c.surface,
             borderRadius: BorderRadius.circular(28),
-            // The picked plan gets a ring in the text colour; the width never changes, so nothing shifts.
-            border: Border.all(color: selected ? pal.ring : Colors.transparent, width: 2),
+            border: Border.all(color: selected ? c.accent : c.hair, width: selected ? 1.5 : 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,18 +279,13 @@ class _PlanCard extends StatelessWidget {
                         Row(
                           children: [
                             Flexible(
-                              child: Text(
-                                tier.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: t.titleMedium?.copyWith(color: pal.fg),
-                              ),
+                              child: Text(tier.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
                             ),
                             if (owned) ...[
                               const SizedBox(width: 8),
                               Text(
                                 'Your plan',
-                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: pal.fg),
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c.accent),
                               ),
                             ],
                           ],
@@ -325,7 +295,7 @@ class _PlanCard extends StatelessWidget {
                           summary,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: t.bodySmall?.copyWith(color: pal.fgSoft),
+                          style: t.bodySmall?.copyWith(color: c.muted),
                         ),
                       ],
                     ),
@@ -334,13 +304,10 @@ class _PlanCard extends StatelessWidget {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(
-                          text: price,
-                          style: t.titleLarge?.copyWith(color: pal.fg),
-                        ),
+                        TextSpan(text: price, style: t.titleLarge),
                         TextSpan(
                           text: '/mo',
-                          style: t.bodySmall?.copyWith(color: pal.fgSoft),
+                          style: t.bodySmall?.copyWith(color: c.muted),
                         ),
                       ],
                     ),
@@ -351,7 +318,7 @@ class _PlanCard extends StatelessWidget {
                     curve: Motion.easeOut,
                     child: Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Icon(PhosphorIconsRegular.caretDown, size: 18, color: pal.fg),
+                      child: Icon(PhosphorIconsRegular.caretDown, size: 18, color: c.muted),
                     ),
                   ),
                 ],
@@ -380,12 +347,12 @@ class _PerkLine extends StatelessWidget {
   final IconData icon;
   final String text;
 
-  /// Spotlight perks sit on the gold card; Peek perks on the orange one.
+  /// Spotlight perks use gold tiles; Peek perks use the accent.
   final bool gold;
 
   @override
   Widget build(BuildContext context) {
-    final pal = gold ? _CardPalette.spotlight : _CardPalette.peek;
+    final c = context.fc;
     final t = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -395,14 +362,14 @@ class _PerkLine extends StatelessWidget {
           Container(
             width: 28,
             height: 28,
-            decoration: BoxDecoration(color: pal.tile, borderRadius: BorderRadius.circular(9)),
-            child: Icon(icon, color: pal.fg, size: 15),
+            decoration: BoxDecoration(color: gold ? c.goldSoft : c.accentSoft, borderRadius: BorderRadius.circular(9)),
+            child: Icon(icon, color: gold ? c.gold : c.accent, size: 15),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(text, style: t.bodySmall?.copyWith(color: pal.fg)),
+              child: Text(text, style: t.bodySmall?.copyWith(color: c.ink2)),
             ),
           ),
         ],
