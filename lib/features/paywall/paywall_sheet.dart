@@ -128,7 +128,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
             _PlanCard(
               tier: PlanTier.peek,
               price: peekPrice,
-              summary: 'Unlimited swipes · 24h views',
+              summary: 'Know who’s interested',
               owned: owned == PlanTier.peek,
               selected: _selected == PlanTier.peek,
               expanded: _open == PlanTier.peek,
@@ -149,7 +149,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
             _PlanCard(
               tier: PlanTier.spotlight,
               price: spotlightPrice,
-              summary: 'All-time viewers · Incognito',
+              summary: 'Stand out or go unseen',
               owned: owned == PlanTier.spotlight,
               selected: _selected == PlanTier.spotlight,
               expanded: _open == PlanTier.spotlight,
