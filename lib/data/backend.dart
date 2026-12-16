@@ -451,7 +451,7 @@ abstract class FinderBackend {
   /// 'demo' while the server's closed-testing demo-payment window is open, else 'live'.
   Future<String> paymentsMode();
 
-  /// Demo payment: the server activates Vouby Peek for 30 days (only in demo
+  /// Demo payment: the server activates Vouby Peek or Vouby Spotlight for 30 days (only in demo
   /// mode; nothing is charged). Throws when demo payments are off.
-  Future<void> demoActivatePlan();
+  Future<void> demoActivatePlan([PlanTier tier = PlanTier.peek]);
 }

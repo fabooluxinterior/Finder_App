@@ -1328,9 +1328,15 @@ class SupabaseBackend implements FinderBackend {
   Future<String> paymentsMode() => _guard(() async => (await _db.rpc('payments_mode') as String?) ?? 'live');
 
   @override
-  Future<void> demoActivatePlan() => _guard(() async {
+  Future<void> demoActivatePlan([PlanTier tier = PlanTier.peek]) => _guard(() async {
     try {
-      await _db.rpc('demo_activate_fast_track');
+      try {
+        await _db.rpc('demo_activate_plan', params: {'p_tier': tier.name});
+      } on PostgrestException catch (e) {
+        // The plan function is not on this database yet: the original demo purchase (Peek only).
+        if (e.code != 'PGRST202' || tier != PlanTier.peek) rethrow;
+        await _db.rpc('demo_activate_fast_track');
+      }
     } on PostgrestException catch (e) {
       if (e.hint == 'DEMO_PAYMENTS_OFF') {
         throw const AppException(AppErrorCode.unknown, 'Payments aren’t open yet.');

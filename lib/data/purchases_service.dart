@@ -183,12 +183,10 @@ class ServerDemoPurchases implements PurchasesService {
   Future<String> priceLabelFor(PlanTier tier) async =>
       tier == PlanTier.spotlight ? '₹$spotlightMonthlyRupees' : '₹$peekMonthlyRupees';
 
-  /// Closed testing only has the Peek-level demo plan; Spotlight needs real Google Play billing.
+  /// Closed testing: the server activates the chosen plan for 30 days (demo window only, nothing charged).
   @override
   Future<bool> purchasePlan(PlanTier tier) async {
-    if (tier == PlanTier.spotlight) {
-      throw StateError('Spotlight needs Google Play billing.');
-    }
-    return purchasePeek();
+    await _backend.demoActivatePlan(tier);
+    return _backend.serverPremium();
   }
 }

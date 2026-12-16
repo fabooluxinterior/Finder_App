@@ -48,4 +48,16 @@ void main() {
     expect(await purchases.purchasePeek(), isTrue);
     expect(await backend.serverPremium(), isTrue);
   });
+
+  test('demo purchase of Vouby Spotlight gives the Spotlight plan; Peek gives Peek', () async {
+    final backend = DemoBackend();
+    await backend.verifyOtp(OtpChannel.email, 'asha@example.com', '123456');
+    final purchases = ServerDemoPurchases(backend);
+    expect(await purchases.purchasePlan(PlanTier.peek), isTrue);
+    expect((await backend.planLimits()).tier, PlanTier.peek);
+    expect(await purchases.purchasePlan(PlanTier.spotlight), isTrue);
+    expect((await backend.planLimits()).tier, PlanTier.spotlight);
+    expect((await backend.planLimits()).incognito, isFalse);
+    await backend.setIncognito(true); // a Spotlight-only feature now works
+  });
 }

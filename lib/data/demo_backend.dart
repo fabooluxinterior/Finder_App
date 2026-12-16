@@ -1378,8 +1378,9 @@ class DemoBackend implements FinderBackend {
   Future<String> paymentsMode() async => 'demo';
 
   @override
-  Future<void> demoActivatePlan() async {
+  Future<void> demoActivatePlan([PlanTier tier = PlanTier.peek]) async {
     await _latency();
+    demoUseSpotlightPlan(tier == PlanTier.spotlight);
     setPremium(true);
   }
 
