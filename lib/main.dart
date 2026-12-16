@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app.dart';
 import 'core/feedback.dart';
 import 'core/config.dart';
+import 'core/screenshots.dart';
 import 'core/verdict_store.dart';
 import 'data/demo_backend.dart';
 import 'data/local_notifier.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
   );
+  await ScreenshotPolicy.load();
   await Fx.instance.init();
   final savedTheme = await loadThemeMode();
 

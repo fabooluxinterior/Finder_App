@@ -28,6 +28,13 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Read by MainActivity: when true the window is not marked secure, so screenshots work (see gradle.properties).
+        val allowScreenshots = (project.findProperty("vouby.allowScreenshots") as String? ?: "false").toBoolean()
+        buildConfigField("boolean", "ALLOW_SCREENSHOTS", allowScreenshots.toString())
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     // The ZEGOCLOUD package bundles web-only scripts (about 6 MB) that an Android app never runs.

@@ -12,6 +12,7 @@ import '../../core/phosphor.dart';
 import '../../core/brand.dart';
 import '../../core/config.dart';
 import '../../core/illustrations.dart';
+import '../../core/screenshots.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/backend.dart';
@@ -264,7 +265,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> with SingleTickerProvid
                           const SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'End-to-end encrypted chats · No screenshots',
+                              ScreenshotPolicy.blocked
+                                  ? 'End-to-end encrypted chats · No screenshots'
+                                  : 'End-to-end encrypted chats',
                               textAlign: TextAlign.center,
                               style: t.bodySmall?.copyWith(color: c.muted),
                             ),

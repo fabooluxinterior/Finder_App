@@ -16,6 +16,10 @@ Last updated: 2026-12-01. No secrets or codes belong in this file.
 5. Decide on end-to-end encrypted calls: ask ZEGOCLOUD first, or build peer-to-peer WebRTC (needs a relay server, days of work).
 6. Install the latest published APK over the current app (never uninstall or sign out) on both test phones.
 
+15. **Before the Play Store release: turn screenshots back OFF.** For now they are allowed so the app can be shown and tested.
+    Set `vouby.allowScreenshots=false` in `android/gradle.properties` (one line), then build. The app's own wording ("No
+    screenshots", "Screenshots are off") reappears by itself. The CI log prints a warning on every build while it is `true`.
+
 ## Needs testing on real phones
 Confirmed by the owner on 2026-12-01: camera (attach and selfie), call audio and echo, call history cards.
 7. Screen off near the ear: during a connected call (speaker off) and while a voice note plays.

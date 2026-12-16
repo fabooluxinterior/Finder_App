@@ -135,7 +135,7 @@ Never commit secrets. `.env*` is git-ignored and `.env.example` holds placeholde
 ## 8. Platform protections
 
 - **Android:**
-  - `FLAG_SECURE` on the window blocks screenshots, screen recording, casting and Recents thumbnails.
+  - `FLAG_SECURE` on the window blocks screenshots, screen recording, casting and Recents thumbnails. It is controlled by `vouby.allowScreenshots` in `android/gradle.properties` (currently `true` = allowed, for closed testing only; must be `false` for the Play Store release).
   - HTTPS only, trusting system CAs only (`network_security_config.xml`).
   - `allowBackup=false` with data-extraction rules excluding everything.
   - Keystore-backed secure storage.

@@ -14,7 +14,7 @@ A private social connection network for Kerala: Bumble-style swiping on top of I
   - Optional selfie verification is reviewed by staff and earns a blue Verified badge.
   - An "Appears under 18" report hides the profile from Discover until a moderator reviews it.
 - Chat (text + 45 s voice notes) opens only between connections (accepted or mutual requests), and only for Vouby Peek members.
-- `FLAG_SECURE` is set on the Android window, so screenshots, screen recording and Recents previews are blocked everywhere in the app.
+- `FLAG_SECURE` blocks screenshots, screen recording and Recents previews everywhere in the app **when `vouby.allowScreenshots=false`** in `android/gradle.properties`. It is currently `true` (screenshots allowed) for closed testing; set it to `false` before publishing to the Play Store.
 - Phone numbers, @handles and URLs are stripped from bios and opening messages on the client. The database rejects them in bios too.
 - **Design:** Geist type, Phosphor icons, light and dark themes, a frosted profile card, iOS-style transitions, and short UI sounds with paired haptics (they follow silent mode and can be turned off under You → Sounds). It respects the system "remove animations" setting.
 - **Chats are end-to-end encrypted** (Olm / Double Ratchet via the audited `vodozemac` Rust library). Photos are validated, stripped of EXIF/GPS, moderated, and stored AES-256-GCM encrypted. Two-step verification, device and session management, block/report with consent-based evidence, and a staff dashboard with an audit trail are included. See **[SECURITY.md](SECURITY.md)** for the full architecture, its known limitations, and the tests. It has not yet been independently audited.

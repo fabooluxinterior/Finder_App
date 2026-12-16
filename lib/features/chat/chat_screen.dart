@@ -20,6 +20,7 @@ import '../../core/errors.dart';
 import '../../core/brand.dart';
 import '../../core/feedback.dart';
 import '../../core/sanitizer.dart';
+import '../../core/screenshots.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../data/backend.dart';
@@ -2166,7 +2167,9 @@ class _PrivacyPill extends StatelessWidget {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                encrypted ? 'End-to-end encrypted. Screenshots are off.' : 'Demo chat, not encrypted. Screenshots are off.',
+                encrypted
+                    ? 'End-to-end encrypted.${ScreenshotPolicy.blocked ? ' Screenshots are off.' : ''}'
+                    : 'Demo chat, not encrypted.${ScreenshotPolicy.blocked ? ' Screenshots are off.' : ''}',
                 style: TextStyle(fontSize: 13, height: 18 / 13, color: c.ink3),
               ),
             ),
@@ -2200,7 +2203,7 @@ class _ThreadIntro extends ConsumerWidget {
             Text(
               encrypted
                   ? 'Messages and voice notes are end-to-end encrypted. Only you and ${peer.firstName} can read them.'
-                  : 'Say hi. Screenshots are blocked in this chat.',
+                  : (ScreenshotPolicy.blocked ? 'Say hi. Screenshots are blocked in this chat.' : 'Say hi.'),
               textAlign: TextAlign.center,
               style: t.bodyMedium?.copyWith(color: c.muted),
             ),

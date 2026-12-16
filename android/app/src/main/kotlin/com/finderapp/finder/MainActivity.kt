@@ -177,10 +177,13 @@ class MainActivity : FlutterActivity() {
         // FLAG_SECURE before the Flutter surface attaches: blocks screenshots,
         // screen recording, casting to insecure displays and Recents thumbnails
         // on every screen (deck, profiles, requests, chat).
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE,
-        )
+        // Skipped while vouby.allowScreenshots=true in android/gradle.properties (closed testing only).
+        if (!BuildConfig.ALLOW_SCREENSHOTS) {
+            window.setFlags(
+                WindowManager.LayoutParams.FLAG_SECURE,
+                WindowManager.LayoutParams.FLAG_SECURE,
+            )
+        }
         super.onCreate(savedInstanceState)
     }
 
@@ -210,10 +213,10 @@ class MainActivity : FlutterActivity() {
         // Back on the home screen sends the app to the background (like the
         // Home button) instead of closing it, so nothing restarts.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "vouby/app").setMethodCallHandler { call, result ->
-            if (call.method == "moveToBackground") {
-                result.success(moveTaskToBack(true))
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "moveToBackground" -> result.success(moveTaskToBack(true))
+                "screenshotsBlocked" -> result.success(!BuildConfig.ALLOW_SCREENSHOTS)
+                else -> result.notImplemented()
             }
         }
     }

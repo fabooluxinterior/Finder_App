@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/brand.dart';
 import '../../core/pinch_zoom.dart';
+import '../../core/screenshots.dart';
 import '../../core/theme.dart';
 import '../../core/widgets.dart';
 import '../../models/profile.dart';
@@ -318,9 +319,13 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  backend.isEndToEndEncrypted
-                                      ? 'Chats stay end-to-end encrypted and screenshots are blocked.'
-                                      : 'Screenshots are blocked in chats.',
+                                  ScreenshotPolicy.blocked
+                                      ? (backend.isEndToEndEncrypted
+                                            ? 'Chats stay end-to-end encrypted and screenshots are blocked.'
+                                            : 'Screenshots are blocked in chats.')
+                                      : (backend.isEndToEndEncrypted
+                                            ? 'Chats stay end-to-end encrypted.'
+                                            : 'Chats are private between you and the other person.'),
                                   style: TextStyle(fontSize: 14, height: 20 / 14, color: c.ink3),
                                 ),
                               ],
