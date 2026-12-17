@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/errors.dart';
 
 import 'package:flutter/material.dart';
@@ -50,6 +52,9 @@ class _PaywallSheet extends ConsumerStatefulWidget {
 class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   bool _busy = false;
 
+  /// Set once a purchase (or restore) went through: the sheet swaps to a short "plan is active" animation, then closes.
+  PlanTier? _activated;
+
   /// Which plan's perk list is open. Both start closed; a tap opens one, a second tap closes it.
   PlanTier? _open;
   late PlanTier _selected =
@@ -61,10 +66,13 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   /// The server learns the new plan from RevenueCat a moment after the purchase; refresh a few times.
   void _refreshPlan() {
     ref.invalidate(featureGateProvider);
+    ref.invalidate(accessStatusProvider);
+    ref.invalidate(profileViewersProvider);
     for (final s in const [3, 8]) {
       Future.delayed(Duration(seconds: s), () {
         try {
           ref.invalidate(featureGateProvider);
+          ref.invalidate(accessStatusProvider);
         } catch (_) {}
       });
     }
@@ -79,8 +87,16 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
       if (ok) {
         Fx.instance.unlock();
         _refreshPlan();
-        Navigator.pop(context, true);
-        showSnack(context, '${restore ? 'Your plan' : _selected.label} is active', icon: PhosphorIconsFill.lightning);
+        // Keep the sheet open for a moment so the unlock animation is actually seen, then close it.
+        final nav = Navigator.of(context);
+        final messenger = context;
+        setState(() => _activated = restore ? ref.read(featureGateProvider).value?.tier ?? _selected : _selected);
+        await Future<void>.delayed(const Duration(milliseconds: 1900));
+        if (!mounted) return;
+        nav.pop(true);
+        if (messenger.mounted) {
+          showSnack(messenger, '${restore ? 'Your plan' : _selected.label} is active', icon: PhosphorIconsFill.lightning);
+        }
       } else if (restore) {
         showSnack(context, 'No active subscription found on this Google account.');
       }
@@ -103,6 +119,9 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
     final price = _selected == PlanTier.spotlight ? spotlightPrice : peekPrice;
     final district = gate.showDistrictSpotlight;
     final owned = gate.tier;
+
+    final done = _activated;
+    if (done != null) return _Activated(tier: done);
 
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -396,6 +415,100 @@ class _PerkLine extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text(text, style: t.bodySmall?.copyWith(color: c.ink2)),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown inside the sheet right after a plan is activated: a lightning badge that springs in with a soft ring,
+/// the plan name and what just opened up. Plays for about two seconds, then the sheet closes.
+class _Activated extends StatelessWidget {
+  const _Activated({required this.tier});
+  final PlanTier tier;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final t = Theme.of(context).textTheme;
+    final spot = tier == PlanTier.spotlight;
+    final lines = spot
+        ? const ['All-time viewers', 'Incognito', '30 rewinds', '4 Spotlights']
+        : const ['Unlimited swipes', 'Likes list', 'Viewers (24 h)', '15 rewinds'];
+    return Container(
+      key: const Key('plan-activated'),
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: EdgeInsets.fromLTRB(22, 36, 22, 30 + MediaQuery.paddingOf(context).bottom * 0.5),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(36)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: Motion.of(context, const Duration(milliseconds: 900)),
+            curve: Curves.easeOutBack,
+            builder: (_, v, _) {
+              final ring = Curves.easeOut.transform(v.clamp(0.0, 1.0));
+              return SizedBox(
+                width: 132,
+                height: 132,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Opacity(
+                      opacity: (1 - ring).clamp(0.0, 1.0),
+                      child: Container(
+                        width: 84 + 48 * ring,
+                        height: 84 + 48 * ring,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.accent, width: 3),
+                        ),
+                      ),
+                    ),
+                    Transform.scale(
+                      scale: v.clamp(0.0, 1.3),
+                      child: Container(
+                        width: 84,
+                        height: 84,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: c.accent,
+                          boxShadow: [BoxShadow(color: c.accent.withValues(alpha: 0.4), blurRadius: 28 * v, spreadRadius: 2)],
+                        ),
+                        child: const Icon(PhosphorIconsFill.lightning, color: Colors.white, size: 42),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 18),
+          Text(
+            '${tier.label} is active',
+            textAlign: TextAlign.center,
+            style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text('Your features are unlocked.', style: t.bodyMedium?.copyWith(color: c.muted)),
+          const SizedBox(height: 16),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final l in lines)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(color: c.accent.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(99)),
+                  child: Text(
+                    l,
+                    style: t.labelMedium?.copyWith(color: c.accent, fontWeight: FontWeight.w600),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
