@@ -1120,7 +1120,7 @@ class DemoBackend implements FinderBackend {
   int _spotlightsUsed = 0;
 
   int get _rewindLimit => switch (_demoTier) {
-    PlanTier.spotlight => 50,
+    PlanTier.spotlight => 15,
     PlanTier.peek => 15,
     PlanTier.free => 3,
   };
@@ -1137,7 +1137,7 @@ class DemoBackend implements FinderBackend {
           ((t == PlanTier.spotlight
                       ? 4
                       : t == PlanTier.peek
-                      ? 2
+                      ? 5
                       : 0) -
                   _spotlightsUsed)
               .clamp(0, 9),

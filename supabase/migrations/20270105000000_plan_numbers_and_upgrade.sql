@@ -1,6 +1,6 @@
 -- migration-id: 20270105000000_plan_numbers_and_upgrade
--- description: (1) Plan limits as specified by the owner: Vouby Spotlight 50 rewinds a month, 1 intro note a week on both
---   plans (Peek keeps 15 rewinds). (2) The Help answer that quotes those numbers is reworded, only while it is still the
+-- description: (1) Plan limits as specified by the owner: Vouby Spotlight 15 rewinds a month (Peek 15 too), Peek 5 District
+--   Spotlights a month (Spotlight keeps 4), 1 intro note a week on both plans. (2) The Help answer that quotes those numbers is reworded, only while it is still the
 --   exact default text. (3) Server-side plan prices (plan_prices) and a payment/event log (billing_events) so an upgrade
 --   from Peek to Spotlight is calculated from stored prices and recorded payments, never from a constant in the app.
 --   (4) plan_upgrade_quote(): Spotlight price minus the eligible Peek payment = amount due now; the monthly renewal is
@@ -19,14 +19,14 @@ create or replace function public.plan_limits(p_tier text)
 returns table (swipes_per_day int, rewinds_per_month int, spotlights_per_month int, notes_per_week int)
 language sql immutable as $$
   select case when p_tier = 'free' then 25 end,
-         case p_tier when 'spotlight' then 50 when 'peek' then 15 else 3 end,
-         case p_tier when 'spotlight' then 4 when 'peek' then 2 else 0 end,
+         case p_tier when 'spotlight' then 15 when 'peek' then 15 else 3 end,
+         case p_tier when 'spotlight' then 4 when 'peek' then 5 else 0 end,
          case p_tier when 'spotlight' then 1 when 'peek' then 1 else 0 end;
 $$;
 
 -- 2. Help answer (exact match on the text written by 20270103000000, one narrow row).
 update public.support_bot_replies
-   set answer = 'Vouby Peek is ₹79 a month: unlimited swipes, 15 rewinds a month, your full likes list, who viewed you in the last 24 hours with one-tap Send Request, 2 District Spotlights a month and 1 intro note a week. Vouby Spotlight is ₹149 a month and includes everything in Peek, plus 50 rewinds, everyone who ever viewed you with how many times, 4 Spotlights, 1 intro note a week and Incognito. New accounts get a free 7-day trial of Peek features, and nothing is charged automatically.'
+   set answer = 'Vouby Peek is ₹79 a month: unlimited swipes, 15 rewinds a month, your full likes list, who viewed you in the last 24 hours with one-tap Send Request, 5 District Spotlights a month and 1 intro note a week. Vouby Spotlight is ₹149 a month and includes everything in Peek, plus 15 rewinds, everyone who ever viewed you with how many times, 4 Spotlights, 1 intro note a week and Incognito. New accounts get a free 7-day trial of Peek features, and nothing is charged automatically.'
  where category = 'subscription' and title = 'What are Vouby Peek and Vouby Spotlight?'
    and answer = 'Vouby Peek is ₹79 a month: unlimited swipes, 15 rewinds a month, your full likes list, who viewed you in the last 24 hours with one-tap Send Request, 2 District Spotlights a month and 2 intro notes a week. Vouby Spotlight is ₹149 a month and includes everything in Peek, plus 30 rewinds, everyone who ever viewed you with how many times, 4 Spotlights, 10 notes a week and Incognito. New accounts get a free 7-day trial of Peek features, and nothing is charged automatically.';
 
@@ -143,6 +143,6 @@ grant execute on function public.demo_activate_plan(text) to authenticated;
 
 insert into public.schema_change_log (migration_id, description, tables, columns_added)
 values ('20270105000000_plan_numbers_and_upgrade',
-        'Spotlight 50 rewinds, 1 intro note a week; plan prices and billing events tables; plan_upgrade_quote(); demo purchases recorded',
+        'Spotlight 15 rewinds, Peek 5 Spotlights, 1 intro note a week; plan prices and billing events tables; plan_upgrade_quote(); demo purchases recorded',
         array['public.plan_prices', 'public.billing_events', 'public.support_bot_replies'], array[]::text[])
 on conflict (migration_id) do nothing;

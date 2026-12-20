@@ -38,7 +38,7 @@ select pg_temp.expect((select premium_expires_at from public.profiles where id =
 -- Spotlight (an upgrade from Peek)
 select public.demo_activate_plan('spotlight');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'Spotlight bought: tier is spotlight');
-select pg_temp.expect((select rewinds_limit from public.my_limits()) = 50, 'Spotlight: 50 rewinds');
+select pg_temp.expect((select rewinds_limit from public.my_limits()) = 15, 'Spotlight: 15 rewinds');
 -- Asking for Peek while Spotlight is running changes nothing (no duplicate or lower plan)
 select public.demo_activate_plan('peek');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'Peek while on Spotlight changes nothing');

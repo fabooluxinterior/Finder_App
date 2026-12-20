@@ -32,7 +32,7 @@ select pg_temp.expect((select swipes_left from public.my_limits()) is null, 'Pee
 select pg_temp.expect((select rewinds_limit from public.my_limits()) = 15, 'Peek has 15 rewinds');
 select pg_temp.as_user('03');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'paid Spotlight tier');
-select pg_temp.expect((select rewinds_limit from public.my_limits()) = 50, 'Spotlight has 50 rewinds');
+select pg_temp.expect((select rewinds_limit from public.my_limits()) = 15, 'Spotlight has 15 rewinds');
 select pg_temp.expect((select spotlights_left from public.my_limits()) = 4, 'Spotlight has 4 spotlights');
 
 -- the tier cannot be set from the client
@@ -131,12 +131,27 @@ reset role;
 update public.profiles set spotlight_expires_at = now() - interval '1 minute' where id = '00000000-0000-0000-0000-000000000002';
 set role authenticated;
 select pg_temp.as_user('02');
-select public.activate_district_spotlight('Kochi', 2);
+select public.activate_district_spotlight('Kochi', 99);
 reset role;
 update public.profiles set spotlight_expires_at = now() - interval '1 minute' where id = '00000000-0000-0000-0000-000000000002';
 set role authenticated;
 select pg_temp.as_user('02');
-select pg_temp.expect_fail($$select public.activate_district_spotlight('Kochi', 2)$$, 'Peek has only 2 a month, and the client limit cannot raise it');
+select public.activate_district_spotlight('Kochi', 99);
+reset role;
+update public.profiles set spotlight_expires_at = now() - interval '1 minute' where id = '00000000-0000-0000-0000-000000000002';
+set role authenticated;
+select pg_temp.as_user('02');
+select public.activate_district_spotlight('Kochi', 99);
+reset role;
+update public.profiles set spotlight_expires_at = now() - interval '1 minute' where id = '00000000-0000-0000-0000-000000000002';
+set role authenticated;
+select pg_temp.as_user('02');
+select public.activate_district_spotlight('Kochi', 99);
+reset role;
+update public.profiles set spotlight_expires_at = now() - interval '1 minute' where id = '00000000-0000-0000-0000-000000000002';
+set role authenticated;
+select pg_temp.as_user('02');
+select pg_temp.expect_fail($$select public.activate_district_spotlight('Kochi', 99)$$, 'Peek has only 5 a month, and the client limit cannot raise it');
 
 -- the deck puts a running Spotlight first
 reset role;

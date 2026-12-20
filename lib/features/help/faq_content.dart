@@ -93,7 +93,7 @@ const faqCategories = <FaqCategory>[
     Faq(
       'What is the difference between the two plans?',
       'Vouby Peek: unlimited swipes, 15 rewinds a month, your full likes list, who viewed you in the last 24 hours with '
-          'one-tap Send Request, 2 District Spotlights a month and 1 intro note a week. Vouby Spotlight adds 50 rewinds, '
+          'one-tap Send Request, 5 District Spotlights a month and 1 intro note a week. Vouby Spotlight adds 15 rewinds, '
           'everyone who ever viewed you and how many times, 4 Spotlights, 1 intro note a week and Incognito.',
     ),
     Faq(

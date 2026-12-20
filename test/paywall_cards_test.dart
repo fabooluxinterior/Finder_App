@@ -35,18 +35,18 @@ void main() {
     );
     await t.tap(find.text('open'));
     await t.pumpAndSettle();
-    expect(find.text('15 rewinds a month'), findsNothing);
-    expect(find.text('50 rewinds a month'), findsNothing);
+    expect(find.text('Unlimited swipes'), findsNothing);
+    expect(find.text('Everything in Peek'), findsNothing);
     await t.tap(find.text('Vouby Peek'));
     await t.pumpAndSettle();
-    expect(find.text('15 rewinds a month'), findsOneWidget);
+    expect(find.text('Unlimited swipes'), findsOneWidget);
     await t.tap(find.text('Vouby Spotlight'));
     await t.pumpAndSettle();
-    expect(find.text('15 rewinds a month'), findsNothing);
-    expect(find.text('50 rewinds a month'), findsOneWidget);
+    expect(find.text('Unlimited swipes'), findsNothing);
+    expect(find.text('Everything in Peek'), findsOneWidget);
     await t.tap(find.text('Vouby Spotlight'));
     await t.pumpAndSettle();
-    expect(find.text('50 rewinds a month'), findsNothing);
+    expect(find.text('Everything in Peek'), findsNothing);
   });
 
   testWidgets('demo purchase shows the activation animation, then closes the sheet', (t) async {

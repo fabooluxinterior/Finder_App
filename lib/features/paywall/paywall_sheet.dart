@@ -192,7 +192,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                 const _PerkLine(PhosphorIconsBold.heart, 'Full likes list with accept and decline'),
                 const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '15 rewinds a month'),
                 const _PerkLine(PhosphorIconsBold.eye, 'Who viewed you, last 24 hours, with one-tap Send Request'),
-                if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '2 District Spotlights a month (30 minutes each)'),
+                if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '5 District Spotlights a month (30 minutes each)'),
                 const _PerkLine(PhosphorIconsBold.notePencil, '1 intro note a week'),
               ],
             ),
@@ -211,7 +211,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
               perks: [
                 const _PerkLine(PhosphorIconsBold.plus, 'Everything in Peek', gold: true),
                 const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count (“Viewed 3×”)', gold: true),
-                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '50 rewinds a month', gold: true),
+                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '15 rewinds a month', gold: true),
                 if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '4 District Spotlights a month', gold: true),
                 const _PerkLine(PhosphorIconsBold.notePencil, '1 intro note a week', gold: true),
                 const _PerkLine(PhosphorIconsBold.ghost, 'Incognito browsing: your views aren’t recorded', gold: true),
@@ -477,7 +477,7 @@ class _Activated extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final spot = tier == PlanTier.spotlight;
     final lines = spot
-        ? const ['All-time viewers', 'Incognito', '50 rewinds', '4 Spotlights']
+        ? const ['All-time viewers', 'Incognito', '15 rewinds', '4 Spotlights']
         : const ['Unlimited swipes', 'Likes list', 'Viewers (24 h)', '15 rewinds'];
     return Container(
       key: const Key('plan-activated'),
@@ -652,7 +652,7 @@ class _UpgradeView extends StatelessWidget {
             const SizedBox(height: 14),
             const _PerkLine(PhosphorIconsBold.plus, 'Everything in Peek', gold: true),
             const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count', gold: true),
-            const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '50 rewinds a month', gold: true),
+            const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '15 rewinds a month', gold: true),
             const _PerkLine(PhosphorIconsBold.ghost, 'Incognito browsing', gold: true),
             const SizedBox(height: 12),
             Divider(color: c.hair, height: 1),

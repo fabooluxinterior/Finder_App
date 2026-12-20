@@ -71,8 +71,10 @@ reset role;
 update public.plan_prices set monthly_rupees = 149 where tier = 'spotlight';
 
 -- limits as specified
-select pg_temp.expect((select rewinds_per_month from public.plan_limits('spotlight')) = 50, 'Spotlight 50 rewinds');
+select pg_temp.expect((select rewinds_per_month from public.plan_limits('spotlight')) = 15, 'Spotlight 15 rewinds');
 select pg_temp.expect((select rewinds_per_month from public.plan_limits('peek')) = 15, 'Peek 15 rewinds');
+select pg_temp.expect((select spotlights_per_month from public.plan_limits('peek')) = 5, 'Peek 5 Spotlights');
+select pg_temp.expect((select spotlights_per_month from public.plan_limits('spotlight')) = 4, 'Spotlight 4 Spotlights');
 select pg_temp.expect((select notes_per_week from public.plan_limits('spotlight')) = 1 and (select notes_per_week from public.plan_limits('peek')) = 1, '1 intro note a week on both');
 select pg_temp.expect((select notes_per_week from public.plan_limits('free')) = 0, 'Free: no notes');
 select 'quote tests passed' as result;
