@@ -266,7 +266,7 @@ class _SuggestionsScreenState extends ConsumerState<SuggestionsScreen> {
               : _Message(
                   icon: PhosphorIconsRegular.sparkle,
                   title: 'No new suggestions right now',
-                  body: 'Add interests or prompts, connect Spotify, or widen your preferences to see more people.',
+                  body: 'Add interests, prompts or your music taste, or widen your preferences to see more people.',
                   action: 'Discovery preferences',
                   onAction: () => Navigator.push(
                     context,

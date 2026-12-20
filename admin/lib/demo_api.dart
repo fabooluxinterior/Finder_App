@@ -230,7 +230,6 @@ class DemoAdminApi extends AdminApi {
   Future<List<IntegrationStatus>> integrations({String? validate}) async {
     if (validate != null) {
       _validated[validate] = switch (validate) {
-        'spotify' => (valid: true, message: 'Spotify accepted the client ID and secret.', at: DateTime.now()),
         'media_keys' => (valid: true, message: 'Active key encrypts and decrypts correctly.', at: DateTime.now()),
         _ => (valid: false, message: 'Not configured: GOOGLE_VISION_API_KEY.', at: DateTime.now()),
       };
@@ -249,13 +248,6 @@ class DemoAdminApi extends AdminApi {
     return [
       s('supabase', 'Supabase (service access)', true, const [], 'Provided automatically to edge functions by Supabase.'),
       s('media_keys', 'Photo encryption keys', true, const [], 'supabase secrets set MEDIA_KEKS=... MEDIA_KEK_ACTIVE=...'),
-      s(
-        'spotify',
-        'Spotify',
-        false,
-        const [],
-        'Spotify dashboard → Basic Information; supabase secrets set SPOTIFY_CLIENT_ID=...',
-      ),
       s('revenuecat', 'RevenueCat webhook (Vouby Peek)', false, const [], 'supabase secrets set REVENUECAT_WEBHOOK_AUTH=...'),
       s('moderation', 'Image moderation (Google Vision)', false, const [
         'GOOGLE_VISION_API_KEY',

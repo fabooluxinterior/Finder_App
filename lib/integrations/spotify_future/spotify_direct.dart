@@ -4,11 +4,10 @@ import 'dart:math';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:http/http.dart' as http;
 
-import '../core/errors.dart';
-import '../models/profile.dart';
+import 'package:finder_app/core/errors.dart';
+import 'package:finder_app/models/profile.dart';
 
 /// Opens the consent page and returns the full redirect URL.
 typedef SpotifyAuthenticator = Future<String> Function(Uri url, String callbackScheme);
@@ -70,11 +69,11 @@ class SpotifyDirect {
   /// vouby-spotify://callback link.
   static String get redirectUri => kIsWeb ? Uri.base.resolve('spotify_callback.html').toString() : '$callbackScheme://callback';
 
-  static Future<String> _webAuth(Uri url, String scheme) => FlutterWebAuth2.authenticate(
-    url: url.toString(),
-    callbackUrlScheme: scheme,
-    options: const FlutterWebAuth2Options(windowName: '_blank'),
-  );
+  /// Opens the browser consent page. Spotify is off, so the browser plugin is not part of the app. To switch Spotify on,
+  /// add `flutter_web_auth_2` back (see docs/SPOTIFY_FUTURE.md) and pass an authenticator that calls
+  /// `FlutterWebAuth2.authenticate(url: url.toString(), callbackUrlScheme: scheme)`.
+  static Future<String> _webAuth(Uri url, String scheme) async =>
+      throw UnsupportedError('Spotify sign-in is switched off (docs/SPOTIFY_FUTURE.md).');
 
   String _random(int n) {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';

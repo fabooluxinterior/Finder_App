@@ -31,6 +31,50 @@ const spotlightProductId = 'vouby_spotlight_149';
 const peekEntitlement = 'peek';
 const spotlightEntitlement = 'spotlight';
 
+/// What an upgrade from Vouby Peek to Vouby Spotlight costs, worked out by the server from stored prices and recorded
+/// payments (public.plan_upgrade_quote). The app only shows it; it never calculates the amount itself.
+class UpgradeQuote {
+  const UpgradeQuote({
+    this.currentTier = 'none',
+    this.targetPrice = spotlightMonthlyRupees,
+    this.eligiblePaid = 0,
+    double? upgradeAmount,
+    double? renewalAmount,
+    this.canUpgrade = false,
+    this.reason,
+    this.planEndsAt,
+  }) : upgradeAmount = upgradeAmount ?? (targetPrice - eligiblePaid),
+       renewalAmount = renewalAmount ?? targetPrice;
+
+  /// 'none' (no paid plan), 'peek' or 'spotlight'.
+  final String currentTier;
+  final num targetPrice;
+  final num eligiblePaid;
+  final num upgradeAmount;
+
+  /// What the next monthly renewal costs: always the full Spotlight price, never the upgrade difference.
+  final num renewalAmount;
+  final bool canUpgrade;
+
+  /// 'NO_PLAN' or 'ALREADY_SPOTLIGHT' when [canUpgrade] is false.
+  final String? reason;
+  final DateTime? planEndsAt;
+
+  factory UpgradeQuote.fromJson(Map<String, dynamic> m) => UpgradeQuote(
+    currentTier: (m['current_tier'] as String?) ?? 'none',
+    targetPrice: (m['target_price'] as num?) ?? spotlightMonthlyRupees,
+    eligiblePaid: (m['eligible_paid'] as num?) ?? 0,
+    upgradeAmount: (m['upgrade_amount'] as num?)?.toDouble(),
+    renewalAmount: (m['renewal_amount'] as num?)?.toDouble(),
+    canUpgrade: (m['can_upgrade'] as bool?) ?? false,
+    reason: m['reason'] as String?,
+    planEndsAt: DateTime.tryParse((m['plan_ends_at'] as String?) ?? '')?.toLocal(),
+  );
+}
+
+/// "₹70" or "₹70.50": whole rupees without decimals.
+String rupees(num v) => v == v.roundToDouble() ? '₹${v.round()}' : '₹${v.toStringAsFixed(2)}';
+
 /// Free swipes a day (the server enforces it).
 const freeSwipesPerDay = 25;
 

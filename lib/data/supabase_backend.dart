@@ -36,13 +36,17 @@ import '../security/e2ee_engine.dart';
 import '../security/message_vault.dart';
 import '../security/secure_kv.dart';
 import 'backend.dart';
-import 'spotify_direct.dart';
+
+import 'package:finder_app/integrations/spotify_future/spotify_direct.dart';
+import 'package:finder_app/integrations/spotify_future/spotify_future.dart';
+
 import 'supabase_key_directory.dart';
 
 class SupabaseBackend implements FinderBackend {
   SupabaseBackend(this._db, {required SecureKv kv, SpotifyDirect? spotify})
     : _kv = kv,
-      _spotify = spotify ?? (SpotifyDirect.configured ? SpotifyDirect(clientId: SpotifyDirect.envClientId) : null),
+      _spotify =
+          spotify ?? (spotifyEnabled && SpotifyDirect.configured ? SpotifyDirect(clientId: SpotifyDirect.envClientId) : null),
       _vault = MessageVault(kv),
       _engine = E2eeEngine(
         directory: SupabaseKeyDirectory(_db),
@@ -559,6 +563,8 @@ class SupabaseBackend implements FinderBackend {
   /// Otherwise the older server flow.
   @override
   Future<Uri> musicAuthorizeUrl() => _guard(() async {
+    // Spotify is off (see integrations/spotify_future): no sign-in, no call to Spotify or to music-connect.
+    if (!spotifyEnabled) throw const AppException(AppErrorCode.unknown, 'Spotify isn’t available.');
     final sp = _spotify;
     if (sp != null) {
       final tokens = await sp.connect();
@@ -579,6 +585,7 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<MusicSyncResult> syncMusic({bool force = false}) => _guard(() async {
+    if (!spotifyEnabled) return MusicSyncResult.cached; // Spotify is off: nothing to import, no call to music-sync
     final sp = _spotify;
     final tokens0 = sp == null ? null : await _loadTokens();
     if (sp != null && tokens0 != null) {
@@ -694,6 +701,7 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<MusicSearchResult> searchMusic(String query) => _guard(() async {
+    if (!spotifyEnabled) return const MusicSearchResult(); // the Spotify catalogue search (music-pick) is off
     try {
       final res = await _db.functions.invoke('music-pick', body: {'action': 'search', 'q': query});
       final m = res.data as Map;
@@ -711,6 +719,7 @@ class SupabaseBackend implements FinderBackend {
 
   @override
   Future<void> saveMusicPicks({required List<MusicArtist> artists, required List<MusicTrack> tracks}) => _guard(() async {
+    if (!spotifyEnabled) throw const AppException(AppErrorCode.unknown, 'Spotify isn’t available.');
     try {
       await _db.functions.invoke(
         'music-pick',
@@ -1341,6 +1350,19 @@ class SupabaseBackend implements FinderBackend {
       if (e.hint == 'DEMO_PAYMENTS_OFF') {
         throw const AppException(AppErrorCode.unknown, 'Payments aren’t open yet.');
       }
+      rethrow;
+    }
+  });
+
+  @override
+  Future<UpgradeQuote> upgradeQuote() => _guard(() async {
+    try {
+      final rows = await _db.rpc('plan_upgrade_quote', params: {'p_target': 'spotlight'}) as List;
+      if (rows.isEmpty) return const UpgradeQuote();
+      return UpgradeQuote.fromJson((rows.first as Map).cast<String, dynamic>());
+    } on PostgrestException catch (e) {
+      // Not on this database yet: no upgrade offered, the normal purchase flow stays.
+      if (e.code == 'PGRST202') return const UpgradeQuote();
       rethrow;
     }
   });

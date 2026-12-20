@@ -38,10 +38,10 @@ select pg_temp.expect((select premium_expires_at from public.profiles where id =
 -- Spotlight (an upgrade from Peek)
 select public.demo_activate_plan('spotlight');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'Spotlight bought: tier is spotlight');
-select pg_temp.expect((select rewinds_limit from public.my_limits()) = 30, 'Spotlight: 30 rewinds');
--- Back to Peek (a demo plan can be switched)
+select pg_temp.expect((select rewinds_limit from public.my_limits()) = 50, 'Spotlight: 50 rewinds');
+-- Asking for Peek while Spotlight is running changes nothing (no duplicate or lower plan)
 select public.demo_activate_plan('peek');
-select pg_temp.expect((select tier from public.my_limits()) = 'peek', 'switching back to Peek works');
+select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'Peek while on Spotlight changes nothing');
 
 -- 02: Spotlight straight away
 select pg_temp.as_user('02');
@@ -54,7 +54,7 @@ select public.demo_activate_plan('peek');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'a longer Spotlight stays Spotlight');
 select pg_temp.expect((select premium_expires_at from public.profiles where id = auth.uid()) > now() + interval '190 days', 'and keeps its end date');
 reset role;
-select pg_temp.expect((select count(*) from public.security_events where kind = 'demo_plan_activated') >= 5, 'each activation is logged');
+select pg_temp.expect((select count(*) from public.security_events where kind = 'demo_plan_activated') >= 3, 'each real activation is logged (duplicates are not)');
 -- window closed again
 update public.app_private_settings set value = '2000-01-01' where key = 'payments_demo_until';
 set role authenticated;

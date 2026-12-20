@@ -30,15 +30,6 @@ export const SERVICES: ServiceSpec[] = [
       "supabase secrets set MEDIA_KEKS=... MEDIA_KEK_ACTIVE=... (see .env.example). Add a new key version; never replace or delete an existing one.",
   },
   {
-    service: "spotify",
-    label: "Spotify",
-    required: false,
-    vars: ["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET", "SPOTIFY_REDIRECT_URI"],
-    optionalVars: ["MUSIC_RETURN_URL"],
-    setup:
-      "Spotify dashboard → your app → Basic Information; then supabase secrets set SPOTIFY_CLIENT_ID=... SPOTIFY_CLIENT_SECRET=... SPOTIFY_REDIRECT_URI=https://<ref>.supabase.co/functions/v1/music-callback",
-  },
-  {
     service: "revenuecat",
     label: "RevenueCat webhook (Vouby Peek)",
     required: false,
@@ -171,22 +162,6 @@ export async function validate(
   if (missing.length) return { valid: false, message: `Not configured: ${missing.join(", ")}.` };
   try {
     switch (service) {
-      case "spotify": {
-        const basic = btoa(`${env("SPOTIFY_CLIENT_ID")}:${env("SPOTIFY_CLIENT_SECRET")}`);
-        const res = await f("https://accounts.spotify.com/api/token", {
-          method: "POST",
-          headers: { Authorization: `Basic ${basic}`, "Content-Type": "application/x-www-form-urlencoded" },
-          body: "grant_type=client_credentials",
-        });
-        await res.body?.cancel();
-        if (res.ok) return { valid: true, message: "Spotify accepted the client ID and secret." };
-        return {
-          valid: false,
-          message: res.status === 400 || res.status === 401
-            ? "Spotify rejected the client ID or secret."
-            : `Spotify answered ${res.status}; try again later.`,
-        };
-      }
       case "media_keys": {
         const ok = deps.mediaRoundtrip ? await deps.mediaRoundtrip() : false;
         return ok

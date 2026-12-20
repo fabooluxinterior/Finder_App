@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/phosphor.dart';
-import '../../core/spotify_logo.dart';
+import 'package:finder_app/core/phosphor.dart';
 
-import '../../models/profile.dart';
+import 'spotify_logo.dart';
+
+import 'package:finder_app/models/profile.dart';
 
 /// Black-theme palette for the Spotify card (approved layout: logo + heading,
 /// artist pills with round photos, dividers between sections).

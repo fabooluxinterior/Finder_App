@@ -25,6 +25,7 @@ import '../../providers.dart';
 import 'profile_editor_screen.dart';
 import '../suggestions/discovery_preferences_screen.dart';
 import '../../models/profile_catalog.dart' show genderLabel;
+import '../../models/profile_completion.dart';
 import '../profile_builder/completion_meter.dart';
 import '../profile_builder/profile_update_banner.dart';
 import '../paywall/paywall_sheet.dart';
@@ -405,7 +406,8 @@ class _ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.fc;
-    final pct = me.completionScore.clamp(0, 100);
+    // Same rule as the Profile strength card below, so the two never disagree.
+    final pct = ProfileCompletion.of(me).score.clamp(0, 100);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -431,18 +433,20 @@ class _ProfileCard extends StatelessWidget {
                     painter: _RingPainter(progress: pct / 100, track: c.hair, color: c.accent),
                   ),
                   Avatar(url: me.primaryPhoto, name: me.fullName, size: 54),
-                  Positioned(
-                    right: -6,
-                    bottom: -4,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-                      decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(9)),
-                      child: Text(
-                        '$pct%',
-                        style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.paper),
+                  // Only while something is still missing; it comes back if required info is removed.
+                  if (pct < 100)
+                    Positioned(
+                      right: -6,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                        decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(9)),
+                        child: Text(
+                          '$pct%',
+                          style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.paper),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ),

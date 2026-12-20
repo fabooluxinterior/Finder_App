@@ -225,7 +225,6 @@ class _ProfileDetailScreenState extends ConsumerState<ProfileDetailScreen> {
                                     ),
                                   ),
                                   if (profile.isVerified) const VerifiedBadge(size: 26),
-                                  if (profile.isPremium) const PlanBadge(large: true),
                                 ],
                               ),
                               const SizedBox(height: 8),

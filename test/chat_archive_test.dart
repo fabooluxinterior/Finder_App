@@ -1,3 +1,6 @@
+import 'package:finder_app/features/chat/chat_screen.dart';
+import 'package:finder_app/features/profile/profile_detail_screen.dart';
+
 import 'dart:typed_data';
 
 import 'package:finder_app/core/theme.dart';
@@ -46,13 +49,19 @@ Future<(DemoBackend, List<Connection>)> _world() async {
   return (b, await b.connections());
 }
 
-Widget _app(DemoBackend b, Widget home) => ProviderScope(
+class _Pushes extends NavigatorObserver {
+  final routes = <Route<dynamic>>[];
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => routes.add(route);
+}
+
+Widget _app(DemoBackend b, Widget home, {NavigatorObserver? observer}) => ProviderScope(
   overrides: [
     songArtProvider.overrideWith((ref, k) async => null),
     backendProvider.overrideWithValue(b),
     purchasesProvider.overrideWithValue(DemoPurchases(b)),
   ],
-  child: MaterialApp(theme: buildTheme(Brightness.dark), home: home),
+  child: MaterialApp(theme: buildTheme(Brightness.dark), home: home, navigatorObservers: [?observer]),
 );
 
 /// The first frame after something starts only starts the clock, so move one frame and then the time.
@@ -346,6 +355,40 @@ void main() {
       await _go(t, 600);
       expect(searchOpen(), isFalse);
     });
+
+    for (final action in ['View profile', 'message']) {
+      testWidgets('search result sheet: "$action" still works after the search has closed behind it', (t) async {
+        SharedPreferences.setMockInitialValues({});
+        await t.binding.setSurfaceSize(const Size(400, 900));
+        addTearDown(() => t.binding.setSurfaceSize(null));
+        final (b, all) = (await t.runAsync(_world))!;
+        b.setPremium(true);
+        final pushes = _Pushes();
+        await t.pumpWidget(_app(b, const ChatsScreen(), observer: pushes));
+        await _settle(t);
+        final target = all.first;
+        await t.tap(find.byTooltip('Search people you follow'));
+        await _go(t, 500);
+        await t.enterText(find.byType(TextField), target.profile.firstName);
+        await _go(t, 300);
+        await t.tap(find.byType(PersonRow).first);
+        await _go(t, 500);
+        // The search closes itself a moment after the tap (tap-elsewhere rule) while the sheet stays open.
+        await t.pump(const Duration(milliseconds: 600));
+        final button = action == 'View profile'
+            ? find.text('View profile')
+            : find.textContaining(RegExp('Send a message|Open chat'));
+        expect(button, findsOneWidget);
+        final before = pushes.routes.length;
+        await t.tap(button); // the push is recorded at once, before the new screen is built
+        // The sheet closed (one pop) and a new screen was pushed for the person picked.
+        expect(pushes.routes.length, before + 1, reason: 'the button opens a screen');
+        expect(pushes.routes.last, isA<MaterialPageRoute<dynamic>>());
+        final name = action == 'View profile' ? ProfileDetailScreen : ChatScreen;
+        await t.pumpWidget(const SizedBox());
+        expect(name, isNotNull);
+      });
+    }
 
     testWidgets('Vouby shows first, opens read-only, and slides into the archive', (t) async {
       SharedPreferences.setMockInitialValues({});

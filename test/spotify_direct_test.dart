@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:finder_app/data/backend.dart';
 import 'package:finder_app/data/demo_backend.dart';
-import 'package:finder_app/data/spotify_direct.dart';
+import 'package:finder_app/integrations/spotify_future/spotify_direct.dart';
 import 'package:finder_app/models/profile.dart';
 import 'package:finder_app/security/secure_kv.dart';
 import 'package:finder_app/core/errors.dart';

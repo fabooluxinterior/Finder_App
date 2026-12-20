@@ -2,15 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/errors.dart';
-import '../../core/phosphor.dart';
-import '../../core/spotify_logo.dart';
-import '../../data/demo_backend.dart';
-import '../../core/theme.dart';
-import '../../core/widgets.dart';
-import '../../data/backend.dart';
-import '../../models/profile.dart';
-import '../../providers.dart';
+import 'package:finder_app/core/errors.dart';
+import 'package:finder_app/core/phosphor.dart';
+
+import 'spotify_logo.dart';
+
+import 'package:finder_app/data/demo_backend.dart';
+import 'package:finder_app/core/theme.dart';
+import 'package:finder_app/core/widgets.dart';
+import 'package:finder_app/data/backend.dart';
+import 'package:finder_app/models/profile.dart';
+import 'package:finder_app/providers.dart';
+
 import 'music_picker_sheet.dart';
 
 const spotifyGreen = Color(0xFF1ED760);

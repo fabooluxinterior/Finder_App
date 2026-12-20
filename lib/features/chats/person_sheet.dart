@@ -11,18 +11,25 @@ import '../paywall/paywall_sheet.dart';
 import '../profile/profile_detail_screen.dart';
 
 /// Opens the chat with [c]; chatting needs Vouby Peek (or the free trial), so the paywall comes first when it doesn't.
-Future<void> openChatWith(BuildContext context, WidgetRef ref, Connection c) async {
-  if (!isPremium(ref)) {
-    final ok = await showPaywall(context, reason: PaywallReason.messaging);
-    if (!ok || !context.mounted) return;
+Future<void> openChatWith(BuildContext context, WidgetRef ref, Connection c) =>
+    _openChat(Navigator.of(context), ref.read(premiumProvider).value ?? false, c);
+
+/// Takes the Navigator (not a widget context), so it still works when the screen that started it has gone away.
+Future<void> _openChat(NavigatorState nav, bool premium, Connection c) async {
+  if (!premium) {
+    final ok = await showPaywall(nav.context, reason: PaywallReason.messaging);
+    if (!ok || !nav.mounted) return;
   }
-  Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(peer: c.profile)));
+  nav.push(MaterialPageRoute(builder: (_) => ChatScreen(peer: c.profile)));
 }
 
 /// "View profile" or "Send a message" for someone you follow (or who follows you).
 Future<void> showPersonSheet(BuildContext context, WidgetRef ref, Connection c) {
   final fc = context.fc;
   final p = c.profile;
+  // Taken now: the list this was opened from can be closed (search ends when you tap elsewhere) while the sheet is open.
+  final nav = Navigator.of(context);
+  final container = ProviderScope.containerOf(context);
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: fc.surface,
@@ -66,7 +73,7 @@ Future<void> showPersonSheet(BuildContext context, WidgetRef ref, Connection c) 
               dark: false,
               onTap: () {
                 Navigator.pop(sheet);
-                Navigator.push(context, MaterialPageRoute(builder: (_) => ProfileDetailScreen(profile: p)));
+                nav.push(MaterialPageRoute(builder: (_) => ProfileDetailScreen(profile: p)));
               },
             ),
             const SizedBox(height: 10),
@@ -74,7 +81,7 @@ Future<void> showPersonSheet(BuildContext context, WidgetRef ref, Connection c) 
               label: c.hasChat ? 'Open chat' : 'Send a message',
               onTap: () {
                 Navigator.pop(sheet);
-                openChatWith(context, ref, c);
+                _openChat(nav, container.read(premiumProvider).value ?? false, c);
               },
             ),
           ],

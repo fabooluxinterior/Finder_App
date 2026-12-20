@@ -3,13 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/errors.dart';
-import '../../core/phosphor.dart';
-import '../../core/theme.dart';
-import '../../core/widgets.dart';
-import '../../data/backend.dart';
-import '../../models/profile.dart';
-import '../../providers.dart';
+import 'package:finder_app/core/errors.dart';
+import 'package:finder_app/core/phosphor.dart';
+import 'package:finder_app/core/theme.dart';
+import 'package:finder_app/core/widgets.dart';
+import 'package:finder_app/data/backend.dart';
+import 'package:finder_app/models/profile.dart';
+import 'package:finder_app/providers.dart';
+
 import 'music_panel.dart' show ArtistAvatar, spotifyGreen;
 
 /// Pick favorite artists and songs by searching, without logging in to Spotify. Up to 10 of each.

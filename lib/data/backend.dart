@@ -454,4 +454,7 @@ abstract class FinderBackend {
   /// Demo payment: the server activates Vouby Peek or Vouby Spotlight for 30 days (only in demo
   /// mode; nothing is charged). Throws when demo payments are off.
   Future<void> demoActivatePlan([PlanTier tier = PlanTier.peek]);
+
+  /// What upgrading from Peek to Spotlight costs, from the server's stored prices and recorded payments.
+  Future<UpgradeQuote> upgradeQuote();
 }

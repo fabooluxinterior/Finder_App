@@ -16,6 +16,15 @@ import '../../models/plans.dart';
 import '../plans/feature_gate.dart';
 import '../../providers.dart';
 
+/// What upgrading Peek -> Spotlight costs (the server works it out). Falls back to "no upgrade" if it can't be read.
+final upgradeQuoteProvider = FutureProvider.autoDispose<UpgradeQuote>((ref) async {
+  try {
+    return await ref.watch(backendProvider).upgradeQuote();
+  } catch (_) {
+    return const UpgradeQuote();
+  }
+});
+
 final _priceProvider = FutureProvider.family<String, PlanTier>((ref, tier) => ref.watch(purchasesProvider).priceLabelFor(tier));
 
 enum PaywallReason { general, requests, messaging, viewers, rewind, swipes, incognito, spotlight }
@@ -55,6 +64,9 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
   /// Set once a purchase (or restore) went through: the sheet swaps to a short "plan is active" animation, then closes.
   PlanTier? _activated;
 
+  /// The upgrade screen (Peek -> Spotlight) is showing instead of the plan cards.
+  bool _upgrading = false;
+
   /// Which plan's perk list is open. Both start closed; a tap opens one, a second tap closes it.
   PlanTier? _open;
   late PlanTier _selected =
@@ -68,6 +80,7 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
     ref.invalidate(featureGateProvider);
     ref.invalidate(accessStatusProvider);
     ref.invalidate(profileViewersProvider);
+    ref.invalidate(upgradeQuoteProvider);
     for (final s in const [3, 8]) {
       Future.delayed(Duration(seconds: s), () {
         try {
@@ -78,10 +91,15 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
     }
   }
 
+  /// " until 12 Jan 2027" or nothing when the end date isn't known.
+  String _until(BuildContext context, DateTime? end) =>
+      end == null ? '' : ' until ${MaterialLocalizations.of(context).formatMediumDate(end)}';
+
   Future<void> _buy({bool restore = false}) async {
     setState(() => _busy = true);
     try {
       final notifier = ref.read(premiumProvider.notifier);
+      if (_upgrading) _selected = PlanTier.spotlight;
       final ok = restore ? await notifier.restore() : await notifier.purchasePlan(_selected);
       if (!mounted) return;
       if (ok) {
@@ -123,6 +141,20 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
     final done = _activated;
     if (done != null) return _Activated(tier: done);
 
+    // Paid Peek (not just the trial) is what can be upgraded; the server says so, from its own records.
+    final quote = ref.watch(upgradeQuoteProvider).value;
+    final paidTier = quote?.currentTier ?? 'none';
+    final canUpgrade = quote?.canUpgrade ?? false;
+    if (_upgrading && quote != null && canUpgrade) {
+      return _UpgradeView(
+        quote: quote,
+        live: !demoPayments && !AppConfig.isDemo,
+        busy: _busy,
+        onBack: () => setState(() => _upgrading = false),
+        onUpgrade: _buy,
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       padding: EdgeInsets.fromLTRB(22, 12, 22, 18 + MediaQuery.paddingOf(context).bottom * 0.5),
@@ -156,12 +188,12 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                 _open = _open == PlanTier.peek ? null : PlanTier.peek;
               }),
               perks: [
-                const _PerkLine(PhosphorIconsBold.infinity, 'Unlimited swipes (Free: 25 a day)'),
+                const _PerkLine(PhosphorIconsBold.infinity, 'Unlimited swipes'),
                 const _PerkLine(PhosphorIconsBold.heart, 'Full likes list with accept and decline'),
                 const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '15 rewinds a month'),
                 const _PerkLine(PhosphorIconsBold.eye, 'Who viewed you, last 24 hours, with one-tap Send Request'),
                 if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '2 District Spotlights a month (30 minutes each)'),
-                const _PerkLine(PhosphorIconsBold.notePencil, '2 intro notes a week'),
+                const _PerkLine(PhosphorIconsBold.notePencil, '1 intro note a week'),
               ],
             ),
             const SizedBox(height: 10),
@@ -177,20 +209,31 @@ class _PaywallSheetState extends ConsumerState<_PaywallSheet> {
                 _open = _open == PlanTier.spotlight ? null : PlanTier.spotlight;
               }),
               perks: [
-                const _PerkLine(PhosphorIconsBold.lightning, 'Everything in Peek, plus:', gold: true),
+                const _PerkLine(PhosphorIconsBold.plus, 'Everything in Peek', gold: true),
                 const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count (“Viewed 3×”)', gold: true),
-                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '30 rewinds a month', gold: true),
+                const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '50 rewinds a month', gold: true),
                 if (district) const _PerkLine(PhosphorIconsBold.mapPinArea, '4 District Spotlights a month', gold: true),
-                const _PerkLine(PhosphorIconsBold.notePencil, '10 intro notes a week', gold: true),
+                const _PerkLine(PhosphorIconsBold.notePencil, '1 intro note a week', gold: true),
                 const _PerkLine(PhosphorIconsBold.ghost, 'Incognito browsing: your views aren’t recorded', gold: true),
               ],
             ),
             const SizedBox(height: 16),
-            PillButton(
-              label: demoPayments ? 'Activate ${_selected.label} (demo)' : 'Continue with Google Play',
-              busy: _busy,
-              onTap: owned == _selected ? null : () => _buy(),
-            ),
+            if (paidTier == 'spotlight')
+              _ActiveNote(
+                text: _selected == PlanTier.peek
+                    ? 'You’re on Vouby Spotlight, which includes everything in Peek.'
+                    : 'Vouby Spotlight is active${_until(context, quote?.planEndsAt)}.',
+              )
+            else if (paidTier == 'peek' && _selected == PlanTier.peek)
+              _ActiveNote(text: 'Vouby Peek is active${_until(context, quote?.planEndsAt)}.')
+            else if (canUpgrade && _selected == PlanTier.spotlight)
+              PillButton(label: 'Upgrade to Spotlight', busy: _busy, onTap: () => setState(() => _upgrading = true))
+            else
+              PillButton(
+                label: demoPayments ? 'Activate ${_selected.label} (demo)' : 'Continue with Google Play',
+                busy: _busy,
+                onTap: owned == _selected ? null : () => _buy(),
+              ),
             const SizedBox(height: 10),
             Text(
               AppConfig.isDemo
@@ -305,7 +348,7 @@ class _PlanCard extends StatelessWidget {
                         Text(tier.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.titleMedium),
                         const SizedBox(height: 2),
                         Text(
-                          owned ? 'Your plan' : summary,
+                          owned ? 'Active' : summary,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: owned
@@ -434,7 +477,7 @@ class _Activated extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final spot = tier == PlanTier.spotlight;
     final lines = spot
-        ? const ['All-time viewers', 'Incognito', '30 rewinds', '4 Spotlights']
+        ? const ['All-time viewers', 'Incognito', '50 rewinds', '4 Spotlights']
         : const ['Unlimited swipes', 'Likes list', 'Viewers (24 h)', '15 rewinds'];
     return Container(
       key: const Key('plan-activated'),
@@ -511,6 +554,126 @@ class _Activated extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Replaces the buy button when the selected plan is already running (no second purchase is offered).
+class _ActiveNote extends StatelessWidget {
+  const _ActiveNote({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    return Container(
+      key: const Key('plan-active-note'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(color: c.goldSoft, borderRadius: BorderRadius.circular(18)),
+      child: Row(
+        children: [
+          Icon(PhosphorIconsFill.checkCircle, color: c.gold, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600, color: c.goldTitle),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Peek -> Spotlight: the plan, its price, what was already paid for Peek, what is due now, and what it costs every month
+/// after. Every number comes from the server's quote.
+class _UpgradeView extends StatelessWidget {
+  const _UpgradeView({
+    required this.quote,
+    required this.live,
+    required this.busy,
+    required this.onBack,
+    required this.onUpgrade,
+  });
+  final UpgradeQuote quote;
+  final bool live;
+  final bool busy;
+  final VoidCallback onBack;
+  final VoidCallback onUpgrade;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fc;
+    final t = Theme.of(context).textTheme;
+    Widget row(String label, String value, {bool strong = false, Color? color}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: (strong ? t.titleSmall : t.bodyMedium)?.copyWith(color: color ?? (strong ? c.ink : c.ink2)),
+            ),
+          ),
+          Text(
+            value,
+            style: (strong ? t.titleMedium : t.bodyMedium)?.copyWith(color: color ?? c.ink, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      key: const Key('plan-upgrade'),
+      margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: EdgeInsets.fromLTRB(22, 12, 22, 18 + MediaQuery.paddingOf(context).bottom * 0.5),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(36)),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(color: c.hair, borderRadius: BorderRadius.circular(9)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                _PlanTile(tier: PlanTier.spotlight),
+                const SizedBox(width: 12),
+                Expanded(child: Text('Upgrade to Vouby Spotlight', style: t.titleMedium)),
+              ],
+            ),
+            const SizedBox(height: 14),
+            const _PerkLine(PhosphorIconsBold.plus, 'Everything in Peek', gold: true),
+            const _PerkLine(PhosphorIconsBold.eye, 'All-time viewers with a repeat count', gold: true),
+            const _PerkLine(PhosphorIconsBold.arrowCounterClockwise, '50 rewinds a month', gold: true),
+            const _PerkLine(PhosphorIconsBold.ghost, 'Incognito browsing', gold: true),
+            const SizedBox(height: 12),
+            Divider(color: c.hair, height: 1),
+            row('Vouby Spotlight', '${rupees(quote.targetPrice)} / month'),
+            row('Already paid for Vouby Peek', '− ${rupees(quote.eligiblePaid)}', color: c.ok),
+            Divider(color: c.hair, height: 1),
+            row('Pay now', rupees(quote.upgradeAmount), strong: true),
+            const SizedBox(height: 4),
+            Text(
+              'From your next renewal, Vouby Spotlight is ${rupees(quote.renewalAmount)} a month.'
+              '${live ? ' Google Play shows the final amount before you confirm.' : ' Demo mode: no payment is taken.'}',
+              style: t.bodySmall?.copyWith(color: c.muted),
+            ),
+            const SizedBox(height: 14),
+            PillButton(label: 'Upgrade to Spotlight', busy: busy, onTap: onUpgrade),
+            TextButton(
+              onPressed: busy ? null : onBack,
+              child: Text('Back', style: t.labelMedium?.copyWith(color: c.ink2)),
+            ),
+          ],
+        ),
       ),
     );
   }

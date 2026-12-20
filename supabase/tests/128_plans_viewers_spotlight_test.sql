@@ -32,7 +32,7 @@ select pg_temp.expect((select swipes_left from public.my_limits()) is null, 'Pee
 select pg_temp.expect((select rewinds_limit from public.my_limits()) = 15, 'Peek has 15 rewinds');
 select pg_temp.as_user('03');
 select pg_temp.expect((select tier from public.my_limits()) = 'spotlight', 'paid Spotlight tier');
-select pg_temp.expect((select rewinds_limit from public.my_limits()) = 30, 'Spotlight has 30 rewinds');
+select pg_temp.expect((select rewinds_limit from public.my_limits()) = 50, 'Spotlight has 50 rewinds');
 select pg_temp.expect((select spotlights_left from public.my_limits()) = 4, 'Spotlight has 4 spotlights');
 
 -- the tier cannot be set from the client

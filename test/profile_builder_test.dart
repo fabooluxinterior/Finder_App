@@ -13,7 +13,7 @@ import 'package:finder_app/models/profile_catalog.dart';
 import 'package:finder_app/models/profile_completion.dart';
 import 'package:finder_app/models/suggestion_scoring.dart';
 import 'package:finder_app/features/legal/policy_screen.dart';
-import 'package:finder_app/features/profile_builder/spotify_card.dart';
+import 'package:finder_app/integrations/spotify_future/ui/spotify_card.dart';
 import 'package:finder_app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

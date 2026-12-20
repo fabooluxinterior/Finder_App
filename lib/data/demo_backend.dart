@@ -36,7 +36,10 @@ import '../models/call_log.dart';
 import '../models/voice_call.dart';
 import 'backend.dart';
 import 'memory_images.dart';
-import 'spotify_direct.dart';
+
+import 'package:finder_app/integrations/spotify_future/spotify_direct.dart';
+import 'package:finder_app/integrations/spotify_future/spotify_future.dart';
+
 import '../security/secure_kv.dart';
 
 /// Fully offline backend used when no Supabase credentials are supplied.
@@ -51,7 +54,8 @@ class DemoBackend implements FinderBackend {
   /// Defaults to one when the build sets SPOTIFY_CLIENT_ID; otherwise
   /// connecting imports sample artists.
   DemoBackend({this.persist = false, SpotifyDirect? spotify, SecureKv? secrets})
-    : _spotify = spotify ?? (SpotifyDirect.configured ? SpotifyDirect(clientId: SpotifyDirect.envClientId) : null),
+    : _spotify =
+          spotify ?? (spotifyEnabled && SpotifyDirect.configured ? SpotifyDirect(clientId: SpotifyDirect.envClientId) : null),
       _secrets = secrets ?? (persist ? PlatformSecureKv() : MemorySecureKv()) {
     _seed();
     _seedTaste();
@@ -1116,7 +1120,7 @@ class DemoBackend implements FinderBackend {
   int _spotlightsUsed = 0;
 
   int get _rewindLimit => switch (_demoTier) {
-    PlanTier.spotlight => 30,
+    PlanTier.spotlight => 50,
     PlanTier.peek => 15,
     PlanTier.free => 3,
   };
@@ -1137,7 +1141,7 @@ class DemoBackend implements FinderBackend {
                       : 0) -
                   _spotlightsUsed)
               .clamp(0, 9),
-      notesLeft: t == PlanTier.spotlight ? 10 : (t == PlanTier.peek ? 2 : 0),
+      notesLeft: t == PlanTier.free ? 0 : 1,
       incognito: _incognito && t == PlanTier.spotlight,
     );
   }
@@ -1380,8 +1384,27 @@ class DemoBackend implements FinderBackend {
   @override
   Future<void> demoActivatePlan([PlanTier tier = PlanTier.peek]) async {
     await _latency();
+    // Same rules as the server: already on this plan, or on Spotlight and asking for Peek, changes nothing.
+    if (premium && (_demoSpotlightPlan || tier == PlanTier.peek)) return;
+    if (tier == PlanTier.peek) _peekPaid = peekMonthlyRupees;
     demoUseSpotlightPlan(tier == PlanTier.spotlight);
     setPremium(true);
+  }
+
+  num? _peekPaid;
+
+  @override
+  Future<UpgradeQuote> upgradeQuote() async {
+    await _latency();
+    final cur = !premium ? 'none' : (_demoSpotlightPlan ? 'spotlight' : 'peek');
+    final paid = cur == 'peek' ? (_peekPaid ?? peekMonthlyRupees) : 0;
+    return UpgradeQuote(
+      currentTier: cur,
+      eligiblePaid: paid,
+      canUpgrade: cur == 'peek',
+      reason: cur == 'spotlight' ? 'ALREADY_SPOTLIGHT' : (cur == 'none' ? 'NO_PLAN' : null),
+      planEndsAt: cur == 'none' ? null : DateTime.now().add(const Duration(days: 30)),
+    );
   }
 
   // -------------------------------------------------------------- access ----

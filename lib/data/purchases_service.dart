@@ -105,9 +105,21 @@ class RevenueCatPurchases implements PurchasesService {
     final pkg = await _planPackage(tier);
     if (pkg == null) throw StateError('${tier.label} is not available right now.');
     final basePlan = pkg.storeProduct.subscriptionOptions?.where((o) => o.isBasePlan).firstOrNull;
+    // Peek -> Spotlight is a Google Play subscription replacement: Play credits the unused Peek time, so one subscription
+    // continues (no second active plan) and renews at the full Spotlight price.
+    StoreProductChangeInfo? change;
+    if (tier == PlanTier.spotlight) {
+      final owned = (await Purchases.getCustomerInfo()).activeSubscriptions.where((id) {
+        final base = id.split(':').first;
+        return base == peekProductId || base == AppConfig.productId;
+      }).firstOrNull;
+      if (owned != null) change = StoreProductChangeInfo(owned, replacementMode: StoreReplacementMode.withTimeProration);
+    }
     try {
       final result = await Purchases.purchase(
-        basePlan != null ? PurchaseParams.subscriptionOption(basePlan) : PurchaseParams.package(pkg),
+        basePlan != null
+            ? PurchaseParams.subscriptionOption(basePlan, productChangeInfo: change)
+            : PurchaseParams.package(pkg, productChangeInfo: change),
       );
       return _active(result.customerInfo);
     } on PlatformException catch (e) {

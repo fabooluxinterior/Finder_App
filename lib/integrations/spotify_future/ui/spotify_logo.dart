@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'svg_path.dart';
+import 'package:finder_app/core/svg_path.dart';
 
 /// The Spotify icon, drawn from the official mark's path, unaltered. Per
 /// Spotify's brand rules it's shown only in Spotify Green, black or white.
