@@ -138,7 +138,7 @@ abstract class FinderBackend {
   /// Stops asking for an optional detail.
   Future<void> dismissProfileUpdate(String key);
 
-  // Music connector (Spotify)
+  // Music connector (inactive; Spotify is off, see integrations/spotify_future)
   Future<MusicState> musicState();
 
   /// Spotify consent page to open in the browser.
